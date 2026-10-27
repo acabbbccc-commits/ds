@@ -16,3 +16,20 @@ dialog{color:#e7e9dc;background:#1b241eee;border:1px solid #a3b18e44;padding:34p
 .gamepad-input #title-screen :focus,.gamepad-input dialog :focus,.gamepad-input #result :focus{outline:2px solid #e7b77f;outline-offset:5px}
 
 .start-buttons{display:flex;gap:10px}.start-buttons .primary{flex:1;min-width:0;padding:18px 14px;gap:10px;font-size:11px;letter-spacing:1px}.start-buttons .primary small{font-size:7px;letter-spacing:.6px}#wave-button{flex:0 0 88px;border:1px solid #dbaa7799;background:#1e291ed9;color:#e5c59c;font-size:12px;letter-spacing:2px}#wave-button small{display:block;margin-top:8px;font:8px Arial;letter-spacing:1px;color:#a9b69f}#wave-button:hover{background:#3c4832}#wave-description{font-size:8px;letter-spacing:.1px;color:#a6b299;line-height:1.8;margin:12px 0 0}#wave-status{position:absolute;left:50%;top:34px;transform:translateX(-50%);font-size:12px;letter-spacing:2px;color:#e5c59c;text-shadow:0 2px 5px #000}@media(max-width:600px){#wave-status{top:108px;font-size:10px;white-space:nowrap}.start-buttons .primary{padding:14px 10px;font-size:10px}.start-buttons .start-arrow{display:none}#wave-button{flex-basis:80px}}
+
+/* Black Knight motion laboratory */
+#black-knight-panel{position:fixed;left:28px;top:132px;z-index:18;width:310px;padding:16px;background:linear-gradient(145deg,rgba(18,24,25,.96),rgba(12,17,19,.93));border:1px solid #74664b;color:#e2ddce;font-size:12px;box-shadow:0 12px 40px #0005;max-height:calc(100vh - 330px);overflow:auto}
+#black-knight-panel[hidden]{display:none}
+.knight-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #71634866;padding-bottom:10px}
+.knight-heading strong{font-size:18px;white-space:nowrap}.knight-heading small{display:block;font:9px Georgia,serif;letter-spacing:1.8px;color:#c1a875}.knight-heading>span{font-size:10px;color:#c2b493}
+#knight-status{line-height:1.8;color:#e6d6b0;min-height:36px;margin:10px 0}
+#black-knight-panel summary{cursor:pointer;color:#cdb685;margin-bottom:10px}
+#black-knight-panel label{display:block;font-size:10px;color:#a49f92;margin:9px 0 4px}
+#black-knight-panel select{width:100%;height:33px;padding:4px 8px;background:#20282a;border:1px solid #58605b;color:#e9e3d2;font:11px inherit}
+.knight-buttons{display:flex;gap:6px;margin:10px 0}.knight-buttons button{flex:1;border:1px solid #766a50;background:#2b2d29;color:#eee3cd;padding:8px 4px;font-size:11px;cursor:pointer}
+.knight-buttons button:hover,.knight-buttons button:focus-visible{background:#62583f;outline:1px solid #d3b673}
+#knight-time{width:100%;accent-color:#c6a96a}#knight-seek{width:100%;padding:5px;background:#20282a;border:1px solid #58605b;color:#e9e3d2}#knight-timing{font-size:10px;color:#c6c6b5;line-height:1.7}#black-knight-panel>small{font-size:10px;color:#a69b83}
+#black-knight-button{margin-top:7px;border-color:#6f6248}#black-knight-button .test-icon{color:#d3bd8c}
+@media(max-height:760px){#black-knight-panel{top:104px;max-height:calc(100vh - 260px);padding:12px}#black-knight-panel label{margin-top:5px}.knight-buttons{margin:7px 0}#knight-status{min-height:20px;margin:6px 0}}
+@media(max-width:1050px){#black-knight-panel{left:12px;width:265px}body.debugging #debug-panel{width:310px}}
+@media(max-width:700px){#black-knight-panel{top:95px;width:215px;padding:9px;max-height:calc(100vh - 260px)}.knight-heading>span{display:none}body.debugging #debug-panel{width:235px}.test-mode-detail{display:none}}

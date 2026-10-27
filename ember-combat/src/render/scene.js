@@ -8,6 +8,7 @@ export class Scene {
     this.scene=new THREE.Scene();this.scene.background=new THREE.Color(0x202827);this.scene.fog=new THREE.FogExp2(0x202827,.027);
     this.camera=new THREE.PerspectiveCamera(48,1,.1,90);this.cameraRig=new CombatCamera(this.camera);this.shake=0;
     this.scene.add(new THREE.HemisphereLight(0xc1c9c4,0x4b4439,2));
+    this.inspectionLight=new THREE.DirectionalLight(0xdce6f3,3.0);this.inspectionLight.visible=false;this.scene.add(this.inspectionLight);this.scene.add(this.inspectionLight.target);
     const sun=new THREE.DirectionalLight(0xffd5a0,3.1);sun.position.set(-8,15,8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-16;sun.shadow.camera.right=16;sun.shadow.camera.top=16;sun.shadow.camera.bottom=-16;sun.shadow.normalBias=.035;this.scene.add(sun);
     this.rigs=[];this.fx=new Effects(this.scene);this.makeArena();this.resize();addEventListener('resize',()=>this.resize());
   }
@@ -40,9 +41,16 @@ export class Scene {
     const w=this.world,p=w.player;
     const known=new Set(this.rigs.map(r=>r.actor.id));
     for(const a of w.enemies)if(!known.has(a.id)){const r=new Rig(a);this.scene.add(r.root);this.rigs.push(r);}
-    for(const r of this.rigs)r.update(dt,clock);
+    const preview=w.knightDrill?.mode==='preview';
+    this.inspectionLight.visible=preview;
+    for(const r of this.rigs){r.root.visible=!(preview&&r.actor.player);r.update(dt,clock);}
     this.shake=Math.max(0,this.shake-dt*.6);
-    this.cameraRig.update(dt,clock,w,input,title,this.shake);
+    if(preview){
+      const enemy=w.enemies[0],yaw=w.knightDrill.view||0;
+      this.camera.position.set(enemy.x+Math.sin(yaw)*8.7,enemy.y+2.8,enemy.z+Math.cos(yaw)*8.7);
+      this.camera.lookAt(enemy.x,enemy.y+1.85,enemy.z);
+      this.inspectionLight.position.copy(this.camera.position).add(new THREE.Vector3(-2,3,0));this.inspectionLight.target.position.set(enemy.x,1.3,enemy.z);
+    }else this.cameraRig.update(dt,clock,w,input,title,this.shake);
     this.fx.update(dt);this.fireLight.intensity=7+Math.sin(clock*11)*1.5;
     if(clock>(this.statusFxAt||0)){this.statusFxAt=clock+.15;for(const a of [p,...w.enemies]){if(a.poison>0||a.toxic>0)this.fx.burst(a.x,a.y+.5,a.z,a.toxic>0?0x65546c:0x688d30,2,.5,.055,.9,-.5);if(a.buff!=='none')this.fx.burst(a.x,a.y+1,a.z,a.buff==='fire'?0xe28b27:a.buff==='magic'?0x4184d9:0xbee6ff,1,.5,.02,.35,-.5);}}
     const pos=this.emberGeo.attributes.position;for(let i=0;i<pos.count;i++){pos.array[i*3+1]+=dt*(.18+i%4*.1);if(pos.array[i*3+1]>2.2)pos.array[i*3+1]=0;}pos.needsUpdate=true;

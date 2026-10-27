@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "vite build && node scripts/export-static.mjs",
+    "export:black-knight": "node scripts/export-black-knight.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "desktop": "npm run build && electron .",
     "build:exe": "npm run build && electron-builder --win portable --x64 --publish never",

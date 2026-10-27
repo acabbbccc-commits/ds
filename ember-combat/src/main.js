@@ -1,12 +1,14 @@
 import './style.css';
 import { Input } from './core/input.js';
-import { CombatWorld } from './combat/world.js';
+import { CombatWorld, WAVE_COUNTS } from './combat/world.js';
+import { installParryRiposteAssist } from './patches/parry-riposte-assist.js';
 import { Scene } from './render/scene.js';
 import { Sound } from './audio/sound.js';
 import { HUD } from './ui/hud.js';
 import { WEAPONS, rollClass } from './data/combat.js';
 import { DebugPanel } from './ui/debug.js';
 import { QASetup } from './ui/qa.js';
+import { BlackKnightTest } from './ui/black-knight-test.js';
 import { confirmTitle } from './ui/title-input.js';
 import { menuDirection, moveMenuFocus, keyboardMenuInput } from './ui/menu-input.js';
 
@@ -18,6 +20,7 @@ let mode='title',dialog=null,last=performance.now(),accumulator=0,visualClock=0,
 let gameMode='normal';
 let pendingEdges={pressed:{},released:{}};
 const world=new CombatWorld(settings),input=new Input(),sound=new Sound(),hud=new HUD(settings);
+const removeParryRiposteAssist=installParryRiposteAssist(world);
 const debug=new DebugPanel();
 input.bindCombatMouse($('game'),()=>mode==='play'&&!dialog);
 let scene;
@@ -29,16 +32,18 @@ function syncGaugeSetting(){for(const radio of document.querySelectorAll('input[
 syncSettings();syncGaugeSetting();$('weapon-select').onchange=updateWeaponStats;
 for(const radio of document.querySelectorAll('input[name="parry-gauge"]'))radio.addEventListener('change',()=>{settings.parryGauge=radio.value==='on';try{localStorage.setItem('ember-settings',JSON.stringify(settings));}catch{}});
 const qa=new QASetup(world,scene,hud,debug,start,input);
+const blackTest=new BlackKnightTest(world,scene,hud,input,debug,start);
 function closeDialog(){if(dialog){dialog.close();dialog=null;}document.body.classList.remove('modal');if(mode==='title')$('start-button').focus({preventScroll:true});input.clear();navAt=visualClock+.3;}
 function openDialog(id){closeDialog();dialog=$(id);dialog.showModal();document.body.classList.add('modal');const first=dialog.querySelector('select,button:not(.close-dialog),button.text-button');first?.focus();}
-function start(){closeDialog();world.reset({...settings,mode:gameMode});scene.bind(world);hud.reset(world);mode='play';resultAt=Infinity;document.body.classList.add('playing');$('title-screen').hidden=true;$('hud').hidden=false;$('result').hidden=true;input.clear();sound.unlock().catch(()=>{});accumulator=0;pendingEdges={pressed:{},released:{}};}
-function home(){gameMode='normal';closeDialog();mode='title';document.body.classList.remove('playing');$('title-screen').hidden=false;$('hud').hidden=true;$('result').hidden=true;world.reset(settings);scene.bind(world);hud.reset(world);syncSettings();syncGaugeSetting();$('start-button').focus({preventScroll:true});}
+function start(){closeDialog();world.reset({...settings,mode:gameMode});scene.bind(world);hud.reset(world);blackTest.reset();mode='play';resultAt=Infinity;document.body.classList.add('playing');$('title-screen').hidden=true;$('hud').hidden=false;$('result').hidden=true;input.clear();sound.unlock().catch(()=>{});accumulator=0;pendingEdges={pressed:{},released:{}};}
+function home(){gameMode='normal';closeDialog();mode='title';document.body.classList.remove('playing');$('title-screen').hidden=false;$('hud').hidden=true;$('result').hidden=true;$('black-knight-panel').hidden=true;world.reset(settings);scene.bind(world);hud.reset(world);syncSettings();syncGaugeSetting();$('start-button').focus({preventScroll:true});}
 function pause(){if(mode!=='play'||world.finished)return;mode='pause';openDialog('pause-dialog');}
 function resume(){closeDialog();mode='play';accumulator=0;}
 function apply(){settings.weapon=$('weapon-select').value;settings.shield=$('shield-select').value;settings.load=+$('load-select').value;settings.encounter=$('encounter-select').value;settings.ring=$('ring-select').value;try{localStorage.setItem('ember-settings',JSON.stringify(settings));}catch{}syncSettings();gameMode='normal';start();}
-function result(){mode='result';$('result').hidden=false;$('retry-button').focus();const victory=world.player.hp>0;$('result').classList.toggle('victory',victory);$('result-en').textContent=victory?'VICTORY ACHIEVED':'YOU DIED';$('result-jp').textContent=victory?`${world.waveMode?'全6ウェーブクリア  ·  ':''}${world.kills}体の亡者を撃破  ·  ${world.souls} SOULS`:'心が折れぬ限り、再び。';}
+function result(){mode='result';$('result').hidden=false;$('retry-button').focus();const victory=world.player.hp>0;$('result').classList.toggle('victory',victory);$('result-en').textContent=victory?'VICTORY ACHIEVED':'YOU DIED';$('result-jp').textContent=victory?`${world.waveMode?`全${WAVE_COUNTS.length}ウェーブクリア  ·  `:''}${world.blackKnightMode?'黒騎士を撃破':`${world.kills}体の敵を撃破`}  ·  ${world.souls} SOULS`:'心が折れぬ限り、再び。';}
 $('start-button').onclick=()=>{gameMode='normal';start();};$('wave-button').onclick=()=>{gameMode='wave';start();};$('apply-loadout').onclick=apply;$('loadout-button').onclick=()=>{syncSettings();openDialog('loadout-dialog');};
 $('test-mode-button').onclick=()=>{debug.setEnabled(true);gameMode='normal';start();};
+$('black-knight-button').onclick=()=>{debug.setEnabled(true);gameMode='blackKnight';start();};
 $('controls-button').onclick=()=>{returnToPause=false;openDialog('controls-dialog');};
 for(const button of document.querySelectorAll('.close-dialog'))button.onclick=()=>{closeDialog();if(returnToPause){returnToPause=false;openDialog('pause-dialog');}};
 for(const d of document.querySelectorAll('dialog'))d.addEventListener('cancel',e=>{e.preventDefault();if(mode==='pause')resume();else closeDialog();});
@@ -59,7 +64,7 @@ addEventListener('keydown',event=>{
   if(!dialog&&mode!=='title'&&mode!=='result')return;
   const elements=dialog?[...dialog.querySelectorAll('select,button:not(.close-dialog),button.text-button')]
     :mode==='result'?[$('retry-button'),$('result-home')]
-    :[$('start-button'),$('wave-button'),$('loadout-button'),$('controls-button'),$('parry-gauge-on'),$('parry-gauge-off'),$('test-mode-button'),$('sound-button'),$('fullscreen-button')];
+    :[$('start-button'),$('wave-button'),$('loadout-button'),$('controls-button'),$('parry-gauge-on'),$('parry-gauge-off'),$('test-mode-button'),$('black-knight-button'),$('sound-button'),$('fullscreen-button')];
   if(keyboardMenuInput(event,elements,document.activeElement,backFromMenu)){
     input.device='keyboard';document.body.classList.remove('gamepad-input');
   }
@@ -80,7 +85,7 @@ function loop(now){
   const status=$('pad-status');status.classList.toggle('off',!input.pad);status.innerHTML=input.pad?'<i></i> CONTROLLER CONNECTED':'<i></i> CONNECT A CONTROLLER';
   if(dialog)dialogInput(frame);
   else if(mode==='title'){
-    const titleButtons=[$('start-button'),$('wave-button'),$('loadout-button'),$('controls-button'),$('parry-gauge-on'),$('parry-gauge-off'),$('test-mode-button')];
+    const titleButtons=[$('start-button'),$('wave-button'),$('loadout-button'),$('controls-button'),$('parry-gauge-on'),$('parry-gauge-off'),$('test-mode-button'),$('black-knight-button')];
     if(input.pad&&visualClock>navAt){const direction=menuDirection(input.pad,input.dpad);const step=direction.y||direction.x;if(step){moveMenuFocus(titleButtons,document.activeElement,step);navAt=visualClock+.25;}}
     if(frame.pressed.confirm){confirmTitle(input.device,document.activeElement,titleButtons,start);}else if(frame.pressed.menu)start();else if(frame.pressed.help)openDialog('controls-dialog');
   }
@@ -98,9 +103,10 @@ function loop(now){
       if(world.clock>=resultAt)result();sound.update(world.player,world.clock);
     }
   }
+  if(mode==='play')blackTest.update(dt);
   scene.update(dt,mode==='title'?visualClock:world.clock,frame,mode==='title');if(mode!=='title')hud.update(dt,world,scene,mode==='play');debug.update(frame,world);
 }
 $('start-button').focus({preventScroll:true});
 requestAnimationFrame(loop);
 // Development-only inspection point; production bundles omit it.
-if(import.meta.env.DEV)window.__ember={world,scene,input,sound,hud,start,home,get mode(){return mode;},settings};
+if(import.meta.env.DEV)window.__ember={world,scene,input,sound,hud,start,home,blackTest,removeParryRiposteAssist,get mode(){return mode;},settings};

@@ -26,12 +26,13 @@
         </fieldset>
         <div class="hero-buttons">
           <div class="start-buttons"><button id="start-button" class="primary" autofocus><span class="start-arrow">↗</span><span>戦闘を始める<small>ENTER THE COURTYARD</small></span><kbd class="a-button">×</kbd></button>
-          <button id="wave-button" aria-describedby="wave-description">ウェーブ<small>6 WAVES</small></button></div>
-          <p id="wave-description">全6ウェーブ · 1 → 1 → 2 → 2 → 3 → 3体 · 全滅で次へ</p>
+          <button id="wave-button" aria-describedby="wave-description">ウェーブ<small>7 WAVES</small></button></div>
+          <p id="wave-description">全7ウェーブ · 1 → 1 → 2 → 2 → 3 → 3体 → 黒騎士1体</p>
           <div class="secondary-buttons"><button id="loadout-button">装備と戦闘設定 <span>↗</span></button><button id="controls-button">操作ガイド <span>↗</span></button></div>
         </div>
         <div class="controller-note"><svg width="23" height="15" viewBox="0 0 30 20" fill="none"><path d="M8 2h14c4 0 7 14 4 16-2 1-6-5-7-5h-8c-1 0-5 6-7 5C1 16 4 2 8 2Z" stroke="currentColor"/><path d="M7 7h6M10 4v6" stroke="currentColor"/><circle cx="21" cy="6" r="1" fill="currentColor"/><circle cx="24" cy="9" r="1" fill="currentColor"/></svg><span>ゲームパッド推奨</span><span class="note-divider">/</span><span>A または Enter ですぐに開始</span></div>
         <button id="test-mode-button" class="test-mode-button"><span class="test-icon">⌘</span> 入力テストモード <span class="test-mode-detail">INPUT / ACTION LOG</span><span>↗</span></button>
+        <button id="black-knight-button" class="test-mode-button"><span class="test-icon">♜</span> 入力テストモード(黒騎士) <span class="test-mode-detail">7 ATTACKS</span><span>↗</span></button>
       </div>
       <aside class="location-label"><span class="location-index">01 /</span><div><h2>THE UNDEAD<br>COURTYARD</h2><p>亡者の中庭</p></div><span class="location-line"></span></aside>
       <footer class="title-footer"><div class="loadout-summary"><span class="footer-caption">YOUR LOADOUT</span><span id="title-weapon">LONGSWORD</span><span class="footer-separator"></span><span id="title-load">MEDIUM ROLL</span></div><span class="footer-right"><span class="version">v0.1</span></span></footer>
@@ -78,6 +79,18 @@
 
     <dialog id="pause-dialog" class="pause-dialog"><span class="eyebrow">TAKE A BREATH</span><h2>一息、つく。</h2><button id="resume-button" class="primary compact">戦闘に戻る <kbd>×</kbd></button><button id="restart-button">最初からやり直す</button><button id="pause-controls">操作ガイド</button><button id="pause-home">タイトルへ戻る</button></dialog>
     <div id="error" hidden></div>
+    <aside id="black-knight-panel" hidden aria-label="黒騎士テスト操作">
+      <div class="knight-heading"><strong>黒騎士 <small>BLACK KNIGHT</small></strong><span>710 HP · 800 SOULS</span></div>
+      <p id="knight-status" aria-live="off"></p>
+      <details open><summary>攻撃・再生設定</summary>
+        <label for="knight-mode">テスト方法</label><select id="knight-mode"><option value="combat">自由戦闘 / 距離に応じたAI</option><option value="repeat">選択攻撃を反復 / 実際の戦闘判定</option><option value="preview">モーション確認 / 接触判定停止</option></select>
+        <label for="knight-attack">攻撃モーション</label><select id="knight-attack"></select>
+        <label for="knight-speed">再生速度</label><select id="knight-speed"><option value="1">通常 1×</option><option value="0.5">スロー 0.5×</option><option value="0.25">スロー 0.25×</option></select>
+        <div class="knight-buttons"><button id="knight-replay">選択攻撃を再生</button><button id="knight-reset">体力・配置リセット</button></div>
+        <div id="knight-preview-controls" hidden><label for="knight-view">モデルの向き</label><select id="knight-view"><option value="0.25">正面</option><option value="1.57">右側面</option><option value="-1.57">左側面</option><option value="3.14">背面</option></select><input id="knight-time" type="range" min="0" max="6" step="0.008333333" value="0" aria-label="モーション再生位置"><label for="knight-seek">再生位置（秒）</label><input id="knight-seek" type="number" min="0" max="6" step="0.033333333" value="0"><div class="knight-buttons"><button id="knight-pause">一時停止</button><button id="knight-frame">1フレーム進む</button></div></div>
+      </details>
+      <p id="knight-timing"></p><small>全7技 ガード・パリィ可能 · リセットで再練習</small>
+    </aside>
     <aside id="debug-panel" hidden aria-label="入力テストモード">
       <div class="debug-heading"><span><i></i> TEST MODE <strong>入力履歴</strong></span><button id="debug-close" aria-label="入力履歴を閉じる">×</button></div>
       <div class="debug-live"><div>STATE <strong id="debug-state">idle</strong><span id="debug-frame">0 f</span></div><div>STAMINA <strong id="debug-stamina">95.0</strong><span id="debug-flags">—</span></div><div class="debug-axes" id="debug-axes">LS 0.00, 0.00 / RS 0.00, 0.00</div></div>

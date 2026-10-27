@@ -3,6 +3,7 @@
 ダークソウル1の初期近接戦闘を参考にしたブラウザ向け戦闘実験です。Gitの管理ルートはこの `ds/` ディレクトリです。
 
 - [現在の実装状態と参考仕様](reference/SPEC.md)：0章が現在の実装、1〜6章が再現元の参考仕様。
+- [黒騎士の仕様・モデル・7攻撃](reference/SPEC_black_knight.md)：スタート画面の「入力テストモード(黒騎士)」から検証。HP710・800ソウル、全技ガード・パリィ可能。[アニメーション入りGLB](reference/models/black_knight.glb)も同梱。
 - [ゲームの起動方法・操作](ember-combat/README.md)
 - `ember-combat/src/`：戦闘、入力、描画、音響、UI。
 - `ember-combat/tests/`：自動回帰テスト。

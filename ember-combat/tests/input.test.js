@@ -7,6 +7,33 @@ const handlers={};globalThis.addEventListener=(name,fn)=>{(handlers[name]??=[]).
 globalThis.document={addEventListener(){},hidden:false};let pads=[];
 Object.defineProperty(globalThis,'navigator',{value:{getGamepads:()=>pads},configurable:true});
 const input=new Input();
+
+test('menu transitions do not replay held controller input after clearing',()=>{
+  for(const mapping of ['standard','']){
+    for(const [transition,button,action] of [
+      ['pause home',mapping?0:1,'confirm'],
+      ['defeat home',mapping?0:1,'confirm'],
+      ['victory home',mapping?0:1,'confirm'],
+      ['result cancel',mapping?1:2,'dodge'],
+      ['pause and resume',9,'menu'],
+    ]){
+      pads=[];input.clear();input.poll();
+      const pad={index:0,connected:true,mapping,id:mapping?'standard':'HORIPAD 4',
+        buttons:Array.from({length:16},()=>({pressed:false,value:0})),
+        axes:[0,0,0,0,0,0,0,0,0,3.285714]};
+      pads=[pad];input.poll();
+      pad.buttons[button]={pressed:true,value:1};
+      assert.equal(input.poll().pressed[action],true,transition);
+      // home/start close the dialog and may clear more than once.
+      input.clear();input.clear();
+      for(let frame=0;frame<6;frame++)assert.equal(input.poll().pressed[action],false,transition);
+      pad.buttons[button]={pressed:false,value:0};input.poll();
+      pad.buttons[button]={pressed:true,value:1};
+      assert.equal(input.poll().pressed[action],true,`${transition}: new press still works`);
+    }
+  }
+  pads=[];input.clear();input.poll();
+});
 test('HORIPAD raw POV hat switches all weapons once per press and wraps',()=>{
   input.clear();
   const pad={index:0,connected:true,mapping:'',id:'HORIPAD 4 (Vendor: 0f0d Product: 006e)',

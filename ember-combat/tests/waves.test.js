@@ -4,26 +4,29 @@ import { CombatWorld } from '../src/combat/world.js';
 
 function defeat(world, enemy) { enemy.hp=0;world.kill(enemy); }
 
-test('six waves use distinct random types, wait for all kills, and award victory only after 12 kills',()=>{
+test('seven waves wait for all kills and award victory only after the final black knight',()=>{
   for(let run=0;run<30;run++){
     const world=new CombatWorld({mode:'wave'});
     world.aiFrozen=true;world.player.hp=321;world.flasks=2;
-    for(const [index,count] of [1,1,2,2,3,3].entries()){
+    for(const [index,count] of [1,1,2,2,3,3,1].entries()){
       assert.equal(world.wave,index+1);
       const enemies=world.live();
       assert.equal(enemies.length,count);
       assert.equal(new Set(enemies.map(e=>e.type)).size,count);
-      assert.ok(enemies.every(e=>['hollow','soldier','spear','axe','torch'].includes(e.type)));
+      if(index===6){
+        assert.equal(enemies[0].type,'blackKnight');assert.equal(enemies[0].hp,710);
+        assert.equal(world.blackKnightMode,false);assert.equal(world.knightDrill,null);
+      }else assert.ok(enemies.every(e=>['hollow','soldier','spear','axe','torch'].includes(e.type)));
       for(const [i,enemy] of enemies.entries()){
         defeat(world,enemy);
         if(i<count-1){world.step(1/120);assert.equal(world.wave,index+1);assert.equal(world.finished,false);}
       }
-      assert.equal(world.finished,index===5);
-      assert.equal(world.drainEvents().filter(e=>e.type==='victory').length,index===5?1:0);
+      assert.equal(world.finished,index===6);
+      assert.equal(world.drainEvents().filter(e=>e.type==='victory').length,index===6?1:0);
       world.step(1/120);
       assert.equal(world.player.hp,321);assert.equal(world.flasks,2);
     }
-    assert.equal(world.wave,6);assert.equal(world.kills,12);assert.equal(world.live().length,0);
+    assert.equal(world.wave,7);assert.equal(world.kills,13);assert.equal(world.live().length,0);
     world.step(1/120);assert.equal(world.drainEvents().some(e=>e.type==='waveStarted'),false);
   }
 });

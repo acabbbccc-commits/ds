@@ -17,6 +17,7 @@ export class DebugPanel {
     if(e.type==='inputReplaced')this.add('SIM',names[e.action]||e.action,'別入力で上書き',extra);
     if(e.type==='actionRejected')this.add('SIM','実行不可',e.reason,extra);
     if(e.type==='stateChanged')this.add('SIM',`${e.previous} → ${e.state}`,`${Math.round(e.duration*30)}f`,extra);
+    if(e.type==='attackStart'&&e.label)this.add('ENEMY',e.label,'黒騎士 / 攻撃開始',extra);
     if(e.type==='motionStarted')this.add('MOTION',motionName(e.motion),'開始',extra);
     if(e.type==='motionResult')this.add('MOTION',motionName(e.motion),e.success?'成功 / 完了':`失敗 / ${e.reason}`,extra);
     if(e.type==='motionConfirmed'&&e.id===world.player.id)this.add('SUCCESS',motionName(e.motion),e.result,extra);

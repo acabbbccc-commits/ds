@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { smooth, lerp, clamp } from '../core/math.js';
+import { buildBlackKnight } from './black-knight-model.js';
+import { poseBlackKnight } from './black-knight-motion.js';
 
 const boxGeo=new THREE.BoxGeometry(1,1,1);
 function part(parent,material,size,pos) { const m=new THREE.Mesh(boxGeo,material);m.scale.set(...size);m.position.set(...pos);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m; }
@@ -39,6 +41,7 @@ export class Rig {
     const flaskMat=mat(0xb98e32,.3);part(this.flask,flaskMat,[.13,.18,.11],[0,0,0]);part(this.flask,edge,[.07,.08,.07],[0,.12,0]);this.flask.visible=false;
     // A short cloth tabard leaves the hips and knees readable while moving.
     this.tabard=part(this.body,cloth,[.34,.32,.05],[0,-.24,-.17]);
+    if(actor.type==='blackKnight')buildBlackKnight(this);
   }
   setWeapon(type) {
     if(this.weaponType===type)return;this.weaponType=type;this.weapon.clear();
@@ -52,7 +55,7 @@ export class Rig {
   }
   update(dt,clock) {
     const a=this.actor;this.setWeapon(a.weapon);
-    this.root.scale.setScalar(a.large?2.6:1);
+    this.root.scale.setScalar(a.large?2.6:a.type==='blackKnight'?1.24:1);
     this.root.position.set(a.x,a.y+(a.visualJump||0),a.z);this.root.rotation.y=a.angle;
     const joints=[this.body,this.spine,this.head,this.rArm,this.lArm,this.rElbow,this.lElbow,this.rLeg,this.lLeg,this.rKnee,this.lKnee];
     for(const j of joints)j.rotation.set(0,0,0);
@@ -130,6 +133,7 @@ export class Rig {
       else if(a.guard&&a.twoHand)direction.set(.9,.3,.3);
       this.aimWeapon(direction);
     }
+    if(a.type==='blackKnight')poseBlackKnight(this,clock);
     const color=a.buff==='fire'?0xdc5a12:a.buff==='lightning'?0xa8d9ff:a.buff==='magic'?0x247cdb:0x000000;
     for(const m of this.weapon.children)if(m.isMesh&&m.material.metalness>.5){m.material.emissive.setHex(color);m.material.emissiveIntensity=a.buff==='none'?0:.45;}
     this.armor.emissive.setHex(a.ironTimer>0?0x191c18:a.defenseBuff>0?0x122746:0x000000);this.armor.emissiveIntensity=.25;

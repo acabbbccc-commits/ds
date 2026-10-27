@@ -23,7 +23,10 @@ export class Input {
     addEventListener('blur', () => this.clear());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.clear(); });
   }
-  clear() { this.mouseLight=false; this.keys.clear(); this.held = {}; this.previous = {}; this.pressed = {}; this.released = {};this.queuedPressed={};this.queuedReleased={};this.actionMove=null;this.dodgeMove=null;this.lastMove=null;this.moveAt=0;this.testLatch='none'; }
+  clear() {
+    // Keep the last physical button state across menus. Clearing edge queues must
+    // not turn a held confirm/cancel/menu button into a fresh press next frame.
+    this.mouseLight=false; this.keys.clear(); this.held = {}; this.pressed = {}; this.released = {};this.queuedPressed={};this.queuedReleased={};this.actionMove=null;this.dodgeMove=null;this.lastMove=null;this.moveAt=0;this.testLatch='none'; }
   bindCombatMouse(target, isPlaying) {
     target.addEventListener('mousedown', e => {
       if(e.button!==0 || !isPlaying() || this.mouseLight)return;
