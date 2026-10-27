@@ -25,6 +25,19 @@ npm run build
 
 編集用HTMLは `game.html` です。`npm run build` が `dist/` と、通常のHTTPサーバー向けのルート `index.html`・`assets/` を更新します。ビルド後はブラウザを再読み込みしてください。静的サーバーで `game.html` にアクセスすると `index.html` へ移動します。
 
+## Windows用exe
+
+```powershell
+npm ci
+npm run build:exe
+```
+
+`build:exe` は最初に `npm run build` で最新の `dist/` を生成し、その内容をElectronに同梱します。生成先は `release/EMBER-Combat-Study-1.0.0-win-x64.exe` です。このexeだけで起動できるポータブル版で、Node.jsやHTTPサーバーの起動・インストールは不要です。Windows x64向けです。
+
+開発中にElectronで確認する場合は `npm run desktop` を実行します。F11または画面右上のボタンで全画面を切り替えられます。設定はWindowsユーザーのアプリデータ領域に保存されます。
+
+配布exeはコード署名を行っていません。`release/` は生成物としてGit管理から除外し、ビルド設定とソース、依存関係のロックファイルを管理します。
+
 ## 操作
 
 | 行動 | ゲームパッド（標準マッピング） | キーボード |
