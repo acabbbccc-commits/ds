@@ -3,6 +3,8 @@ import { clamp, angleDelta, facing, distance, forward, smooth } from '../core/ma
 import { attackTouches } from './parry-timing.js';
 
 const BACKSTAB = { range: 2, rearHalfAngle: Math.PI * .3, facingTolerance: Math.PI * .3 };
+export const WAVE_COUNTS = Object.freeze([1,1,2,2,3,3]);
+const WAVE_TYPES = ['hollow','soldier','spear','axe','torch'];
 
 let nextId = 0;
 export function actor(type, x, z, options = {}) {
@@ -20,6 +22,7 @@ export class CombatWorld {
   constructor(options = {}) { this.options = options; this.events = []; this.clock = 0; this.hitstop = 0; this.lock = null; this.souls = 0; this.kills = 0; this.finished = false; this.dodgeHold = 0; this.buffer = null; this.reset(options); }
   reset(options = this.options) {
     this.pendingWeaponSwitches=0;
+    this.pendingShieldSwitches=0;
     this.options = options; this.events = []; this.clock = 0; this.lock = null; this.hitstop = 0; this.souls = 0; this.kills = 0; this.finished = false; this.buffer = null; this.dodgeHold = 0;
     this.player = actor('player', 0, 4.6, { weapon: options.weapon || 'sword', load: +(options.load ?? 35), shield: options.shield || 'kite', maxPoise: options.load > 50 ? 61 : options.load <= 25 ? 0 : 21, poise: options.load > 50 ? 61 : options.load <= 25 ? 0 : 21,ring:options.ring||'none' });
     if(this.player.ring==='wolf'){this.player.maxPoise+=40;this.player.poise=this.player.maxPoise;}
@@ -29,6 +32,22 @@ export class CombatWorld {
     this.enemies = types.map((type,i) => actor(type, types.length === 2 ? i*3.2 : types.length > 1 ? (i-1)*3.2 : 0, types.length === 2 ? -.8-i*.7 : types.length > 1 ? -3-i*.7 : -.8, { brain: .9+i*.7 }));
     this.flasks = 5;this.timeScale=1; this.itemIndex=0;this.itemCounts={blossom:3,fire:3,lightning:3,magic:3,ironflesh:3,defense:3};this.message = ''; this.messageUntil = 0;this.locomotion='idle';this.previousY=0;this.forwardTap=-99;this.aiFrozen=false;this.testDrill=false;this.testShield=false;this.testSuspendAir=false;
     this.emit('reset');
+    this.waveMode=options.mode==='wave';this.wave=0;this.wavePending=false;
+    if(this.waveMode){this.enemies=[];this.spawnWave();}
+  }
+  spawnWave() {
+    if(this.finished||this.wave>=WAVE_COUNTS.length)return;
+    const pool=[...WAVE_TYPES],count=WAVE_COUNTS[this.wave++];
+    const towardCenter=Math.atan2(-this.player.x,-this.player.z);
+    for(let i=0;i<count;i++){
+      const type=pool.splice(Math.floor(Math.random()*pool.length),1)[0];
+      const angle=towardCenter+(i-(count-1)/2)*.65;
+      const x=clamp(this.player.x+Math.sin(angle)*5,-6,10.5),z=clamp(this.player.z+Math.cos(angle)*5,-10.5,10.5);
+      this.enemies.push(actor(type,x,z,{y:this.ground(x,z),angle:facing({x,z},this.player),brain:.9+i*.7}));
+    }
+    this.wavePending=false;this.lock=null;
+    this.say(`ウェーブ ${this.wave} / ${WAVE_COUNTS.length}`);
+    this.emit('waveStarted',this.player,{wave:this.wave,count});
   }
   emit(type, a = this.player, extra = {}) { this.events.push({type, id:a?.id, x:a?.x || 0, y:a?.y || 0, z:a?.z || 0, ...extra}); }
   drainEvents() { return this.events.splice(0); }
@@ -104,6 +123,14 @@ export class CombatWorld {
   controls(input, dt, cameraYaw) {
     const a=this.player; const p=input.pressed || {}, h=input.held || {}, r=input.released || {};
     if(p.weaponNext && a.hp>0)this.pendingWeaponSwitches++;
+    if(p.shieldNext && a.hp>0)this.pendingShieldSwitches++;
+    if(this.pendingShieldSwitches && this.available(a)) {
+      const shields=Object.keys(SHIELDS);
+      a.shield=shields[(shields.indexOf(a.shield)+this.pendingShieldSwitches)%shields.length];
+      this.pendingShieldSwitches=0;
+      this.say(SHIELDS[a.shield].label);
+      this.emit('shieldChanged',a,{shield:a.shield});
+    }
     if(this.pendingWeaponSwitches && this.available(a)) {
       const weapons=Object.keys(WEAPONS);
       a.weapon=weapons[(weapons.indexOf(a.weapon)+this.pendingWeaponSwitches)%weapons.length];
@@ -173,13 +200,17 @@ export class CombatWorld {
     else a.guard=a.hasShield && a.stamina>15 && Math.sin(this.clock*1.5+a.id)>.0;
     if(a.guard)a.state='guard'; else a.state='idle';
   }
-  invulnerable(a) { return ['critical','victim','dead'].includes(a.state) || (a.state==='roll' && a.time < a.data.invincible); }
+  invulnerable(a) {
+    return ['critical','victim','dead'].includes(a.state) || (a.state==='roll' && a.time < a.data.invincible) ||
+      // Keep a successful parry protected until its riposte opening closes.
+      (a.player && this.enemies.some(e=>e.hp>0 && e.state==='parried' && e.time<e.duration && e.data.parriedBy===a.id));
+  }
   hit(attacker,target,data,critical=false) {
     if(target.hp<=0)return false;
     if(this.invulnerable(target)){if(target.player&&target.state==='roll'&&!target.data.evaded){target.data.evaded=true;this.emit('motionConfirmed',target,{motion:'roll',result:'回避成功 / 無敵判定'});}return false;}
     const front=Math.abs(angleDelta(target.angle,facing(target,attacker)))<1.23;
     if(!critical && target.state==='parry' && target.time>=PARRY.start && target.time<PARRY.end && front && !data.unparryable) {
-      this.setState(attacker,'parried',2.6);this.emit('parry',target);this.emit('motionConfirmed',target,{motion:'parry',result:'パリィ成功'});this.hitstop=.065;this.say('パリィ成功  —  RBで致命');return true;
+      this.setState(attacker,'parried',2.6,{parriedBy:target.id});this.emit('parry',target);this.emit('motionConfirmed',target,{motion:'parry',result:'パリィ成功'});this.hitstop=.065;this.say('パリィ成功  —  RBで致命');return true;
     }
     if(!critical && target.guard && front) {
       const s=target.twoHand?{cut:.65,stability:30}:SHIELDS[target.shield];
@@ -208,9 +239,10 @@ export class CombatWorld {
     if(target.hp<=0)this.kill(target,attacker.player&&critical&&attacker.state==='critical'&&attacker.data.kind==='riposte');return true;
   }
   kill(a, relock = false) {
+    if(a.state==='dead')return;
     this.setState(a,'dead',1.2);this.emit('death',a);
     if(a.player){this.finished=true;this.emit('defeat',a);}
-    else {this.souls+=ENEMIES[a.type].souls;this.kills++;if(this.lock===a){this.lock=relock?this.nearestLockTarget():null;if(this.lock)this.emit('lock',this.lock);}if(this.live().length===0){this.finished=true;this.emit('victory');}}
+    else {this.souls+=ENEMIES[a.type].souls;this.kills++;if(this.lock===a){this.lock=relock?this.nearestLockTarget():null;if(this.lock)this.emit('lock',this.lock);}if(this.live().length===0&&!this.finished){if(this.waveMode&&this.wave<WAVE_COUNTS.length)this.wavePending=true;else{this.finished=true;this.emit('victory');}}}
   }
   updateActor(a,dt) {
     a.time+=dt;a.walkPhase+=a.speed*dt*3.7;a.blockRecoil=Math.max(0,(a.blockRecoil||0)-dt);
@@ -275,6 +307,7 @@ export class CombatWorld {
     for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++) {
       const a=all[i],b=all[j],d=distance(a,b);if(d<.7&&d>.001&&Math.abs(a.y-b.y)<.6){const push=(.7-d)*.5;const x=(a.x-b.x)/d,z=(a.z-b.z)/d;a.x+=x*push;a.z+=z*push;b.x-=x*push;b.z-=z*push;}
     }
+    if(this.wavePending&&!this.finished&&this.player.hp>0)this.spawnWave();
     return true;
   }
 }

@@ -38,6 +38,8 @@ export class Scene {
   event(e){this.fx.event(e);if(e.type==='hit'&&e.stagger)this.shake=e.critical?.16:.06;if(e.type==='block')this.shake=.045;if(e.type==='parry'||e.type==='plungeLand')this.shake=.13;}
   update(dt,clock,input,title=false){
     const w=this.world,p=w.player;
+    const known=new Set(this.rigs.map(r=>r.actor.id));
+    for(const a of w.enemies)if(!known.has(a.id)){const r=new Rig(a);this.scene.add(r.root);this.rigs.push(r);}
     for(const r of this.rigs)r.update(dt,clock);
     this.shake=Math.max(0,this.shake-dt*.6);
     this.cameraRig.update(dt,clock,w,input,title,this.shake);

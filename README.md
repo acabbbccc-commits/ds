@@ -21,6 +21,6 @@ npm test
 npm run build
 ```
 
-`npm run build` は `ember-combat/dist/` と静的配信用の `ember-combat/index.html`・`assets/` を生成します。`ds/` をHTTP公開する場合は `/ember-combat/` から遊べます。
+`npm run build` は `ember-combat/dist/` と静的配信用の `ember-combat/index.html`・`assets/` を生成します。`ember-combat/dist/index.html` をダブルクリックすれば、サーバーなしで遊べます。`ds/` をHTTP公開する場合は `/ember-combat/` から遊べます。
 
 Git操作は `ds/`、`ember-combat/` のどちらからでも同じリポジトリに対して行えます。参考動画 `reference/ds1_combat.mp4`（約352MB）はローカル保管し、Git対象から除外しています。`node_modules/`、`dist/`、検証スクリーンショットなどの除外設定は `ember-combat/.gitignore` を参照してください。

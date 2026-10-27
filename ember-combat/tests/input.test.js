@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Input,readDpad} from '../src/core/input.js';
 import {CombatWorld} from '../src/combat/world.js';
-import {WEAPONS} from '../src/data/combat.js';
+import {WEAPONS,SHIELDS} from '../src/data/combat.js';
 const handlers={};globalThis.addEventListener=(name,fn)=>{(handlers[name]??=[]).push(fn);};
 globalThis.document={addEventListener(){},hidden:false};let pads=[];
 Object.defineProperty(globalThis,'navigator',{value:{getGamepads:()=>pads},configurable:true});
@@ -54,6 +54,27 @@ test('D-pad right switches once per press and sticks do not switch weapons',()=>
   pads=[];input.clear();
 });
 function key(type,code,repeat=false){for(const h of handlers[type]||[])h({code,repeat,target:{tagName:'BODY'},preventDefault(){}});}
+test('D-pad left switches shields once per press for standard and raw HORIPAD controllers',()=>{
+  for(const mapping of ['standard','']){
+    input.clear();
+    const pad={index:0,connected:true,mapping,id:mapping?'standard':'HORIPAD 4',buttons:Array.from({length:16},()=>({pressed:false,value:0})),axes:[0,0,0,0,0,0,0,0,0,3.285714]};
+    pads=[pad];input.poll();const world=new CombatWorld(),shields=Object.keys(SHIELDS);
+    for(let i=1;i<=shields.length;i++){
+      if(mapping)pad.buttons[14]={pressed:true,value:1};else pad.axes[9]=5/7;
+      const frame=input.poll();assert.equal(frame.pressed.shieldNext,true);
+      world.controls(frame,0,0);assert.equal(world.player.shield,shields[i%shields.length]);
+      assert.equal(input.poll().pressed.shieldNext,false);
+      if(mapping)pad.buttons[14]={pressed:false,value:0};else pad.axes[9]=3.285714;
+      assert.equal(input.poll().released.shieldNext,true);
+    }
+  }
+  pads=[];input.clear();
+});
+test('Z selects the next shield and ignores keyboard repeat',()=>{
+  input.clear();key('keydown','KeyZ');assert.equal(input.poll().pressed.shieldNext,true);
+  key('keydown','KeyZ',true);assert.equal(input.poll().pressed.shieldNext,false);
+  key('keyup','KeyZ');assert.equal(input.poll().released.shieldNext,true);input.clear();
+});
 test('very short key taps retain both down and up edges before a render poll',()=>{input.clear();key('keydown','KeyJ');key('keyup','KeyJ');const f=input.poll();assert.equal(f.pressed.light,true);assert.equal(f.released.light,true);assert.equal(!!f.held.light,false);assert.equal(input.drainHistory().filter(e=>e.key==='KeyJ').length,2);assert.equal(!!input.poll().pressed.light,false);});
 test('keyboard repeat does not create extra attack edges',()=>{input.clear();key('keydown','KeyK');input.poll();key('keydown','KeyK',true);assert.equal(!!input.poll().pressed.heavy,false);key('keyup','KeyK');input.poll();});
 test('standard gamepad buttons map attacks, guard, parry, dodge and lock correctly',()=>{for(const [button,action] of [[5,'light'],[7,'heavy'],[4,'guard'],[6,'parry'],[1,'dodge'],[11,'lock'],[3,'stance'],[2,'heal']]){input.clear();const buttons=Array.from({length:16},()=>({pressed:false,value:0}));buttons[button]={pressed:true,value:1};pads=[{connected:true,mapping:'standard',id:'test pad',buttons,axes:[0,0,0,0]}];assert.equal(input.poll().pressed[action],true);buttons[button]={pressed:false,value:0};assert.equal(input.poll().released[action],true);}pads=[];});

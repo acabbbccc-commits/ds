@@ -1,8 +1,8 @@
-const BUTTONS = { 0: 'confirm', 1: 'dodge', 2: 'heal', 3: 'stance', 4: 'guard', 5: 'light', 6: 'parry', 7: 'heavy', 8: 'help', 9: 'menu', 11: 'lock', 12: 'itemPrev', 13: 'itemNext', 15: 'weaponNext' };
+const BUTTONS = { 0: 'confirm', 1: 'dodge', 2: 'heal', 3: 'stance', 4: 'guard', 5: 'light', 6: 'parry', 7: 'heavy', 8: 'help', 9: 'menu', 11: 'lock', 12: 'itemPrev', 13: 'itemNext', 14: 'shieldNext', 15: 'weaponNext' };
 // Raw PlayStation/HORIPAD HID order is square, cross, circle, triangle.
 const RAW_PS_BUTTONS = {...BUTTONS, 0:'heal', 1:'confirm', 2:'dodge'};
 const rawPlayStation = pad => pad.mapping !== 'standard' && (/HORIPAD|Sony|DualShock|DualSense|Wireless Controller|054c/i.test(pad.id) || Number.isFinite(pad.axes[9]));
-const KEYS = { Enter: 'confirm', Space: 'dodge', KeyE: 'heal', KeyF: 'stance', KeyQ: 'guard', KeyJ: 'light', KeyR: 'parry', KeyK: 'heavy', Tab: 'lock', Escape: 'menu', KeyH: 'help', Digit1: 'light', Digit2: 'heavy', KeyV:'itemNext',KeyC:'itemPrev' };
+const KEYS = { Enter: 'confirm', Space: 'dodge', KeyE: 'heal', KeyF: 'stance', KeyQ: 'guard', KeyJ: 'light', KeyR: 'parry', KeyK: 'heavy', Tab: 'lock', Escape: 'menu', KeyH: 'help', Digit1: 'light', Digit2: 'heavy', KeyV:'itemNext',KeyC:'itemPrev',KeyZ:'shieldNext' };
 const keyAction=code=>KEYS[code]||(['KeyW','KeyA','KeyS','KeyD'].includes(code)?'move':code.startsWith('Arrow')?'camera':'unmapped');
 // Windows raw HID pads expose the POV hat on axis 9 instead of buttons 12–15.
 // Decode like Chromium's DpadFromAxis; zero is also used for startup/no data.
@@ -81,7 +81,7 @@ export class Input {
       if (Math.abs(dead(this.pad.axes[2])) + Math.abs(dead(this.pad.axes[3])) > .05) this.device = 'gamepad';
       cx += dead(this.pad.axes[2]); cy += dead(this.pad.axes[3]);
       for (const [b, name] of Object.entries(buttonMap)) if (+b<12 && (this.pad.buttons[b]?.pressed || this.pad.buttons[b]?.value > .4)) { cur[name] = true; this.device = 'gamepad'; }
-      for(const [direction,action] of [['up','itemPrev'],['down','itemNext'],['right','weaponNext']]) {
+      for(const [direction,action] of [['up','itemPrev'],['down','itemNext'],['left','shieldNext'],['right','weaponNext']]) {
         const down=this.dpad[direction];
         if(down){cur[action]=true;this.device='gamepad';}
         if(down!==!!this.previous[action])this.record('PAD',`D-${direction}`,down?'DOWN':'UP',action);
