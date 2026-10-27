@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#141a19" />
+    <meta name="description" content="重さ、間合い、一瞬の隙。ゲームパッドで遊ぶローポリゴン近接戦闘。" />
+    <title>EMBER — Combat Study</title>
+    <script>if(location.pathname.endsWith('/game.html')&&location.port!=='5173')location.replace('./');</script>
+    <link rel="icon" type="image/svg+xml" href="./ember.svg" />
+  </head>
+  <body>
+    <canvas id="game" aria-label="3D戦闘フィールド"></canvas>
+    <div id="atmosphere"></div>
+    <header id="topbar">
+      <div class="top-actions"><span class="pad-status" id="pad-status"><i></i> CONTROLLER READY</span><button id="sound-button" class="icon-button" aria-label="サウンド切替" title="サウンド切替">♪</button><button id="fullscreen-button" class="icon-button" aria-label="全画面" title="全画面">⛶</button></div>
+    </header>
+
+    <main id="title-screen">
+      <div class="hero-copy">
+        <fieldset class="parry-gauge-setting" aria-describedby="parry-gauge-description">
+          <legend>パリィ受付ゲージ</legend>
+          <label><input id="parry-gauge-on" type="radio" name="parry-gauge" value="on" checked> ON</label>
+          <label><input id="parry-gauge-off" type="radio" name="parry-gauge" value="off"> OFF</label>
+          <p id="parry-gauge-description">敵の攻撃時だけ画面中央に表示 · オレンジでパリィ</p>
+        </fieldset>
+        <div class="hero-buttons">
+          <button id="start-button" class="primary" autofocus><span class="start-arrow">↗</span><span>戦闘を始める<small>ENTER THE COURTYARD</small></span><kbd class="a-button">×</kbd></button>
+          <div class="secondary-buttons"><button id="loadout-button">装備と戦闘設定 <span>↗</span></button><button id="controls-button">操作ガイド <span>↗</span></button></div>
+        </div>
+        <div class="controller-note"><svg width="23" height="15" viewBox="0 0 30 20" fill="none"><path d="M8 2h14c4 0 7 14 4 16-2 1-6-5-7-5h-8c-1 0-5 6-7 5C1 16 4 2 8 2Z" stroke="currentColor"/><path d="M7 7h6M10 4v6" stroke="currentColor"/><circle cx="21" cy="6" r="1" fill="currentColor"/><circle cx="24" cy="9" r="1" fill="currentColor"/></svg><span>ゲームパッド推奨</span><span class="note-divider">/</span><span>A または Enter ですぐに開始</span></div>
+        <button id="test-mode-button" class="test-mode-button"><span class="test-icon">⌘</span> 入力テストモード <span class="test-mode-detail">INPUT / ACTION LOG</span><span>↗</span></button>
+      </div>
+      <aside class="location-label"><span class="location-index">01 /</span><div><h2>THE UNDEAD<br>COURTYARD</h2><p>亡者の中庭</p></div><span class="location-line"></span></aside>
+      <footer class="title-footer"><div class="loadout-summary"><span class="footer-caption">YOUR LOADOUT</span><span id="title-weapon">LONGSWORD</span><span class="footer-separator"></span><span id="title-load">MEDIUM ROLL</span></div><span class="footer-right"><span class="version">v0.1</span></span></footer>
+    </main>
+
+    <div id="hud" hidden>
+      <div class="vitals"><div class="humanity">00</div><div class="vital-bars"><div class="health bar"><div class="trail" id="hp-trail"></div><div class="fill" id="hp-fill"></div></div><div class="stamina bar"><div class="trail" id="stamina-trail"></div><div class="fill" id="stamina-fill"></div></div><div class="vital-meta"><span id="hp-number">594 / 594</span><span id="stance-label">片手持ち</span></div></div></div>
+      <span id="stamina-buff" hidden>↑</span><div id="status-meters"><div id="status-bleed" hidden><span>出血</span><b><i></i></b></div><div id="status-poison" hidden><span>毒</span><b><i></i></b></div><div id="status-toxic" hidden><span>猛毒</span><b><i></i></b></div></div>
+      <div class="arena-caption"><span>01</span> 亡者の中庭 <small>THE UNDEAD COURTYARD</small></div>
+      <button id="pause-button" class="pause-button"><kbd>☰</kbd> メニュー</button>
+      <div id="enemy-labels"></div><div id="reticle" hidden><i></i></div><div id="damage-numbers"></div>
+      <div id="parry-gauge" hidden role="img" aria-label="パリィ受付ゲージ。黄色は待機、オレンジはパリィ入力、赤は入力が間に合わないタイミング。">
+        <svg viewBox="0 0 240 240" aria-hidden="true"><circle class="parry-gauge-guide" cx="120" cy="120" r="86"/><g class="parry-gauge-bars"></g><path class="parry-gauge-pointer"/></svg>
+        <div class="parry-gauge-copy"><span class="parry-gauge-caption">PARRY TIMING</span><strong class="parry-gauge-label">構えて</strong><span class="parry-gauge-hint">オレンジで LT / R</span></div>
+      </div>
+      <div id="combat-message" aria-live="polite"></div><div id="damage-flash"></div>
+      <div class="equipment"><div class="equipment-row"><div class="slot" id="shield-slot"><svg viewBox="0 0 60 70"><path d="M10 10 30 6 50 10 47 42 30 62 13 42Z" fill="#5a645b" stroke="#b0b4a2" stroke-width="2"/><path d="M30 7v53M12 23h36" stroke="#a9ac96" stroke-width="3"/></svg><kbd>LB</kbd></div><div class="slot weapon-slot"><svg viewBox="0 0 60 70"><path d="m32 4 4 8-6 35-5-1 3-35Z" fill="#d0d1bf"/><path d="m14 43 27 5M26 47l-3 14" stroke="#ae976d" stroke-width="4"/></svg><kbd>RB</kbd></div></div><div class="equipment-row"><div class="slot flask-slot"><svg viewBox="0 0 60 70"><path d="M24 12h12l-1 14 9 12-3 22H19l-3-22 9-12Z" fill="#b68d38" stroke="#e1bb63"/><path d="M22 10h16v6H22Z" fill="#c6baa0"/><path d="M23 36q9-12 14 2v14H23Z" fill="#efc260"/></svg><strong id="flasks">5</strong><kbd>X</kbd></div><div class="equipment-text"><span id="weapon-name">ロングソード</span><small id="roll-label">中量装備 · 35%</small><small id="flask-label">エスト瓶</small></div></div></div>
+      <div class="souls"><span>SOULS</span><strong id="souls">0</strong></div>
+      <div class="bottom-hints"><span><kbd>R3</kbd> ロックオン</span><span><kbd>B</kbd> 回避 / 長押しでダッシュ</span><span><kbd>LT</kbd> パリィ</span><span><kbd>Y</kbd> 両手持ち</span></div>
+    </div>
+
+    <div id="result" hidden><div class="result-band"><p id="result-en">YOU DIED</p><span id="result-jp">心が折れぬ限り、再び。</span></div><div class="result-actions"><button id="retry-button" class="primary compact">もう一度挑む <kbd>×</kbd></button><button id="result-home">タイトルへ戻る</button></div></div>
+
+    <dialog id="loadout-dialog" class="panel-dialog">
+      <div class="dialog-heading"><div><span class="eyebrow">PREPARE FOR THE ENCOUNTER</span><h2>装備と戦闘設定</h2></div><button class="close-dialog" aria-label="閉じる">×</button></div>
+      <p class="dialog-intro">武器と重量で変わる、一撃と回避の手触り。</p>
+      <label class="field-label" for="weapon-select">右手武器 <small>RIGHT HAND</small></label><select id="weapon-select"></select>
+      <div class="weapon-stats"><span>攻撃力 <strong id="stat-ar">95</strong></span><span>強靭削り <strong id="stat-poise">20</strong></span><span>消費ST <strong id="stat-cost">20</strong></span></div>
+      <label class="field-label" for="shield-select">左手盾 <small>LEFT HAND</small></label><select id="shield-select"><option value="kite">カイトシールド / 物理100% · 受け値56</option><option value="cracked">ヒビ割れた円盾 / 物理65% · 受け値40</option><option value="tower">塔の大盾 / 物理100% · 受け値82 · パリィ不可</option></select>
+      <label class="field-label" for="load-select">装備重量 <small>EQUIP LOAD</small></label><select id="load-select"><option value="20">軽量 20% / 軽ロール</option><option value="35" selected>中量 35% / 中ロール</option><option value="75">重量 75% / ドッスンロール</option><option value="110">重量過多 110% / 回避不可</option></select>
+      <label class="field-label" for="encounter-select">対戦相手 <small>ENCOUNTER</small></label><select id="encounter-select"><option value="soldier">亡者兵士と亡者 / 二体との戦闘</option><option value="hollow">亡者 / 基礎練習</option><option value="spear">亡者槍兵 / リーチと回り込み</option><option value="torch">松明亡者 / 炎の攻撃</option><option value="group">亡者の一団 / 三体との戦闘</option></select>
+      <label class="field-label" for="ring-select">指輪 <small>RING</small></label><select id="ring-select"><option value="none">なし</option><option value="ninja">暗い木目の指輪 / 軽装時ニンジャフリップ</option><option value="chloranthy">クロランシーの指輪 / ST回復+20毎秒</option><option value="wolf">狼の指輪 / 強靭+40</option><option value="hornet">雀蜂の指輪 / 致命+30%</option><option value="havel">ハベルの指輪 / 最大重量×1.5</option><option value="favor">寵愛と加護の指輪 / HP・ST・最大重量×1.2</option></select>
+      <button id="apply-loadout" class="primary compact">この装備で戦闘開始 <kbd>×</kbd></button>
+      <p class="dialog-footnote">キーボード：↑↓ / Tabで項目移動 · ←→で設定変更 · Enterで決定 · Escで戻る</p>
+    </dialog>
+
+    <dialog id="controls-dialog" class="controls-dialog">
+      <div class="dialog-heading"><div><span class="eyebrow">KNOW YOUR MOVES</span><h2>一瞬を、制する。</h2></div><button class="close-dialog" aria-label="閉じる">×</button></div>
+      <div class="controls-grid"><div><h3>GAMEPAD</h3><dl><dt>左スティック</dt><dd>移動</dd><dt>右スティック</dt><dd>カメラ / ロック対象切替</dd><dt>R3 押し込み</dt><dd>ロックオン / 解除</dd><dt>RB / RT</dt><dd>通常攻撃 / 強攻撃</dd><dt>LB 長押し / LT</dt><dd>ガード / パリィ</dd><dt>B 短押し / 長押し</dt><dd>回避 / ダッシュ</dd><dt>Y / X</dt><dd>両手持ち切替 / エスト瓶</dd><dt>☰ / View</dt><dd>メニュー / このガイド</dd></dl></div><div><h3>KEYBOARD</h3><dl><dt>メニュー：矢印 / Tab</dt><dd>項目移動（←→で設定変更）</dd><dt>Enter / Space · Esc</dt><dd>決定 · 戻る</dd><dt>W A S D</dt><dd>移動</dd><dt>矢印キー / Tab</dt><dd>カメラ / ロックオン</dd><dt>左クリック・J / K</dt><dd>通常攻撃 / 強攻撃</dd><dt>Q 長押し / R</dt><dd>ガード / パリィ</dd><dt>Space 短押し / 長押し</dt><dd>回避 / ダッシュ</dd><dt>F / E</dt><dd>両手持ち切替 / エスト瓶</dd><dt>Esc / H</dt><dd>メニュー / このガイド</dd></dl></div></div>
+      <div class="tactic"><span>戦いの心得</span><p>攻撃を欲張らず、盾を下ろしてスタミナを回復。<br>敵の攻撃をLTで弾いたら、近づいてRBで致命の一撃。</p></div>
+      <button class="close-dialog text-button">閉じる <kbd>B</kbd></button>
+    </dialog>
+
+    <dialog id="pause-dialog" class="pause-dialog"><span class="eyebrow">TAKE A BREATH</span><h2>一息、つく。</h2><button id="resume-button" class="primary compact">戦闘に戻る <kbd>×</kbd></button><button id="restart-button">最初からやり直す</button><button id="pause-controls">操作ガイド</button><button id="pause-home">タイトルへ戻る</button></dialog>
+    <div id="error" hidden></div>
+    <aside id="debug-panel" hidden aria-label="入力テストモード">
+      <div class="debug-heading"><span><i></i> TEST MODE <strong>入力履歴</strong></span><button id="debug-close" aria-label="入力履歴を閉じる">×</button></div>
+      <div class="debug-live"><div>STATE <strong id="debug-state">idle</strong><span id="debug-frame">0 f</span></div><div>STAMINA <strong id="debug-stamina">95.0</strong><span id="debug-flags">—</span></div><div class="debug-axes" id="debug-axes">LS 0.00, 0.00 / RS 0.00, 0.00</div></div>
+      <details class="debug-setup"><summary>検証用の配置・装備</summary><div class="debug-setup-body"><select id="qa-weapon" aria-label="検証用武器"></select><select id="qa-load" aria-label="検証用重量"><option value="20">軽量 20%</option><option value="35" selected>中量 35%</option><option value="75">重量 75%</option><option value="110">重量過多 110%</option></select><select id="qa-scene" aria-label="検証シナリオ"><option value="free">移動・空振り / AI停止</option><option value="front">正面の敵 / AI停止</option><option value="rear">背面の敵 / バックスタブ</option><option value="shield">盾構えの敵 / キック・弾かれ</option><option value="parry">攻撃反復 / パリィ・ガード</option><option value="guardbreak">低スタミナ / ガード崩れ</option><option value="heal">低HP / エスト瓶</option><option value="plunge">空中待機 / 落下攻撃</option><option value="poise">被弾反復 / 強靭・のけぞり</option><option value="death">瀕死 / 死亡</option><option value="group">3体 / ターゲット切替</option></select><button id="qa-apply">配置をリセット</button><div id="qa-status">ゲーム判定は通常と共通。配置だけを変更。</div></div></details>
+      <div class="debug-columns"><span>TIME</span><span>INPUT / ACTION</span><span>RESULT</span></div>
+      <ol id="debug-history" aria-label="入力と処理結果の履歴"></ol>
+      <div class="debug-footer"><span id="debug-count">0 EVENTS</span><button id="debug-clear">クリア</button><button id="debug-save">JSON保存 ↓</button></div>
+      <p class="debug-legend">KEY / PAD = 生入力 · SIM = ゲーム処理<br>新しい入力が上に追加されます · 最大180件</p>
+    </aside>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

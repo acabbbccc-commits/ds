@@ -1,0 +1,26 @@
+# EMBER — Combat Study
+
+ダークソウル1の初期近接戦闘を参考にしたブラウザ向け戦闘実験です。Gitの管理ルートはこの `ds/` ディレクトリです。
+
+- [現在の実装状態と参考仕様](reference/SPEC.md)：0章が現在の実装、1〜6章が再現元の参考仕様。
+- [ゲームの起動方法・操作](ember-combat/README.md)
+- `ember-combat/src/`：戦闘、入力、描画、音響、UI。
+- `ember-combat/tests/`：自動回帰テスト。
+- `ember-combat/qa/`：過去の実操作・資料照合記録。
+- `reference/images/`、`analysis/`：参考画像と動画からの抽出画像。
+
+## 開発・検証
+
+```powershell
+cd ember-combat
+npm ci
+npm run dev
+# http://127.0.0.1:5173/game.html
+
+npm test
+npm run build
+```
+
+`npm run build` は `ember-combat/dist/` と静的配信用の `ember-combat/index.html`・`assets/` を生成します。`ds/` をHTTP公開する場合は `/ember-combat/` から遊べます。
+
+Git操作は `ds/`、`ember-combat/` のどちらからでも同じリポジトリに対して行えます。参考動画 `reference/ds1_combat.mp4`（約352MB）はローカル保管し、Git対象から除外しています。`node_modules/`、`dist/`、検証スクリーンショットなどの除外設定は `ember-combat/.gitignore` を参照してください。
