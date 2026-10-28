@@ -26,13 +26,24 @@
         </fieldset>
         <div class="hero-buttons">
           <div class="start-buttons"><button id="start-button" class="primary" autofocus><span class="start-arrow">↗</span><span>戦闘を始める<small>ENTER THE COURTYARD</small></span><kbd class="a-button">×</kbd></button>
-          <button id="wave-button" aria-describedby="wave-description">ウェーブ<small>7 WAVES</small></button></div>
+          </div>
+          <div class="wave-buttons" role="group" aria-label="ウェーブ難易度">
+            <button id="wave-button" data-wave-difficulty="easy" aria-describedby="wave-description">ウェーブ 初級<small>10〜14位 · 亡者の一団</small></button>
+            <button data-wave-difficulty="normal" aria-describedby="wave-description">ウェーブ 中級<small>7〜11位 · バルデル騎士と亡者</small></button>
+            <button data-wave-difficulty="hard" aria-describedby="wave-description">ウェーブ 上級<small>5〜9位 · 銀騎士とバルデル騎士</small></button>
+            <button data-wave-difficulty="extreme" aria-describedby="wave-description">ウェーブ 最上級<small>2〜6位 · 重騎士と銀騎士</small></button>
+          </div>
           <p id="wave-description">全7ウェーブ · 1 → 1 → 2 → 2 → 3 → 3体 → 黒騎士1体</p>
           <div class="secondary-buttons"><button id="loadout-button">装備と戦闘設定 <span>↗</span></button><button id="controls-button">操作ガイド <span>↗</span></button></div>
         </div>
         <div class="controller-note"><svg width="23" height="15" viewBox="0 0 30 20" fill="none"><path d="M8 2h14c4 0 7 14 4 16-2 1-6-5-7-5h-8c-1 0-5 6-7 5C1 16 4 2 8 2Z" stroke="currentColor"/><path d="M7 7h6M10 4v6" stroke="currentColor"/><circle cx="21" cy="6" r="1" fill="currentColor"/><circle cx="24" cy="9" r="1" fill="currentColor"/></svg><span>ゲームパッド推奨</span><span class="note-divider">/</span><span>A または Enter ですぐに開始</span></div>
         <button id="test-mode-button" class="test-mode-button"><span class="test-icon">⌘</span> 入力テストモード <span class="test-mode-detail">INPUT / ACTION LOG</span><span>↗</span></button>
         <button id="black-knight-button" class="test-mode-button"><span class="test-icon">♜</span> 入力テストモード(黒騎士) <span class="test-mode-detail">7 ATTACKS</span><span>↗</span></button>
+        <section class="enemy-catalog" aria-labelledby="enemy-catalog-title">
+          <div class="enemy-catalog-heading"><h2 id="enemy-catalog-title">騎士のモデル・攻撃プレビュー</h2><span>8 LOADOUTS</span></div>
+          <p>装備ごとに3Dと資料を比較 · そのまま実戦テスト</p>
+          <div id="enemy-preview-buttons" class="enemy-preview-buttons"></div>
+        </section>
       </div>
       <aside class="location-label"><span class="location-index">01 /</span><div><h2>THE UNDEAD<br>COURTYARD</h2><p>亡者の中庭</p></div><span class="location-line"></span></aside>
       <footer class="title-footer"><div class="loadout-summary"><span class="footer-caption">YOUR LOADOUT</span><span id="title-weapon">LONGSWORD</span><span class="footer-separator"></span><span id="title-load">MEDIUM ROLL</span></div><span class="footer-right"><span class="version">v0.1</span></span></footer>
@@ -79,6 +90,23 @@
 
     <dialog id="pause-dialog" class="pause-dialog"><span class="eyebrow">TAKE A BREATH</span><h2>一息、つく。</h2><button id="resume-button" class="primary compact">戦闘に戻る <kbd>×</kbd></button><button id="restart-button">最初からやり直す</button><button id="pause-controls">操作ガイド</button><button id="pause-home">タイトルへ戻る</button></dialog>
     <div id="error" hidden></div>
+    <section id="enemy-preview" hidden aria-label="騎士の3Dプレビューと資料比較">
+      <header class="enemy-lab-header"><div><span class="eyebrow">KNIGHT MOTION STUDY</span><h2 id="enemy-lab-title">騎士プレビュー</h2></div><div><button id="enemy-reference-toggle" aria-expanded="true">資料を隠す</button><button id="enemy-exit">スタート画面へ ↗</button></div></header>
+      <aside class="enemy-lab-controls">
+        <label for="enemy-variant">装備バージョン</label><select id="enemy-variant"></select>
+        <label for="enemy-region">出現地域・HP</label><select id="enemy-region"></select>
+        <p id="enemy-profile"></p>
+        <label for="enemy-mode">確認方法</label><select id="enemy-mode"><option value="preview">3Dプレビュー / モーションと資料</option><option value="repeat">選択攻撃を反復 / 実際の当たり判定</option><option value="combat">自由戦闘 / 距離に応じたAI</option></select>
+        <label for="enemy-attack">動作・攻撃パターン</label><select id="enemy-attack"></select>
+        <label for="enemy-speed">再生速度</label><select id="enemy-speed"><option value="1">通常 1×</option><option value="0.5">スロー 0.5×</option><option value="0.25">スロー 0.25×</option></select>
+        <div id="enemy-view-controls"><label for="enemy-view">視点</label><select id="enemy-view"><option value="0.22">正面</option><option value="1.57">右側面</option><option value="-1.57">左側面</option><option value="3.14">背面</option><option value="orbit">自動回転</option></select><label for="enemy-zoom">距離</label><input id="enemy-zoom" type="range" min="4.5" max="11" step="0.1" value="7.5" aria-label="モデルとの距離"></div>
+        <div class="enemy-lab-actions"><button id="enemy-replay">最初から再生</button><button id="enemy-reset">HP・配置リセット</button></div>
+        <p id="enemy-live-status" role="status"></p>
+        <p class="enemy-lab-help">プレビューは攻撃によるダメージなし。実戦は Q / LB ガード、R / LT パリィ、Tab / R3 ロック。Escで一時停止。</p>
+      </aside>
+      <div id="enemy-stage"><div class="enemy-stage-top"><span id="enemy-stage-label">MODEL PREVIEW</span><span id="enemy-phase">待機</span></div><div class="enemy-playback" id="enemy-playback"><div class="enemy-timeline"><div id="enemy-timeline-bands"></div><input id="enemy-time" type="range" min="0" max="3" step="0.008333333333" value="0" aria-label="モーション再生位置"></div><div class="enemy-playback-buttons"><button id="enemy-pause" aria-pressed="false">一時停止</button><button id="enemy-step">1f進む</button><label><input id="enemy-loop" type="checkbox" checked> ループ</label><output id="enemy-time-label">0.00 / 0.00 秒</output></div><div class="enemy-phase-key"><i></i>予備動作 <i></i>攻撃判定 <i></i>後隙 <span>1f = 1/30秒</span></div></div></div>
+      <aside class="enemy-lab-reference" id="enemy-reference"><span class="eyebrow">REFERENCE / IMPLEMENTATION</span><h3>資料と見比べる</h3><figure><img id="enemy-reference-image" alt="装備別の参照画像"><figcaption id="enemy-reference-caption"></figcaption></figure><p id="enemy-appearance"></p><div class="enemy-reference-move"><h4 id="enemy-move-name"></h4><p id="enemy-move-note"></p><dl id="enemy-move-stats"></dl><p id="enemy-power-note"></p></div><div id="enemy-sources"></div><p class="enemy-source-note">HP・装備・攻撃の特徴はリンク先を照合。3Dと動作時間・リーチは資料をもとに制作した近似です。攻撃力は防御計算前の値。ガイド系の数値は提示値を使用し、原本とは未照合。画像 © FromSoftware / Bandai Namco。</p></aside>
+    </section>
     <aside id="black-knight-panel" hidden aria-label="黒騎士テスト操作">
       <div class="knight-heading"><strong>黒騎士 <small>BLACK KNIGHT</small></strong><span>710 HP · 800 SOULS</span></div>
       <p id="knight-status" aria-live="off"></p>

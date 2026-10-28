@@ -1,3 +1,4 @@
+import { WAVE_DIFFICULTIES } from './data/waves.js';
 import './style.css';
 import { Input } from './core/input.js';
 import { CombatWorld, WAVE_COUNTS } from './combat/world.js';
@@ -9,6 +10,7 @@ import { WEAPONS, rollClass } from './data/combat.js';
 import { DebugPanel } from './ui/debug.js';
 import { QASetup } from './ui/qa.js';
 import { BlackKnightTest } from './ui/black-knight-test.js';
+import { KnightPreview } from './ui/knight-preview.js';
 import { confirmTitle } from './ui/title-input.js';
 import { menuDirection, moveMenuFocus, keyboardMenuInput } from './ui/menu-input.js';
 
@@ -17,7 +19,8 @@ const settings={weapon:'sword',shield:'kite',load:35,encounter:'soldier',ring:'n
 try{Object.assign(settings,JSON.parse(localStorage.getItem('ember-settings')||'{}'));if(!WEAPONS[settings.weapon])settings.weapon='sword';}catch{}
 settings.parryGauge=settings.parryGauge!==false;
 let mode='title',dialog=null,last=performance.now(),accumulator=0,visualClock=0,resultAt=Infinity,navAt=0,returnToPause=false;
-let gameMode='normal';
+let gameMode='normal',waveDifficulty='easy';
+const waveButtons=[...document.querySelectorAll('[data-wave-difficulty]')];
 let pendingEdges={pressed:{},released:{}};
 const world=new CombatWorld(settings),input=new Input(),sound=new Sound(),hud=new HUD(settings);
 const removeParryRiposteAssist=installParryRiposteAssist(world);
@@ -33,15 +36,17 @@ syncSettings();syncGaugeSetting();$('weapon-select').onchange=updateWeaponStats;
 for(const radio of document.querySelectorAll('input[name="parry-gauge"]'))radio.addEventListener('change',()=>{settings.parryGauge=radio.value==='on';try{localStorage.setItem('ember-settings',JSON.stringify(settings));}catch{}});
 const qa=new QASetup(world,scene,hud,debug,start,input);
 const blackTest=new BlackKnightTest(world,scene,hud,input,debug,start);
+const enemyPreview=new KnightPreview(world,scene,hud,input,(type,region)=>{settings.knightVariant=type;settings.knightRegion=region;gameMode='knight';debug.setEnabled(false);start();},home);
+syncSettings();
 function closeDialog(){if(dialog){dialog.close();dialog=null;}document.body.classList.remove('modal');if(mode==='title')$('start-button').focus({preventScroll:true});input.clear();navAt=visualClock+.3;}
 function openDialog(id){closeDialog();dialog=$(id);dialog.showModal();document.body.classList.add('modal');const first=dialog.querySelector('select,button:not(.close-dialog),button.text-button');first?.focus();}
-function start(){closeDialog();world.reset({...settings,mode:gameMode});scene.bind(world);hud.reset(world);blackTest.reset();mode='play';resultAt=Infinity;document.body.classList.add('playing');$('title-screen').hidden=true;$('hud').hidden=false;$('result').hidden=true;input.clear();sound.unlock().catch(()=>{});accumulator=0;pendingEdges={pressed:{},released:{}};}
-function home(){gameMode='normal';closeDialog();mode='title';document.body.classList.remove('playing');$('title-screen').hidden=false;$('hud').hidden=true;$('result').hidden=true;$('black-knight-panel').hidden=true;world.reset(settings);scene.bind(world);hud.reset(world);syncSettings();syncGaugeSetting();$('start-button').focus({preventScroll:true});}
+function start(){closeDialog();world.reset({...settings,mode:gameMode,waveDifficulty});scene.bind(world);hud.reset(world);blackTest.reset();enemyPreview.reset();mode='play';resultAt=Infinity;document.body.classList.add('playing');$('title-screen').hidden=true;$('hud').hidden=false;$('result').hidden=true;input.clear();sound.unlock().catch(()=>{});accumulator=0;pendingEdges={pressed:{},released:{}};}
+function home(){gameMode='normal';closeDialog();mode='title';enemyPreview.close();document.body.classList.remove('playing');$('title-screen').hidden=false;$('hud').hidden=true;$('result').hidden=true;$('black-knight-panel').hidden=true;world.reset(settings);scene.bind(world);hud.reset(world);syncSettings();syncGaugeSetting();$('start-button').focus({preventScroll:true});}
 function pause(){if(mode!=='play'||world.finished)return;mode='pause';openDialog('pause-dialog');}
 function resume(){closeDialog();mode='play';accumulator=0;}
 function apply(){settings.weapon=$('weapon-select').value;settings.shield=$('shield-select').value;settings.load=+$('load-select').value;settings.encounter=$('encounter-select').value;settings.ring=$('ring-select').value;try{localStorage.setItem('ember-settings',JSON.stringify(settings));}catch{}syncSettings();gameMode='normal';start();}
-function result(){mode='result';$('result').hidden=false;$('retry-button').focus();const victory=world.player.hp>0;$('result').classList.toggle('victory',victory);$('result-en').textContent=victory?'VICTORY ACHIEVED':'YOU DIED';$('result-jp').textContent=victory?`${world.waveMode?`全${WAVE_COUNTS.length}ウェーブクリア  ·  `:''}${world.blackKnightMode?'黒騎士を撃破':`${world.kills}体の敵を撃破`}  ·  ${world.souls} SOULS`:'心が折れぬ限り、再び。';}
-$('start-button').onclick=()=>{gameMode='normal';start();};$('wave-button').onclick=()=>{gameMode='wave';start();};$('apply-loadout').onclick=apply;$('loadout-button').onclick=()=>{syncSettings();openDialog('loadout-dialog');};
+function result(){if(world.knightCatalogMode)enemyPreview.close();mode='result';$('result').hidden=false;$('retry-button').focus();const victory=world.player.hp>0;$('result').classList.toggle('victory',victory);$('result-en').textContent=victory?'VICTORY ACHIEVED':'YOU DIED';$('result-jp').textContent=victory?`${world.waveMode?` ${WAVE_DIFFICULTIES[world.waveDifficulty].label} · 全${WAVE_COUNTS.length}ウェーブクリア  ·  `:''}${world.blackKnightMode?'黒騎士を撃破':`${world.kills}体の敵を撃破`}  ·  ${world.souls} SOULS`:'心が折れぬ限り、再び。';}
+$('start-button').onclick=()=>{gameMode='normal';start();};for(const button of waveButtons)button.onclick=()=>{waveDifficulty=button.dataset.waveDifficulty;gameMode='wave';start();};$('apply-loadout').onclick=apply;$('loadout-button').onclick=()=>{syncSettings();openDialog('loadout-dialog');};
 $('test-mode-button').onclick=()=>{debug.setEnabled(true);gameMode='normal';start();};
 $('black-knight-button').onclick=()=>{debug.setEnabled(true);gameMode='blackKnight';start();};
 $('controls-button').onclick=()=>{returnToPause=false;openDialog('controls-dialog');};
@@ -61,10 +66,11 @@ function backFromMenu(){
   }else if(mode==='result')home();
 }
 addEventListener('keydown',event=>{
+  if(!dialog&&mode==='play'&&world.knightCatalogMode&&event.code==='Escape'){event.preventDefault();event.stopImmediatePropagation();pause();return;}
   if(!dialog&&mode!=='title'&&mode!=='result')return;
   const elements=dialog?[...dialog.querySelectorAll('select,button:not(.close-dialog),button.text-button')]
     :mode==='result'?[$('retry-button'),$('result-home')]
-    :[$('start-button'),$('wave-button'),$('loadout-button'),$('controls-button'),$('parry-gauge-on'),$('parry-gauge-off'),$('test-mode-button'),$('black-knight-button'),$('sound-button'),$('fullscreen-button')];
+    :[$('start-button'),...waveButtons,$('loadout-button'),$('controls-button'),$('parry-gauge-on'),$('parry-gauge-off'),$('test-mode-button'),$('black-knight-button'),...enemyPreview.buttons,$('sound-button'),$('fullscreen-button')];
   if(keyboardMenuInput(event,elements,document.activeElement,backFromMenu)){
     input.device='keyboard';document.body.classList.remove('gamepad-input');
   }
@@ -85,7 +91,7 @@ function loop(now){
   const status=$('pad-status');status.classList.toggle('off',!input.pad);status.innerHTML=input.pad?'<i></i> CONTROLLER CONNECTED':'<i></i> CONNECT A CONTROLLER';
   if(dialog)dialogInput(frame);
   else if(mode==='title'){
-    const titleButtons=[$('start-button'),$('wave-button'),$('loadout-button'),$('controls-button'),$('parry-gauge-on'),$('parry-gauge-off'),$('test-mode-button'),$('black-knight-button')];
+    const titleButtons=[$('start-button'),...waveButtons,$('loadout-button'),$('controls-button'),$('parry-gauge-on'),$('parry-gauge-off'),$('test-mode-button'),$('black-knight-button'),...enemyPreview.buttons];
     if(input.pad&&visualClock>navAt){const direction=menuDirection(input.pad,input.dpad);const step=direction.y||direction.x;if(step){moveMenuFocus(titleButtons,document.activeElement,step);navAt=visualClock+.25;}}
     if(frame.pressed.confirm){confirmTitle(input.device,document.activeElement,titleButtons,start);}else if(frame.pressed.menu)start();else if(frame.pressed.help)openDialog('controls-dialog');
   }
@@ -93,6 +99,9 @@ function loop(now){
     const buttons=[$('retry-button'),$('result-home')];
     if(input.pad&&visualClock>navAt){const direction=menuDirection(input.pad,input.dpad);const step=direction.y||direction.x;if(step){moveMenuFocus(buttons,document.activeElement,step);navAt=visualClock+.25;}}
     if(frame.pressed.confirm){if(buttons.includes(document.activeElement))document.activeElement.click();else start();}else if(frame.pressed.dodge)home();
+  }
+  else if(mode==='play'&&world.enemyDrill?.mode==='preview'){
+    if(frame.pressed.menu)pause();else if(frame.pressed.dodge)home();else enemyPreview.navigate(frame,input,visualClock);
   }
   else if(mode==='play'){
     if(frame.pressed.menu)pause();else if(frame.pressed.help){mode='pause';returnToPause=true;openDialog('controls-dialog');}
@@ -103,10 +112,10 @@ function loop(now){
       if(world.clock>=resultAt)result();sound.update(world.player,world.clock);
     }
   }
-  if(mode==='play')blackTest.update(dt);
+  if(mode==='play'){blackTest.update(dt);enemyPreview.update(dt);}
   scene.update(dt,mode==='title'?visualClock:world.clock,frame,mode==='title');if(mode!=='title')hud.update(dt,world,scene,mode==='play');debug.update(frame,world);
 }
 $('start-button').focus({preventScroll:true});
 requestAnimationFrame(loop);
 // Development-only inspection point; production bundles omit it.
-if(import.meta.env.DEV)window.__ember={world,scene,input,sound,hud,start,home,blackTest,removeParryRiposteAssist,get mode(){return mode;},settings};
+if(import.meta.env.DEV)window.__ember={world,scene,input,sound,hud,start,home,blackTest,enemyPreview,removeParryRiposteAssist,get mode(){return mode;},settings};

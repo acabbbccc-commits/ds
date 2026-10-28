@@ -1,3 +1,4 @@
+import { KNIGHT_ENEMIES } from './knights.js';
 export const FRAME = 1 / 30;
 // Keep the 5f midpoint; extend the original 6f window by 1.5f on each side.
 export const PARRY = { start: .5 * FRAME, end: 9.5 * FRAME, duration: .8 };
@@ -31,6 +32,7 @@ export const ITEMS = [
   {id:'defense',label:'強い魔法防護',duration:1.8,cast:true},
 ];
 export const ENEMIES = {
+  ...KNIGHT_ENEMIES,
   blackKnight: { label: '黒騎士', hp: 710, defense: 180, ar: 510, poise: 76, souls: 800, weapon: 'greatsword', shield: true },
   hollow: { label: '亡者', hp: 69, defense: 77, ar: 108, poise: 0, souls: 20, weapon: 'sword', shield: false },
   soldier: { label: '亡者兵士', hp: 85, defense: 103, ar: 172, poise: 0, souls: 60, weapon: 'sword', shield: true },

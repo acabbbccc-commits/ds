@@ -11,6 +11,7 @@ export class Scene {
     this.inspectionLight=new THREE.DirectionalLight(0xdce6f3,3.0);this.inspectionLight.visible=false;this.scene.add(this.inspectionLight);this.scene.add(this.inspectionLight.target);
     const sun=new THREE.DirectionalLight(0xffd5a0,3.1);sun.position.set(-8,15,8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-16;sun.shadow.camera.right=16;sun.shadow.camera.top=16;sun.shadow.camera.bottom=-16;sun.shadow.normalBias=.035;this.scene.add(sun);
     this.rigs=[];this.fx=new Effects(this.scene);this.makeArena();this.resize();addEventListener('resize',()=>this.resize());
+    this.projectileMeshes=new Map();
   }
   makeArena(){
     const floor=new THREE.MeshStandardMaterial({color:0x65685d,roughness:1,flatShading:true});
@@ -34,27 +35,43 @@ export class Scene {
     this.emberGeo=new THREE.BufferGeometry();const pos=new Float32Array(90*3);for(let i=0;i<90;i++){pos[i*3]=8+(Math.random()-.5)*1.2;pos[i*3+1]=Math.random()*2;pos[i*3+2]=6+(Math.random()-.5)*1.2;}this.emberGeo.setAttribute('position',new THREE.BufferAttribute(pos,3));this.embers=new THREE.Points(this.emberGeo,new THREE.PointsMaterial({color:0xff9c46,size:.035,transparent:true,opacity:.7,depthWrite:false}));this.scene.add(this.embers);
   }
   get yaw(){return this.cameraRig.yaw;}
-  bind(world){this.world=world;for(const r of this.rigs)this.scene.remove(r.root);this.rigs=[world.player,...world.enemies].map(a=>{const r=new Rig(a);this.scene.add(r.root);return r;});this.fx.clear();this.cameraRig.reset(world);this.shake=0;}
+  bind(world){this.world=world;for(const r of this.rigs){this.scene.remove(r.root);r.dispose();}this.rigs=[world.player,...world.enemies].map(a=>{const r=new Rig(a);this.scene.add(r.root);return r;});this.clearProjectiles();this.fx.clear();this.cameraRig.reset(world);this.shake=0;}
+  clearProjectiles(){for(const m of this.projectileMeshes.values()){this.scene.remove(m);m.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});}this.projectileMeshes.clear();}
+  updateProjectiles(){
+    const current=new Set();for(const b of this.world.projectiles){current.add(b.id);let group=this.projectileMeshes.get(b.id);
+      if(!group){group=new THREE.Group();const material=new THREE.MeshStandardMaterial({color:b.kind==='greatArrow'?0xbaa773:0x8f7960,metalness:.45,roughness:.5});
+        const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.014,.014,b.length,6),material);shaft.rotation.x=Math.PI/2;shaft.position.z=-b.length/2;group.add(shaft);
+        const tip=new THREE.Mesh(new THREE.ConeGeometry(b.kind==='greatArrow'?.065:.032,.16,4),material);tip.rotation.x=Math.PI/2;group.add(tip);
+        this.scene.add(group);this.projectileMeshes.set(b.id,group);}
+      group.position.set(b.x,b.y,b.z);group.rotation.y=b.angle;
+    }
+    for(const [id,m] of this.projectileMeshes)if(!current.has(id)){this.scene.remove(m);m.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});this.projectileMeshes.delete(id);}
+  }
   resize(){const w=innerWidth,h=innerHeight;this.renderer.setSize(w,h,false);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();}
   event(e){this.fx.event(e);if(e.type==='hit'&&e.stagger)this.shake=e.critical?.16:.06;if(e.type==='block')this.shake=.045;if(e.type==='parry'||e.type==='plungeLand')this.shake=.13;}
   update(dt,clock,input,title=false){
     const w=this.world,p=w.player;
     const known=new Set(this.rigs.map(r=>r.actor.id));
     for(const a of w.enemies)if(!known.has(a.id)){const r=new Rig(a);this.scene.add(r.root);this.rigs.push(r);}
-    const preview=w.knightDrill?.mode==='preview';
+    const drill=w.enemyDrill||w.knightDrill,preview=drill?.mode==='preview';
+    this.updateProjectiles();
     this.inspectionLight.visible=preview;
     for(const r of this.rigs){r.root.visible=!(preview&&r.actor.player);r.update(dt,clock);}
     this.shake=Math.max(0,this.shake-dt*.6);
     if(preview){
-      const enemy=w.enemies[0],yaw=w.knightDrill.view||0;
-      this.camera.position.set(enemy.x+Math.sin(yaw)*8.7,enemy.y+2.8,enemy.z+Math.cos(yaw)*8.7);
-      this.camera.lookAt(enemy.x,enemy.y+1.85,enemy.z);
+      const enemy=w.enemies[0],yaw=drill.view||0,range=drill.distance||8.7;
+      this.camera.position.set(enemy.x+Math.sin(yaw)*range,enemy.y+2.8,enemy.z+Math.cos(yaw)*range);
+      this.camera.lookAt(enemy.x,enemy.y+(drill.height||1.85),enemy.z);
       this.inspectionLight.position.copy(this.camera.position).add(new THREE.Vector3(-2,3,0));this.inspectionLight.target.position.set(enemy.x,1.3,enemy.z);
     }else this.cameraRig.update(dt,clock,w,input,title,this.shake);
     this.fx.update(dt);this.fireLight.intensity=7+Math.sin(clock*11)*1.5;
     if(clock>(this.statusFxAt||0)){this.statusFxAt=clock+.15;for(const a of [p,...w.enemies]){if(a.poison>0||a.toxic>0)this.fx.burst(a.x,a.y+.5,a.z,a.toxic>0?0x65546c:0x688d30,2,.5,.055,.9,-.5);if(a.buff!=='none')this.fx.burst(a.x,a.y+1,a.z,a.buff==='fire'?0xe28b27:a.buff==='magic'?0x4184d9:0xbee6ff,1,.5,.02,.35,-.5);}}
     const pos=this.emberGeo.attributes.position;for(let i=0;i<pos.count;i++){pos.array[i*3+1]+=dt*(.18+i%4*.1);if(pos.array[i*3+1]>2.2)pos.array[i*3+1]=0;}pos.needsUpdate=true;
-    this.renderer.render(this.scene,this.camera);
+    const stage=w.enemyDrill?.mode==='preview'?document.getElementById('enemy-stage')?.getBoundingClientRect():null;
+    this.renderer.setScissorTest(false);this.renderer.setViewport(0,0,innerWidth,innerHeight);this.renderer.clear();
+    if(stage?.width>0&&stage?.height>0){this.renderer.setViewport(stage.left,innerHeight-stage.bottom,stage.width,stage.height);this.renderer.setScissor(stage.left,innerHeight-stage.bottom,stage.width,stage.height);this.renderer.setScissorTest(true);this.camera.aspect=stage.width/stage.height;}
+    else this.camera.aspect=innerWidth/innerHeight;
+    this.camera.updateProjectionMatrix();this.renderer.render(this.scene,this.camera);this.renderer.setScissorTest(false);
   }
   project(actor,height=1.25){const v=new THREE.Vector3(actor.x,actor.y+height,actor.z).project(this.camera);return {x:(v.x*.5+.5)*innerWidth,y:(-v.y*.5+.5)*innerHeight,visible:v.z<1&&v.z>-1};}
 }

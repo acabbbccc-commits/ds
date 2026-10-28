@@ -32,7 +32,7 @@ export function installParryRiposteAssist(world, { enabled = PARRY_RIPOSTE_ASSIS
   }
 
   function parriedTarget() {
-    return world.live().filter(e => e.state === 'parried' && e.time < e.duration && e.data.parriedBy === world.player.id)
+    return world.live().filter(e => e.canRiposte !== false && e.state === 'parried' && e.time < e.duration && e.data.parriedBy === world.player.id)
       .sort((a, b) => (order.get(b) || 0) - (order.get(a) || 0))[0];
   }
 
@@ -84,7 +84,7 @@ export function installParryRiposteAssist(world, { enabled = PARRY_RIPOSTE_ASSIS
       enemy.y = world.ground(enemy.x, enemy.z);
       enemy.vy = 0;
       enemy.speed = t < 1 ? distance(move.from, move.to) / .22 : 0;
-      if (t < 1) enemy.angle = facing(move.from, move.to);
+      enemy.angle = facing(enemy, session.player);
     }
   }
 
@@ -123,6 +123,7 @@ export function installParryRiposteAssist(world, { enabled = PARRY_RIPOSTE_ASSIS
   });
 
   wrap('startCritical', function(a, target, kind) {
+    if(kind==='riposte'&&target.canRiposte===false)return false;
     if (a !== this.player || kind !== 'riposte' || target.state !== 'parried' || target.data.parriedBy !== a.id || target.time >= target.duration)
       return originals.startCritical.call(this, a, target, kind);
     const from = position(a);

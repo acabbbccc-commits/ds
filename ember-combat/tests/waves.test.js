@@ -1,3 +1,4 @@
+import { WAVE_DIFFICULTIES, WAVE_RANKING } from '../src/data/waves.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CombatWorld } from '../src/combat/world.js';
@@ -5,8 +6,8 @@ import { CombatWorld } from '../src/combat/world.js';
 function defeat(world, enemy) { enemy.hp=0;world.kill(enemy); }
 
 test('seven waves wait for all kills and award victory only after the final black knight',()=>{
-  for(let run=0;run<30;run++){
-    const world=new CombatWorld({mode:'wave'});
+  for(const waveDifficulty of Object.keys(WAVE_DIFFICULTIES))for(let run=0;run<30;run++){
+    const world=new CombatWorld({mode:'wave',waveDifficulty});
     world.aiFrozen=true;world.player.hp=321;world.flasks=2;
     for(const [index,count] of [1,1,2,2,3,3,1].entries()){
       assert.equal(world.wave,index+1);
@@ -16,7 +17,13 @@ test('seven waves wait for all kills and award victory only after the final blac
       if(index===6){
         assert.equal(enemies[0].type,'blackKnight');assert.equal(enemies[0].hp,710);
         assert.equal(world.blackKnightMode,false);assert.equal(world.knightDrill,null);
-      }else assert.ok(enemies.every(e=>['hollow','soldier','spear','axe','torch'].includes(e.type)));
+      }else {
+        assert.ok(enemies.every(e=>WAVE_DIFFICULTIES[waveDifficulty].types.includes(e.type)));
+        for(const enemy of enemies){
+          if(enemy.type==='heavyMace')assert.equal(enemy.hp,620);
+          if(enemy.type==='balderSword')assert.equal(enemy.hp,380);
+        }
+      }
       for(const [i,enemy] of enemies.entries()){
         defeat(world,enemy);
         if(i<count-1){world.step(1/120);assert.equal(world.wave,index+1);assert.equal(world.finished,false);}
@@ -61,4 +68,20 @@ test('wave spawns stay separated, inside the arena and away from the player at e
       assert.ok(Math.hypot(enemies[i].x-enemies[j].x,enemies[i].z-enemies[j].z)>.7);
     }
   }
+});
+
+
+test('difficulty pools follow consecutive strength ranks and contain five distinct types',()=>{
+  for(const [id,firstRank,lastRank] of [['easy',10,14],['normal',7,11],['hard',5,9],['extreme',2,6]]){
+    const group=WAVE_DIFFICULTIES[id];
+    assert.equal(group.firstRank,firstRank);assert.equal(group.lastRank,lastRank);
+    assert.equal(new Set(group.types).size,5);
+    assert.deepEqual(group.types,WAVE_RANKING.slice(firstRank-2,lastRank-1));
+    assert.equal(group.types.includes('blackKnight'),false);
+    const world=new CombatWorld({mode:'wave',waveDifficulty:id});
+    defeat(world,world.live()[0]);world.step(1/120);world.reset();
+    assert.equal(world.waveDifficulty,id);assert.equal(world.wave,1);assert.equal(world.kills,0);
+    assert.ok(group.types.includes(world.live()[0].type));
+  }
+  assert.equal(new CombatWorld({mode:'wave',waveDifficulty:'invalid'}).waveDifficulty,'easy');
 });

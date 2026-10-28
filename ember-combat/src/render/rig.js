@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { smooth, lerp, clamp } from '../core/math.js';
 import { buildBlackKnight } from './black-knight-model.js';
 import { poseBlackKnight } from './black-knight-motion.js';
+import { buildKnight } from './knight-model.js';
+import { poseKnight } from './knight-motion.js';
 
 const boxGeo=new THREE.BoxGeometry(1,1,1);
 function part(parent,material,size,pos) { const m=new THREE.Mesh(boxGeo,material);m.scale.set(...size);m.position.set(...pos);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m; }
@@ -42,8 +44,10 @@ export class Rig {
     // A short cloth tabard leaves the hips and knees readable while moving.
     this.tabard=part(this.body,cloth,[.34,.32,.05],[0,-.24,-.17]);
     if(actor.type==='blackKnight')buildBlackKnight(this);
+    buildKnight(this);
   }
   setWeapon(type) {
+    if(this.knightModel)return;
     if(this.weaponType===type)return;this.weaponType=type;this.weapon.clear();
     const steel=mat(0xc0c6c2,.85),edge=mat(0xe0ddd0,.8),leather=mat(0x392f25),brass=mat(0x8f7952,.6);
     const spear=type==='spear',great=type==='greatsword',dagger=type==='dagger';
@@ -55,7 +59,7 @@ export class Rig {
   }
   update(dt,clock) {
     const a=this.actor;this.setWeapon(a.weapon);
-    this.root.scale.setScalar(a.large?2.6:a.type==='blackKnight'?1.24:1);
+    this.root.scale.setScalar(a.large?2.6:this.knightModel?.scale|| (a.type==='blackKnight'?1.24:1));
     this.root.position.set(a.x,a.y+(a.visualJump||0),a.z);this.root.rotation.y=a.angle;
     const joints=[this.body,this.spine,this.head,this.rArm,this.lArm,this.rElbow,this.lElbow,this.rLeg,this.lLeg,this.rKnee,this.lKnee];
     for(const j of joints)j.rotation.set(0,0,0);
@@ -78,7 +82,7 @@ export class Rig {
     if(a.guard || a.blockRecoil>0){const recoil=(a.blockRecoil||0)*.9;this.lArm.rotation.set(-.98+recoil,-.15,.08);this.lElbow.rotation.x=-.55;this.spine.rotation.y=-.14;this.spine.rotation.x=.11;this.rLeg.rotation.x=.12;this.lLeg.rotation.x=-.16;if(a.twoHand){this.rArm.rotation.x=-1.2;this.weapon.rotation.z=1.2;}}
     const t=a.time,d=a.data;
     if(a.state==='attack') {
-      const wind=smooth(t/d.windup),swing=smooth((t-d.windup)/d.active),recover=smooth((t-d.windup-d.active)/d.recovery),weight=1-recover;
+      const wind=smooth(t/Math.max(.001,d.windup)),swing=smooth((t-d.windup)/Math.max(.001,d.active)),recover=smooth((t-d.windup-d.active)/Math.max(.001,d.recovery)),weight=1-recover;
       const alternate=d.combo===1?-1:1;
       if(d.motion==='slash') {
         this.spine.rotation.y=(lerp(-.75*alternate,1.05*alternate,swing)*wind)*weight;
@@ -123,7 +127,7 @@ export class Rig {
     if(a.state!=='roll'&&a.state!=='dead'){
       let direction=new THREE.Vector3(.03,a.weapon==='spear'?.35:.92,a.weapon==='spear'?.94:.38);
       if(a.state==='attack'){
-        const swing=smooth((t-d.windup)/d.active),recover=smooth((t-d.windup-d.active)/d.recovery);
+        const swing=smooth((t-d.windup)/Math.max(.001,d.active)),recover=smooth((t-d.windup-d.active)/Math.max(.001,d.recovery));
         if(d.motion==='thrust')direction.set(0,.02,1);
         else if(d.motion==='slash'){const arc=(d.combo===0?1:-1)*lerp(1.3,-1.3,swing);direction.set(Math.sin(arc),.08,Math.cos(arc));}
         else{const arc=lerp(.05,2.95,swing);direction.set(0,Math.cos(arc),Math.sin(arc));}
@@ -137,8 +141,10 @@ export class Rig {
     const color=a.buff==='fire'?0xdc5a12:a.buff==='lightning'?0xa8d9ff:a.buff==='magic'?0x247cdb:0x000000;
     for(const m of this.weapon.children)if(m.isMesh&&m.material.metalness>.5){m.material.emissive.setHex(color);m.material.emissiveIntensity=a.buff==='none'?0:.45;}
     this.armor.emissive.setHex(a.ironTimer>0?0x191c18:a.defenseBuff>0?0x122746:0x000000);this.armor.emissiveIntensity=.25;
+    if(a.state==='parried'&&a.data.counterAttacker){const caught=smooth(t/.18);this.spine.rotation.x=.20*caught;this.head.rotation.x=.18*caught;this.lArm.rotation.set(-.7,0,.5*caught);this.rArm.rotation.set(-.4,0,-.4*caught);}
     if((a.twoHand||a.state==='stance')&&a.state!=='heal'&&a.state!=='roll'&&a.state!=='dead')this.solveOffhand(a.state==='stance'?(a.twoHand?smooth(t/a.duration):1-smooth(t/a.duration)):1);
     if(a.hasShield&&!a.twoHand&&(a.guard||((a.blockRecoil||0)>0&&['idle','guard'].includes(a.state))))this.poseShieldGuard();
+    if(this.knightModel)poseKnight(this,clock);
     this.tabard.rotation.x=-this.rLeg.rotation.x*.2;
   }
   poseShieldGuard(){
@@ -168,5 +174,10 @@ export class Rig {
     this.lElbow.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),localDir);
     this.lArm.quaternion.slerpQuaternions(originalArm,this.lArm.quaternion.clone(),weight);this.lElbow.quaternion.slerpQuaternions(originalElbow,this.lElbow.quaternion.clone(),weight);
   }
-  aimWeapon(direction){this.root.updateMatrixWorld(true);direction.applyQuaternion(this.root.getWorldQuaternion(new THREE.Quaternion()));direction.applyQuaternion(this.rHand.getWorldQuaternion(new THREE.Quaternion()).invert());this.weapon.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),direction.normalize());}
+  dispose(){
+    const geos=new Set(),mats=new Set(),textures=new Set();
+    this.root.traverse(o=>{if(o.geometry&&o.geometry!==boxGeo)geos.add(o.geometry);if(o.material)for(const m of [o.material].flat()){mats.add(m);if(m.map)textures.add(m.map);}});
+    for(const g of geos)g.dispose();for(const m of mats)m.dispose();for(const t of textures)t.dispose();
+  }
+  aimWeapon(direction){this.root.updateMatrixWorld(true);direction.applyQuaternion(this.root.getWorldQuaternion(new THREE.Quaternion()));direction.applyQuaternion(this.weapon.parent.getWorldQuaternion(new THREE.Quaternion()).invert());this.weapon.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),direction.normalize());}
 }
