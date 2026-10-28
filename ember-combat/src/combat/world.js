@@ -1,3 +1,4 @@
+import { weaponAttack, weaponPoise } from '../data/weapon-upgrades.js';
 import { WAVE_DIFFICULTIES, WAVE_REGIONS } from '../data/waves.js';
 import { PLAYER, WEAPONS, SHIELDS, ENEMIES, ROLLS, ITEMS, PARRY, rollClass, attackData, damage } from '../data/combat.js';
 import { clamp, angleDelta, facing, distance, forward, smooth } from '../core/math.js';
@@ -7,6 +8,7 @@ import { attackFrame, attackRoot, attackAngle } from './attack-motion.js';
 import { separateActors } from './actor-spacing.js';
 import { KNIGHT_ENEMIES, KNIGHT_ATTACKS, knightRegion } from '../data/knights.js';
 import { startKnightAttack, knightAI, launchProjectile, updateProjectiles } from './knight-combat.js';
+import { ARMOR_SETS, equipmentStats } from '../data/equipment.js';
 
 const BACKSTAB = { range: 2, rearHalfAngle: Math.PI * .3, facingTolerance: Math.PI * .3 };
 export const WAVE_COUNTS = Object.freeze([1,1,2,2,3,3,1]);
@@ -30,10 +32,20 @@ export class CombatWorld {
     this.pendingWeaponSwitches=0;
     this.pendingShieldSwitches=0;
     this.options = options; this.events = []; this.clock = 0; this.lock = null; this.hitstop = 0; this.souls = 0; this.kills = 0; this.finished = false; this.buffer = null; this.dodgeHold = 0;
+    this.progression=options.progression||null;this.outcome=null;this.resultRestored=false;
     this.player = actor('player', 0, 4.6, { weapon: options.weapon || 'sword', load: +(options.load ?? 35), shield: options.shield || 'kite', maxPoise: options.load > 50 ? 61 : options.load <= 25 ? 0 : 21, poise: options.load > 50 ? 61 : options.load <= 25 ? 0 : 21,ring:options.ring||'none' });
     if(this.player.ring==='wolf'){this.player.maxPoise+=40;this.player.poise=this.player.maxPoise;}
     if(this.player.ring==='havel')this.player.load/=1.5;
     if(this.player.ring==='favor'){this.player.load/=1.2;this.player.maxHp=Math.round(this.player.hp*1.2);this.player.hp=this.player.maxHp;this.player.maxStamina*=1.2;this.player.stamina=this.player.maxStamina;}
+    if(this.progression){
+      const {armor,ring}=this.progression.data;
+      Object.assign(this.player,equipmentStats(this.progression.stats(),armor,ring),{armorSet:armor,ring});
+      this.player.weaponLevels={...this.progression.data.weaponLevels};
+      this.player.hp=this.player.maxHp;this.player.stamina=this.player.maxStamina;this.player.poise=this.player.maxPoise;
+    }else if(ARMOR_SETS[options.armorSet]){
+      Object.assign(this.player,equipmentStats({maxHp:PLAYER.hp,maxStamina:PLAYER.stamina,estusHeal:300},options.armorSet,this.player.ring),{armorSet:options.armorSet});
+      this.player.hp=this.player.maxHp;this.player.stamina=this.player.maxStamina;this.player.poise=this.player.maxPoise;
+    }
     this.blackKnightMode=options.mode==='blackKnight';this.knightDrill=null;
     this.knightCatalogMode=options.mode==='knight';this.enemyDrill=null;this.projectiles=[];this.nextProjectileId=0;
     const selected=this.knightCatalogMode?(KNIGHT_ENEMIES[options.knightVariant]?options.knightVariant:'balderSword'):options.encounter;
@@ -65,6 +77,17 @@ export class CombatWorld {
   }
   emit(type, a = this.player, extra = {}) { this.events.push({type, id:a?.id, x:a?.x || 0, y:a?.y || 0, z:a?.z || 0, ...extra}); }
   drainEvents() { return this.events.splice(0); }
+  get totalSouls(){return this.progression?.data.souls??this.souls;}
+  // Called when the result screen opens, after the death/victory presentation.
+  restoreAfterBattle(){
+    if(!this.finished||this.resultRestored)return false;
+    const p=this.player;p.hp=p.maxHp;p.stamina=p.maxStamina;p.poise=p.maxPoise;
+    if(p.basePoise!==undefined){p.maxPoise=p.basePoise;p.poise=p.maxPoise;delete p.basePoise;}
+    for(const key of ['bleed','poison','toxic','poisonBuild','toxicBuild','curseBuild','regenDelay','staminaBuff','buffTimer','defenseBuff','ironTimer'])p[key]=0;
+    p.buff='none';p.cursed=false;this.flasks=5;
+    for(const item of ITEMS)if(item.id!=='estus')this.itemCounts[item.id]=3;
+    this.resultRestored=true;return true;
+  }
   setState(a, state, duration = 0, data = {}) {
     const previous=a.state,oldData=a.data;
     const motions=['attack','roll','backstep','kick','stance','critical','heal','plunge','parry','item','cast','stagger','guardbreak'];
@@ -95,6 +118,7 @@ export class CombatWorld {
     if(list.length<2) return;
     this.lock=list[(list.indexOf(this.lock)+sign+list.length)%list.length]; this.emit('lock',this.lock);
   }
+  weaponAR(a){return weaponAttack(a.weapon,a.player?(a.weaponLevels?.[a.weapon]||1):1);}
   startAttack(a, kind='light') {
     if (!this.available(a)) return false;
     if(a.type==='blackKnight')return this.startBlackKnightAttack(a,BLACK_KNIGHT_ATTACKS[kind]?kind:kind==='heavy'?'pound':'combo');
@@ -110,6 +134,8 @@ export class CombatWorld {
       if(target && this.spend(a,20)) { this.startCritical(a,target,target.state==='parried'?'riposte':'backstab'); return true; }
     }
     const data=attackData(a.weapon,kind,a.twoHand,this.clock<a.comboUntil?a.combo:0);
+    data.ar=(data.ar/WEAPONS[a.weapon].ar)*this.weaponAR(a);
+    data.poise*=weaponPoise(a.weapon,a.player?(a.weaponLevels?.[a.weapon]||1):1)/WEAPONS[a.weapon].poise;
     if(!a.player) { data.ar=ENEMIES[a.type].ar*(kind==='heavy'?1.15:1); data.windup+=.30; data.recovery+=.25; data.duration=data.windup+data.active+data.recovery; }
     if(!this.spend(a,data.cost)) return false;
     const shieldPoke=a.guard&&a.weapon==='spear'&&!a.twoHand;
@@ -147,6 +173,7 @@ export class CombatWorld {
   useItem(a){const item=ITEMS[this.itemIndex];if(item.id==='estus'){this.heal(a);return;}if(!this.available(a))return;if(!this.itemCounts[item.id]){this.emit('actionRejected',a,{reason:'アイテム残数なし',state:a.state});return;}this.itemCounts[item.id]--;this.setState(a,item.cast?'cast':'item',item.duration,{item:item.id,used:false});this.emit('cloth',a);}
   applyItem(a,id){if(id==='blossom'){a.staminaBuff=60;}else if(id==='ironflesh'){a.ironTimer=30;a.basePoise=a.maxPoise;a.maxPoise=121;a.poise=121;}else if(id==='defense'){a.defenseBuff=60;}else{a.buff=id;a.buffTimer=60;}this.emit('itemUsed',a,{item:id});this.emit('motionConfirmed',a,{motion:id,result:'使用成功'});}
   controls(input, dt, cameraYaw) {
+    if(this.finished)return;
     const a=this.player; const p=input.pressed || {}, h=input.held || {}, r=input.released || {};
     if(p.weaponNext && a.hp>0)this.pendingWeaponSwitches++;
     if(p.shieldNext && a.hp>0)this.pendingShieldSwitches++;
@@ -213,6 +240,7 @@ export class CombatWorld {
   }
   queue(action,dir) { if(this.buffer)this.emit('inputReplaced',this.player,{action:this.buffer.action,replacement:action});this.buffer={action,dir:{...dir},at:this.clock};this.emit('inputQueued',this.player,{action,state:this.player.state}); }
   ai(a,dt) {
+    if(this.finished){a.speed=0;return;}
     if(KNIGHT_ENEMIES[a.type]&&this.enemyDrill?.mode==='repeat'){knightAI(this,a,dt);return;}
     if(a.type==='blackKnight'&&this.knightDrill){
       const drill=this.knightDrill;a.speed=0;
@@ -260,7 +288,7 @@ export class CombatWorld {
       (a.player && this.enemies.some(e=>e.hp>0 && e.state==='parried' && e.time<e.duration && e.data.parriedBy===a.id));
   }
   hit(attacker,target,data,critical=false) {
-    if(target.hp<=0)return false;
+    if(this.finished||target.hp<=0)return false;
     if(this.invulnerable(target)){if(target.player&&target.state==='roll'&&!target.data.evaded){target.data.evaded=true;this.emit('motionConfirmed',target,{motion:'roll',result:'回避成功 / 無敵判定'});}return false;}
     const front=isFrontalAttack(target,attacker);
     if(!critical&&target.type==='balderRapier'&&target.state==='attack'&&target.data.parryStance&&target.time>=target.data.parryOpen&&target.time<target.data.parryClose&&front&&!data.unparryable){
@@ -302,8 +330,8 @@ export class CombatWorld {
   kill(a, relock = false) {
     if(a.state==='dead')return;
     this.setState(a,'dead',1.2);this.emit('death',a);
-    if(a.player){this.finished=true;this.emit('defeat',a);}
-    else {this.souls+=a.soulReward??ENEMIES[a.type].souls;this.kills++;if(this.lock===a){this.lock=relock?this.nearestLockTarget():null;if(this.lock)this.emit('lock',this.lock);}if(this.live().length===0&&!this.finished){if(this.waveMode&&this.wave<WAVE_COUNTS.length)this.wavePending=true;else{this.finished=true;this.emit('victory');}}}
+    if(a.player){this.finished=true;this.outcome='defeat';this.emit('defeat',a);}
+    else {const reward=a.soulReward??ENEMIES[a.type].souls;this.souls+=reward;this.progression?.earn(reward);this.kills++;if(this.lock===a){this.lock=relock?this.nearestLockTarget():null;if(this.lock)this.emit('lock',this.lock);}if(this.live().length===0&&!this.finished){if(this.waveMode&&this.wave<WAVE_COUNTS.length)this.wavePending=true;else{this.finished=true;this.outcome='victory';this.emit('victory');}}}
   }
   updateActor(a,dt) {
     a.time+=dt;a.walkPhase+=a.speed*dt*3.7;a.blockRecoil=Math.max(0,(a.blockRecoil||0)-dt);
@@ -311,10 +339,10 @@ export class CombatWorld {
     a.bleed=Math.max(0,a.bleed-dt*2.5);a.regenDelay-=dt;
     for(const key of ['staminaBuff','buffTimer','defenseBuff','ironTimer'])a[key]=Math.max(0,(a[key]||0)-dt);
     if(a.buffTimer<=0)a.buff='none';if(a.ironTimer<=0&&a.basePoise!==undefined){a.maxPoise=a.basePoise;a.poise=Math.min(a.poise,a.maxPoise);delete a.basePoise;}
-    for(const key of ['poison','toxic']){const build=key+'Build';a[build]=Math.max(0,(a[build]||0)-dt*2);if(a[build]>=100){a[build]=0;a[key]=45;this.emit('status',a,{status:key});}if(a[key]>0&&a.hp>0){a[key]=Math.max(0,a[key]-dt);a.hp=Math.max(0,a.hp-dt*(key==='toxic'?9:3));if(a.hp<=0)this.kill(a);}}
-    if(a.curseBuild>=100&&a.hp>0){a.curseBuild=0;a.hp=0;a.cursed=true;this.emit('curse',a);this.kill(a);}
-    if(a.bleed>=100){a.bleed=0;a.hp=Math.max(0,a.hp-a.maxHp*.3);this.emit('bleed',a);if(a.hp<=0)this.kill(a);}
-    if(a.hp>0 && a.regenDelay<=0 && ['idle','guard','stagger','parried'].includes(a.state))a.stamina=Math.min(a.maxStamina,a.stamina+(45+(a.staminaBuff>0?40:0)+(a.ring==='chloranthy'?20:0)-(a.poison>0?15:0))*(a.load>100?.7:a.load>50?.8:1)*(a.guard?.2:1)*dt);
+    for(const key of ['poison','toxic']){const build=key+'Build';a[build]=Math.max(0,(a[build]||0)-dt*2);if(a[build]>=100){a[build]=0;a[key]=45;this.emit('status',a,{status:key});}if(a[key]>0&&a.hp>0&&!this.finished){a[key]=Math.max(0,a[key]-dt);a.hp=Math.max(0,a.hp-dt*(key==='toxic'?9:3));if(a.hp<=0)this.kill(a);}}
+    if(a.curseBuild>=100&&a.hp>0&&!this.finished){a.curseBuild=0;a.hp=0;a.cursed=true;this.emit('curse',a);this.kill(a);}
+    if(a.bleed>=100&&!this.finished){a.bleed=0;a.hp=Math.max(0,a.hp-a.maxHp*.3);this.emit('bleed',a);if(a.hp<=0)this.kill(a);}
+    if(a.hp>0 && a.regenDelay<=0 && ['idle','guard','stagger','parried'].includes(a.state))a.stamina=Math.min(a.maxStamina,a.stamina+(45+(a.staminaRegen||0)+(a.staminaBuff>0?40:0)+(a.ring==='chloranthy'?20:0)-(a.poison>0?15:0))*(a.load>100?.7:a.load>50?.8:1)*(a.guard?.2:1)*dt);
     const d=a.data,t=a.time;
     if(a.player&&a.state==='dead'&&t>1.2&&!d.finished){d.finished=true;this.emit('motionResult',a,{motion:'dead',success:true,reason:'死亡モーション完了'});}
     if(a.state==='attack') {
@@ -346,11 +374,11 @@ export class CombatWorld {
       d.hit=true;for(const target of a.player?this.live():[this.player])if(distance(a,target)<1.85&&Math.abs(angleDelta(a.angle,facing(a,target)))<.65){
         if(target.guard){target.stamina=-10;this.setState(target,'guardbreak',1.2);this.emit('guardbreak',target);if(a.player)this.emit('motionConfirmed',a,{motion:'kick',result:'キック／ガード崩し成功'});this.say('ガードブレイク');}
         else{this.setState(target,'stagger',.7);this.emit('kickHit',target);} }
-    } else if(a.state==='heal' && t>.565 && !d.healed) {d.healed=true;a.hp=Math.min(a.maxHp,a.hp+300);this.emit('heal',a);this.emit('motionConfirmed',a,{motion:'heal',result:'エスト回復成功'});}
+    } else if(a.state==='heal' && t>.565 && !d.healed) {d.healed=true;a.hp=Math.min(a.maxHp,a.hp+(a.estusHeal||300));this.emit('heal',a);this.emit('motionConfirmed',a,{motion:'heal',result:'エスト回復成功'});}
     else if((a.state==='item'||a.state==='cast')&&t>.9&&!d.used){d.used=true;this.applyItem(a,d.item);}
     else if(a.state==='critical' && t>.82 && !d.hit) {
       d.hit=true;const target=d.target;const original=target.state;target.state='stagger';
-      this.hit(a,target,{ar:WEAPONS[a.weapon].ar*(a.twoHand?1.08:1)*(d.kind==='riposte'?2.5:2)*WEAPONS[a.weapon].critical/100*(a.ring==='hornet'?1.3:1),poise:100,kind:'critical',bleed:0},true);
+      this.hit(a,target,{ar:this.weaponAR(a)*(a.twoHand?1.08:1)*(d.kind==='riposte'?2.5:2)*WEAPONS[a.weapon].critical/100*(a.ring==='hornet'?1.3:1),poise:weaponPoise(a.weapon,a.player?(a.weaponLevels?.[a.weapon]||1):1,100),kind:'critical',bleed:0},true);
       if(target.hp>0)target.state=original;
     }
     if(!['idle','guard','dead','plunge'].includes(a.state)&&a.time>=a.duration){this.setState(a,'idle');a.visualJump=0;}
@@ -358,7 +386,7 @@ export class CombatWorld {
     if(a.player&&this.testSuspendAir&&a.state==='idle')return;
     if(a.y>ground+.02||a.vy!==0) {
       a.vy-=18*dt;a.y+=a.vy*dt;
-      if(a.state==='plunge')for(const target of a.player?this.live():[this.player])if(!d.hit.has(target.id)&&distance(a,target)<1.1&&a.y<target.y+(target.large?4.8:1.7)&&a.y>target.y-.1){this.hit(a,target,{ar:target.large&&d.height>2?target.hp/.9+1:WEAPONS[a.weapon].ar*(2+d.height*.3),poise:100,staminaDamage:100,unparryable:true},true);d.hit.add(target.id);if(target.large)this.emit('motionConfirmed',a,{motion:'plunge',result:'頭部落下致命成功'});}
+      if(a.state==='plunge')for(const target of a.player?this.live():[this.player])if(!d.hit.has(target.id)&&distance(a,target)<1.1&&a.y<target.y+(target.large?4.8:1.7)&&a.y>target.y-.1){this.hit(a,target,{ar:target.large&&d.height>2?target.hp/.9+1:this.weaponAR(a)*(2+d.height*.3),poise:weaponPoise(a.weapon,a.player?(a.weaponLevels?.[a.weapon]||1):1,100),staminaDamage:100,unparryable:true},true);d.hit.add(target.id);if(target.large)this.emit('motionConfirmed',a,{motion:'plunge',result:'頭部落下致命成功'});}
       if(a.y<=ground){a.y=ground;a.vy=0;if(a.state==='plunge'){this.setState(a,'landing',.8);this.emit('plungeLand',a);}else this.emit('land',a,{weight:'medium'});}
     } else a.y=ground;
     a.x=clamp(a.x,-11.5,11.5);a.z=clamp(a.z,-11.5,11.5);

@@ -4,6 +4,7 @@ import { buildBlackKnight } from './black-knight-model.js';
 import { poseBlackKnight } from './black-knight-motion.js';
 import { buildKnight } from './knight-model.js';
 import { poseKnight } from './knight-motion.js';
+import { ARMOR_SETS } from '../data/equipment.js';
 
 const boxGeo=new THREE.BoxGeometry(1,1,1);
 function part(parent,material,size,pos) { const m=new THREE.Mesh(boxGeo,material);m.scale.set(...size);m.position.set(...pos);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m; }
@@ -12,25 +13,28 @@ function mat(color,metalness=.1) {return new THREE.MeshStandardMaterial({color,r
 export class Rig {
   constructor(actor) {
     this.actor=actor;this.root=new THREE.Group();this.root.userData.actor=actor;this.body=joint(this.root,[0,.95,0]);
-    const player=actor.player;this.armor=mat(player?0x788080:actor.type==='hollow'||actor.type==='torch'?0x63584c:0x555d58,.5);
-    const cloth=mat(player?0x333b3e:0x514133),leather=mat(0x342d28),skin=mat(0x8f7966),dark=mat(0x191d1d),edge=mat(0xb6b6a2,.7);
+    const player=actor.player,set=ARMOR_SETS[actor.armorSet]||ARMOR_SETS.knight,havel=player&&actor.armorSet==='havel';
+    this.armor=mat(player?set.color:actor.type==='hollow'||actor.type==='torch'?0x63584c:0x555d58,havel?.08:.5);
+    const cloth=mat(player?set.cloth:0x514133),leather=mat(0x342d28),skin=mat(0x8f7966),dark=mat(0x191d1d),edge=mat(havel?0xaaa58c:0xb6b6a2,havel?.1:.7);
     part(this.body,leather,[.38,.22,.25],[0,0,0]);
     this.spine=joint(this.body,[0,.12,0]);
-    part(this.spine,this.armor,[.53,.48,.30],[0,.19,0]);part(this.spine,cloth,[.44,.13,.32],[0,-.03,.015]);
+    part(this.spine,this.armor,havel?[.69,.56,.43]:[.53,.48,.30],[0,.19,0]);part(this.spine,cloth,[.44,.13,.32],[0,-.03,.015]);
     part(this.spine,leather,[.56,.06,.34],[0,-.08,0]);
     this.head=joint(this.spine,[0,.53,0]);
-    const helmet=new THREE.Mesh(new THREE.DodecahedronGeometry(.205,0),player?this.armor:skin);helmet.scale.set(.83,1.13,.9);helmet.position.y=.08;helmet.castShadow=true;this.head.add(helmet);
-    if(player||actor.hasShield) {part(this.head,this.armor,[.31,.19,.16],[0,.07,.08]);part(this.head,dark,[.265,.026,.012],[0,.1,.167]);part(this.head,edge,[.023,.17,.02],[0,.04,.174]);}
+    const helmet=new THREE.Mesh(havel?new THREE.CylinderGeometry(.22,.25,.43,6):new THREE.DodecahedronGeometry(.205,0),player?this.armor:skin);helmet.scale.set(.83,1.13,.9);helmet.position.y=.08;helmet.castShadow=true;this.head.add(helmet);
+    if(havel){part(this.head,this.armor,[.35,.29,.19],[0,.035,.12]);for(const x of [-.09,0,.09])part(this.head,dark,[.026,.105,.015],[x,.09,.222]);part(this.head,edge,[.39,.055,.29],[0,.25,.04]);}
+    else if(player||actor.hasShield) {part(this.head,this.armor,[.31,.19,.16],[0,.07,.08]);part(this.head,dark,[.265,.026,.012],[0,.1,.167]);part(this.head,edge,[.023,.17,.02],[0,.04,.174]);}
     else {part(this.head,dark,[.2,.035,.025],[0,.12,.165]);part(this.head,dark,[.1,.04,.023],[0,.005,.17]);}
     this.rArm=joint(this.spine,[-.34,.38,0]);this.lArm=joint(this.spine,[.34,.38,0]);
     for(const arm of [this.rArm,this.lArm]) {part(arm,this.armor,[.21,.18,.26],[0,0,0]);part(arm,cloth,[.14,.31,.14],[0,-.20,0]);}
+    if(havel){for(const arm of [this.rArm,this.lArm]){const shoulder=new THREE.Mesh(new THREE.DodecahedronGeometry(.25,0),this.armor);shoulder.scale.set(1,.78,1);shoulder.position.y=.03;shoulder.castShadow=true;arm.add(shoulder);}for(const x of [-.23,0,.23])part(this.spine,edge,[.055,.4,.025],[x,.19,.23]);}
     this.rElbow=joint(this.rArm,[0,-.35,0]);this.lElbow=joint(this.lArm,[0,-.35,0]);
-    for(const elbow of [this.rElbow,this.lElbow]) {part(elbow,this.armor,[.14,.27,.16],[0,-.12,0]);part(elbow,leather,[.14,.12,.15],[0,-.28,0]);}
+    for(const elbow of [this.rElbow,this.lElbow]) {part(elbow,this.armor,havel?[.23,.29,.24]:[.14,.27,.16],[0,-.12,0]);part(elbow,leather,[.14,.12,.15],[0,-.28,0]);}
     this.rHand=joint(this.rElbow,[0,-.30,0]);this.lHand=joint(this.lElbow,[0,-.30,0]);
     this.rLeg=joint(this.body,[-.16,-.12,0]);this.lLeg=joint(this.body,[.16,-.12,0]);
     part(this.rLeg,cloth,[.21,.38,.24],[0,-.19,0]);part(this.lLeg,cloth,[.21,.38,.24],[0,-.19,0]);
     this.rKnee=joint(this.rLeg,[0,-.38,0]);this.lKnee=joint(this.lLeg,[0,-.38,0]);
-    for(const knee of [this.rKnee,this.lKnee]) {part(knee,this.armor,[.18,.34,.21],[0,-.16,0]);part(knee,leather,[.22,.13,.35],[0,-.35,.07]);}
+    for(const knee of [this.rKnee,this.lKnee]) {part(knee,this.armor,havel?[.26,.37,.29]:[.18,.34,.21],[0,-.16,0]);part(knee,leather,[.22,.13,.35],[0,-.35,.07]);}
     this.weapon=joint(this.rHand,[0,0,0]);this.weaponType=null;this.setWeapon(actor.weapon);
     this.shield=new THREE.Group();this.lHand.add(this.shield);this.shield.position.set(.08,.10,.14);
     const shape=new THREE.Shape();shape.moveTo(-.31,.35);shape.lineTo(.31,.35);shape.lineTo(.29,-.08);shape.lineTo(0,-.48);shape.lineTo(-.29,-.08);shape.closePath();
