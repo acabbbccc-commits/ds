@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {SHIELDS} from '../src/data/combat.js';
 import {CombatWorld} from '../src/combat/world.js';
 const empty={pressed:{},held:{}};
 const next={pressed:{shieldNext:true},held:{}};
@@ -10,9 +11,9 @@ test('shield switching works while guarding and two handed without resetting com
   w.controls({...next,held:{guard:true}},0,0);
   assert.equal(p.shield,'cracked');assert.equal(p.guard,true);
   p.twoHand=true;w.controls(next,0,0);assert.equal(p.shield,'tower');assert.equal(p.twoHand,true);
-  w.controls(next,0,0);assert.equal(p.shield,'kite');
+  for(let i=2;i<Object.keys(SHIELDS).length;i++)w.controls(next,0,0);assert.equal(p.shield,'kite');
   assert.equal(p.hp,123);assert.equal(p.stamina,42);assert.equal(p.weapon,'sword');
-  assert.deepEqual(w.drainEvents().filter(e=>e.type==='shieldChanged').map(e=>e.shield),['cracked','tower','kite']);
+  assert.deepEqual(w.drainEvents().filter(e=>e.type==='shieldChanged').map(e=>e.shield),[...Object.keys(SHIELDS).slice(1),'kite']);
 });
 test('shield changes wait for an action to finish, reset clears requests and dead players cannot switch',()=>{
   const w=new CombatWorld(),p=w.player;

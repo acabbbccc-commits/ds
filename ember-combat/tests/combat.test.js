@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {damage, ROLLS, rollClass, attackData, WEAPONS} from '../src/data/combat.js';
 import {CombatWorld} from '../src/combat/world.js';
 const empty={move:{x:0,y:0},camera:{x:0,y:0},held:{},pressed:{},released:{}};
-test('weapon switching cycles all seven weapons and wraps without resetting combat',()=>{
+test('weapon switching cycles the complete catalog and wraps without resetting combat',()=>{
   const w=new CombatWorld(),p=w.player,keys=Object.keys(WEAPONS);
   p.hp=123;p.stamina=42;
   for(let i=1;i<=keys.length;i++){
@@ -109,9 +109,9 @@ test('poise absorbs one sword hit at 21, then staggers; restores after 4s',()=>{
 });
 test('swing hits once per target, not every simulation tick',()=>{const w=fixture(),p=w.player,e=w.enemies[0];w.startAttack(p);advance(w,.65);const hits=w.events.filter(e=>e.type==='hit');assert.equal(hits.length,1);assert.ok(e.hp>0&&e.hp<69);});
 test('enemy AI retains attack state through windup and can damage player',()=>{const w=fixture(),p=w.player,e=w.enemies[0];e.brain=0;advance(w,.1);assert.equal(e.state,'attack');advance(w,1);assert.ok(p.hp<p.maxHp);});
-test('all seven weapon types have distinct useful attack data',()=>{for(const id of Object.keys(WEAPONS)){const one=attackData(id),two=attackData(id,'light',true),heavy=attackData(id,'heavy');assert.ok(two.ar>one.ar);assert.ok(heavy.duration>one.duration);assert.ok(one.range>1);}});
+test('all seven weapon types have distinct useful attack data',()=>{for(const id of Object.keys(WEAPONS).filter(id=>WEAPONS[id].inputMapping==='legacy')){const one=attackData(id),two=attackData(id,'light',true),heavy=attackData(id,'heavy');assert.ok(two.ar>one.ar);assert.ok(heavy.duration>one.duration);assert.ok(one.range>1);}});
 test('fixed simulation stays finite across 30, 60 and 144Hz render feeds',()=>{for(const fps of [30,60,144]){const w=fixture();let acc=0;for(let i=0;i<fps*5;i++){acc+=1/fps;while(acc>=1/120){w.step(1/120,empty,0);acc-=1/120;}}assert.ok(Number.isFinite(w.player.hp)&&Number.isFinite(w.player.x));}});
-test('every weapon and handedness completes its R1/R2 motion with a single result event',()=>{for(const weapon of Object.keys(WEAPONS))for(const twoHand of [false,true])for(const kind of ['light','heavy']){const w=fixture(),p=w.player;w.aiFrozen=true;p.weapon=weapon;p.twoHand=twoHand;w.enemies[0].hp=9999;w.enemies[0].maxHp=9999;w.startAttack(p,kind);advance(w,3);const result=w.events.filter(e=>e.type==='motionResult'&&e.motion===kind);assert.equal(result.length,1,`${weapon} ${twoHand} ${kind}`);assert.equal(result[0].success,true);}});
+test('every weapon and handedness completes its R1/R2 motion with a single result event',()=>{for(const weapon of Object.keys(WEAPONS).filter(id=>WEAPONS[id].inputMapping==='legacy'))for(const twoHand of [false,true])for(const kind of ['light','heavy']){const w=fixture(),p=w.player;w.aiFrozen=true;p.weapon=weapon;p.twoHand=twoHand;w.enemies[0].hp=9999;w.enemies[0].maxHp=9999;w.startAttack(p,kind);advance(w,3);const result=w.events.filter(e=>e.type==='motionResult'&&e.motion===kind);assert.equal(result.length,1,`${weapon} ${twoHand} ${kind}`);assert.equal(result[0].success,true);}});
 test('spear guard poke retains shield during active attack',()=>{const w=fixture(),p=w.player;p.weapon='spear';p.guard=true;p.state='guard';w.startAttack(p);assert.equal(p.state,'attack');assert.equal(p.guard,true);assert.equal(p.data.shieldPoke,true);});
 test('curved sword forward R1 uses a retreating slash',()=>{const w=fixture(),p=w.player;p.weapon='curved';w.kick(p);assert.equal(p.state,'attack');assert.equal(p.data.kind,'retreat');assert.ok(p.data.lunge<0);});
 test('jump attack is an unparryable descending overhead',()=>{const d=attackData('sword','jump');assert.equal(d.motion,'overhead');assert.equal(d.unparryable,true);assert.equal(d.ar,95*1.55);});

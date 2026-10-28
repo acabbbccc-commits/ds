@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { KNIGHT_ENEMIES } from '../data/knights.js';
 
 const metal=(color,roughness=.48,metalness=.78)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
 function mesh(parent,geo,mat,pos=[0,0,0],scale=[1,1,1]){const m=new THREE.Mesh(geo,mat);m.position.set(...pos);m.scale.set(...scale);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
@@ -18,9 +17,8 @@ function chainMaterial(){
   const map=new THREE.DataTexture(data,size,size);map.wrapS=map.wrapT=THREE.RepeatWrapping;map.repeat.set(14,18);map.needsUpdate=true;
   return new THREE.MeshStandardMaterial({color:0x7f8580,map,metalness:.65,roughness:.85});
 }
-export function buildKnight(rig){
-  const spec=KNIGHT_ENEMIES[rig.actor.type];if(!spec)return;
-  rig.root.traverse(o=>{if(o.isMesh)o.visible=false;});rig.weapon.clear();rig.shield.clear();rig.knightModel=spec;
+export function buildKnightArmor(rig,family){
+  const spec={family};
   const silver=spec.family==='silver',heavy=spec.family==='heavy';
   const mats={iron:metal(silver?0xaab3ad:heavy?0x575d58:0x4c514f),edge:metal(silver?0xc5b88b:0x9b8d70,.38),dark:metal(0x151b1c,.85,.15),chain:chainMaterial(),cloth:metal(spec.family==='balder'?0x73432f:0x303b35,.98,0),blade:metal(silver?0xd9dcd1:0xa8b2af,.28),wood:metal(0x62452b,.9,0),bone:metal(0x858375,.92,0)};
   rig.armor=mats.iron;rig.knightMaterials=mats;rig.root.name=rig.actor.type;
@@ -82,10 +80,6 @@ export function buildKnight(rig){
     for(const x of [-.21,-.09,.06,.20])tube(rig.cape,[[x,0,-.01],[x*1.3,-.55,-.035],[x*1.5,-1.15,-.01]],mats.dark,.008);
     mesh(rig.spine,new THREE.TorusGeometry(.20,.045,6,16),mats.cloth,[0,.46,0],[1,1,.8]).rotation.x=Math.PI/2;
   }
-  buildShield(rig,mats);
-  rig.knightMelee=new THREE.Group();rig.weapon.add(rig.knightMelee);buildWeapon(rig.knightMelee,spec,rig.actor.type,mats);
-  if(spec.ranged){rig.knightRanged=new THREE.Group();rig.weapon.add(rig.knightRanged);buildRanged(rig,mats,rig.actor.type==='silverGreatbow');}
-  for(const key of ['body','spine','head','rArm','lArm','rElbow','lElbow','rHand','lHand','rLeg','lLeg','rKnee','lKnee','weapon','shield','cape','knightMelee','knightRanged','bowArrow'])if(rig[key])rig[key].name=`${rig.actor.type}_${key}`;
 }
 function buildBalderHelm(r,m){
   sphere(r.head,m.bone,[0,.055,.02],[.12,.18,.12]);
@@ -116,13 +110,12 @@ function buildSilverHelm(r,m){
     tube(r.head,[[s*.11,-.11,.11],[s*.15,-.26,.06],[s*.09,-.32,.15]],m.edge,.012);
   }
 }
-function buildShield(r,m){
-  const spec=r.knightModel,type=r.actor.type;
-  if(type==='balderRapier'){
+export function buildKnightShield(r,m,family){
+  if(family==='buckler'){
     const disk=mesh(r.shield,new THREE.CylinderGeometry(.235,.235,.055,24),m.iron);disk.rotation.x=Math.PI/2;
     mesh(r.shield,new THREE.TorusGeometry(.218,.018,5,24),m.edge,[0,0,.04]);sphere(r.shield,m.edge,[0,0,.065],[.072,.072,.055]);return;
   }
-  const heavy=spec.family==='heavy',silver=spec.family==='silver';
+  const heavy=family==='heavy',silver=family==='silver';
   const outline=heavy?[[-.39,.68],[.39,.68],[.37,-.65],[.26,-.78],[-.26,-.78],[-.37,-.65]]:silver?[[-.33,.50],[0,.58],[.33,.50],[.29,-.23],[0,-.66],[-.29,-.23]]:[[-.29,.42],[.29,.42],[.27,-.30],[0,-.61],[-.27,-.30]];
   plate(r.shield,outline,.06,m.edge);plate(r.shield,outline.map(([x,y])=>[x*.91,y*.93]),.032,m.iron,[0,0,.07]);
   tube(r.shield,[[0,heavy?.62:.47,.12],[0,0,.17],[0,heavy?-.70:-.55,.12]],m.edge,.014);
@@ -132,7 +125,7 @@ function buildShield(r,m){
     if(heavy)tube(r.shield,[[0,.30,.15],[s*.13,.47,.13],[s*.31,.49,.12],[s*.21,.37,.13],[0,.23,.16]],m.edge,.022);
   }
 }
-function buildWeapon(parent,spec,type,m){
+export function buildKnightWeapon(parent,spec,type,m){
   const heavy=spec.family==='heavy',spear=type==='silverSpear',rapier=type==='balderRapier';
   if(type==='heavyMace'){
     rod(parent,[0,0,-.12],[0,0,1.10],.037,m.wood);rod(parent,[0,0,.12],[0,0,1.16],.045,m.iron);
@@ -155,7 +148,7 @@ function buildWeapon(parent,spec,type,m){
   sphere(parent,m.edge,[0,0,-.16],[.052,.052,.07]);
   tube(parent,[[0,-.02,.29],[0,-.02,.23+length*.85]],m.edge,.005);
 }
-function buildRanged(r,m,great){
+export function buildRanged(r,m,great){
   const g=r.knightRanged;
   if(!great){
     mesh(g,new THREE.BoxGeometry(.105,.10,.65),m.wood,[0,0,.20]);rod(g,[-.48,0,.38],[.48,0,.38],.028,m.iron);

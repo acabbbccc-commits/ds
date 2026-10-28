@@ -1,3 +1,4 @@
+import { legacyExecution } from './legacy-execution.js';
 import { damage, PLAYER } from './combat.js';
 
 // Damage estimates supplied by the user, calibrated against the default defense.
@@ -33,7 +34,5 @@ export const BLACK_KNIGHT_ATTACKS = {
 export function blackKnightAttack(id) {
   const source=BLACK_KNIGHT_ATTACKS[id];
   if(!source)throw new RangeError(`Unknown black knight attack: ${id}`);
-  const data={...source,attackId:id,hit:new Set(),swung:false};
-  if(source.sequence)data.windows=source.sequence.map(s=>({...source,...s,poseStart:s.start,windup:s.start+s.windup,hit:new Set(),swung:false}));
-  return data;
+  return legacyExecution(source,'blackKnight',id,1.24);
 }

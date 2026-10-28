@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, lerp, smooth } from '../core/math.js';
+import { WEAPONS } from '../data/weapons.js';
 import { attackFrame, attackSweep } from '../combat/attack-motion.js';
 
 function faceWeapon(rig,direction){
@@ -17,7 +18,7 @@ function rightHand(rig,target){
   rig.rElbow.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),target.clone().sub(elbow).normalize().applyQuaternion(rig.rArm.quaternion.clone().invert()));
 }
 export function poseKnight(rig,clock){
-  const a=rig.actor,spec=rig.knightModel,t=a.time,d=attackFrame(a.data,t),attacking=a.state==='attack';
+  const a=rig.actor,t=a.time,d=attackFrame(a.data,t),attacking=a.state==='attack',profile=attacking?d.profile:WEAPONS[a.weapon].poseProfile,spec={family:profile.startsWith('heavy')?'heavy':profile.startsWith('silver')?'silver':'balder',scale:rig.root.scale.x};
   const ranged=!!a.ranged;
   rig.body.position.x=0;rig.rHand.rotation.set(0,0,0);rig.lHand.rotation.set(0,0,0);
   rig.knightMelee.visible=!ranged;rig.knightMelee.scale.setScalar(1);
@@ -26,13 +27,11 @@ export function poseKnight(rig,clock){
     else{rig.spine.add(rig.knightRanged);rig.knightRanged.position.set(0,.10,-.35);rig.knightRanged.rotation.set(-Math.PI/2,0,.20);}
     rig.knightRanged.visible=true;
   }
-  const greatbow=ranged&&a.type==='silverGreatbow';
+  const greatbow=ranged&&a.rangedModel==='greatbow';
   (greatbow?rig.lHand:rig.rHand).add(rig.weapon);rig.weapon.position.set(0,0,0);
-  rig.shield.scale.set(1,1,1);
   if(attacking&&d.motion==='switch'){poseSwitch(rig,t,d);return;}
-  if(rig.cape){rig.cape.rotation.x=.12+Math.sin(clock*2.4+a.id)*.025+Math.abs(rig.spine.rotation.y)*.12+a.speed*.035;rig.cape.rotation.z=Math.sin(clock*2.0)*.03;}
   if(!['idle','guard','attack'].includes(a.state))return;
-  const idle=new THREE.Vector3(spec.family==='heavy'?-.13:a.type==='silverSpear'?-.16:-.10,a.type==='silverSpear'?.78:.80,.60).normalize();
+  const idle=new THREE.Vector3(spec.family==='heavy'?-.13:profile==='silverSpear'?-.16:-.10,profile==='silverSpear'?.78:.80,.60).normalize();
   let direction=idle.clone(),shieldReach=0,shieldLift=0;
   if(!a.guard){rig.rArm.rotation.set(-.23,-.15,-.12);rig.rElbow.rotation.x=-.55;}
   if(attacking){
@@ -89,7 +88,7 @@ export function poseKnight(rig,clock){
       rig.rElbow.rotation.x-=.30*recover*(1-recover);
     }
     if(spec.family==='heavy'){
-      const great=a.type==='heavyGreatsword',brace=Math.sin(wind*Math.PI*.5)*weight;
+      const great=profile==='heavyGreatsword',brace=Math.sin(wind*Math.PI*.5)*weight;
       rig.body.position.y-=.09*brace;rig.spine.rotation.x+=lerp(-.18,great?.32:.24,swing)*brace;
       rig.rLeg.rotation.z=-.10*brace;rig.lLeg.rotation.z=.10*brace;
       rig.rKnee.rotation.x+=.28*swing*weight;rig.lKnee.rotation.x+=.22*(1-swing)*brace;
@@ -119,7 +118,6 @@ export function poseKnight(rig,clock){
       rig.spine.rotation.x=.22;rig.spine.rotation.y=-.20;rig.lArm.rotation.x=-.35;
     }
     if(!['parryStance','switch'].includes(d.motion))direction.normalize().lerp(idle,1-load).normalize();
-    if(d.twoHanded){rig.solveOffhand(load);}
   }
   if(ranged){
     const draw=attacking?smooth(t/a.data.windup)*(1-smooth((t-a.data.windup)/.12)):0;
@@ -142,16 +140,12 @@ export function poseKnight(rig,clock){
   }
   if(attacking&&d.motion==='overhead'){
     rig.root.updateMatrixWorld(true);
-    const hand=rig.rHand.getWorldPosition(new THREE.Vector3()),length=a.type==='heavyMace'?1.35:1.90;
+    const hand=rig.rHand.getWorldPosition(new THREE.Vector3()),length=profile==='heavyMace'?1.35:1.90;
     const floor=clamp((a.y+.055-hand.y)/(length*spec.scale),-.98,.98);
     if(direction.y<floor){const scale=Math.sqrt(1-floor*floor)/(Math.hypot(direction.x,direction.z)||1);direction.set(direction.x*scale,floor,direction.z*scale);}
   }
   rig.aimWeapon(direction);
-  if(attacking&&d.twoHanded){
-    rig.solveOffhand(smooth(t/Math.max(.1,d.windup))*(1-smooth((t-d.windup-d.active)/d.recovery)));
-    rig.lHand.add(rig.shield);rig.shield.position.set(.24,-.25,-.08);rig.shield.rotation.set(0,1.2,.15);
-  }
-  else if(!a.guard){
+  if(!a.guard&&!a.twoHand){
     rig.solveLeftArm(d.counterOnly?new THREE.Vector3(.08,.14,.53):new THREE.Vector3(.36-shieldReach*.20,.01+shieldLift,.23+shieldReach*.36),new THREE.Vector3(.7,-.5,-.2));
     rig.root.updateMatrixWorld(true);
     const q=rig.root.getWorldQuaternion(new THREE.Quaternion());
@@ -174,6 +168,6 @@ function poseSwitch(rig,t,d){
   }
   rig.knightMelee.visible=draw>0;rig.knightMelee.scale.setScalar(Math.max(.001,draw));
   faceWeapon(rig,new THREE.Vector3(-.1,lerp(-.7,.80,draw),lerp(-.1,.6,draw)));
-  rig.shield.visible=rig.actor.type==='silverGreatbow'&&draw>0;
+  rig.shield.visible=rig.actor.rangedModel==='greatbow'&&draw>0;
   rig.shield.scale.setScalar(Math.max(.001,draw));
 }

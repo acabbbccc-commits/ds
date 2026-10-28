@@ -1,4 +1,4 @@
-const BUTTONS = { 0: 'confirm', 1: 'dodge', 2: 'heal', 3: 'stance', 4: 'guard', 5: 'light', 6: 'parry', 7: 'heavy', 8: 'help', 9: 'menu', 11: 'lock', 12: 'itemPrev', 13: 'itemNext', 14: 'shieldNext', 15: 'weaponNext' };
+const BUTTONS = { 0: 'confirm', 1: 'dodge', 2: 'heal', 3: 'stance', 4: 'guard', 5: 'light', 6: 'parry', 7: 'heavy', 8: 'help', 9: 'menu', 11: 'lock', 12: 'armorNext', 13: 'itemNext', 14: 'shieldNext', 15: 'weaponNext' };
 // Raw PlayStation/HORIPAD HID order is square, cross, circle, triangle.
 const RAW_PS_BUTTONS = {...BUTTONS, 0:'heal', 1:'confirm', 2:'dodge'};
 const rawPlayStation = pad => pad.mapping !== 'standard' && (/HORIPAD|Sony|DualShock|DualSense|Wireless Controller|054c/i.test(pad.id) || Number.isFinite(pad.axes[9]));
@@ -84,7 +84,7 @@ export class Input {
       if (Math.abs(dead(this.pad.axes[2])) + Math.abs(dead(this.pad.axes[3])) > .05) this.device = 'gamepad';
       cx += dead(this.pad.axes[2]); cy += dead(this.pad.axes[3]);
       for (const [b, name] of Object.entries(buttonMap)) if (+b<12 && (this.pad.buttons[b]?.pressed || this.pad.buttons[b]?.value > .4)) { cur[name] = true; this.device = 'gamepad'; }
-      for(const [direction,action] of [['up','itemPrev'],['down','itemNext'],['left','shieldNext'],['right','weaponNext']]) {
+      for(const [direction,action] of [['up','armorNext'],['down','itemNext'],['left','shieldNext'],['right','weaponNext']]) {
         const down=this.dpad[direction];
         if(down){cur[action]=true;this.device='gamepad';}
         if(down!==!!this.previous[action])this.record('PAD',`D-${direction}`,down?'DOWN':'UP',action);
@@ -92,7 +92,7 @@ export class Input {
     } else {if(this.padButtons.some(Boolean))this.record('PAD','DISCONNECTED','—');this.padButtons=[];this.padAxes=[];}
     const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
     this.pressed = {}; this.released = {};
-    for (const name of new Set([...Object.values(KEYS), ...Object.values(BUTTONS)])) {
+    for (const name of new Set([...Object.values(KEYS), ...Object.values(BUTTONS), 'armorNext'])) {
       this.pressed[name] = this.queuedPressed[name] || (!!cur[name] && !this.previous[name]);
       this.released[name] = this.queuedReleased[name] || (!cur[name] && !!this.previous[name]);
     }

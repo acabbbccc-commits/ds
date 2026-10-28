@@ -1,3 +1,4 @@
+import { legacyExecution } from './legacy-execution.js';
 // HP/equipment/attack categories: the linked DS1 community pages, checked 2026-10-28.
 // Timings, reach, AI, and unspecified powers are authored approximations, not extracted game data.
 export const KNIGHT_SOURCES = {
@@ -32,6 +33,7 @@ export const KNIGHT_ENEMIES = {
     regions:[region('anor','アノール・ロンド',464,1300)],
     appearance:'銀騎士鎧に巨大な装飾弓と槍ほどの大矢。接近時に直剣と盾へ切替。', image:'silver-knight-greatbow.jpg' },
 };
+for(const spec of Object.values(KNIGHT_ENEMIES)){spec.legacyScale=spec.scale;spec.scale=1;}
 const move=(label,ar,motion,windup,active,recovery,range,lunge,staminaDamage,note,extra={})=>({
   label,ar,motion,windup,active,recovery,range,lunge,staminaDamage,note,
   duration:windup+active+recovery,poise:30,cost:0,combo:0,kind:'knight',damageType:motion==='thrust'?'thrust':'normal',
@@ -102,8 +104,6 @@ export const KNIGHT_ATTACKS={
 };
 export function knightAttack(type,id){
   const source=KNIGHT_ATTACKS[type]?.[id];if(!source)throw new RangeError(`Unknown knight attack: ${type}/${id}`);
-  const data={...source,attackId:id,hit:new Set(),swung:false};
-  if(source.sequence)data.windows=source.sequence.map((s,i)=>({...source,...s,ar:s.ar??source.powers?.[i]??source.ar,poseStart:s.start,windup:s.start+s.windup,hit:new Set(),swung:false}));
-  return data;
+  return legacyExecution(source,type,id,KNIGHT_ENEMIES[type].legacyScale);
 }
 export const knightRegion=(type,id)=>KNIGHT_ENEMIES[type]?.regions.find(r=>r.id===id)||KNIGHT_ENEMIES[type]?.regions[0];

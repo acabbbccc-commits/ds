@@ -4,3 +4,13 @@ release/
 .sites-runtime/
 *.zip
 qa/screenshots/
+qa/player-weapon-inputs/app/
+
+qa/equipment-motion/app/
+qa/equipment-motion/images/
+qa/equipment-motion/browser-static.json
+qa/equipment-motion/*-regression.log
+qa/equipment-motion/targeted.log
+qa/equipment-motion/browser-run.log
+qa/equipment-motion/baseline-source/
+qa/equipment-motion/normal-browser/*.jpg

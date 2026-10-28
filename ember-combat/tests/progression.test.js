@@ -42,8 +42,10 @@ test('souls from each enemy survive defeat, victory, retry, title and reload wit
   w.step(1/120);assert.equal(p.data.souls,balance,'wave transitions cannot credit the run again');
 });
 
-test('only the starter and Havel sets exist; buying is once per whole set and equipping requires ownership',()=>{
-  const p=new Progression(storage());assert.deepEqual(Object.keys(ARMOR_SETS),['knight','havel']);
+test('only finalized sets are sold; buying is once per whole set and equipping requires ownership',()=>{
+  const p=new Progression(storage());assert.deepEqual(Object.keys(ARMOR_SETS).filter(id=>ARMOR_SETS[id].price!==null),['knight','havel']);
+  assert.ok(p.data.ownedArmor.includes('havel'));
+  p.data.ownedArmor=['knight']; // Exercise buying for saves without the granted set.
   assert.equal(p.equip('havel','havel'),false);assert.equal(p.buyArmor('havel'),false);
   p.earn(5000);assert.equal(p.buyArmor('havel'),true);assert.equal(p.data.souls,0);
   p.earn(5000);assert.equal(p.buyArmor('havel'),false);assert.equal(p.data.souls,5000);
@@ -64,7 +66,7 @@ test('Havel armor reduces actual physical damage and its rendered set has distin
   assert.equal(knight.player.state,'stagger');assert.equal(havel.player.state,'idle');
   const rigs=[new Rig(knight.player),new Rig(havel.player)];
   assert.notEqual(rigs[0].armor.color.getHex(),rigs[1].armor.color.getHex());
-  assert.ok(rigs[1].spine.children[0].scale.x>rigs[0].spine.children[0].scale.x);
+  assert.ok(rigs[1].spine.children.find(c=>c.name.startsWith('armor:')).children[0].geometry.parameters.width>rigs[0].spine.children.find(c=>c.name.startsWith('armor:')).children[0].geometry.parameters.width);
   for(const rig of rigs){rig.update(.016,1);assert.ok(rig.root.matrixWorld.elements.every(Number.isFinite));rig.dispose();}
 });
 

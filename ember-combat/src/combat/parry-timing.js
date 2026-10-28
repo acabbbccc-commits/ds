@@ -33,11 +33,11 @@ function advanceGround(a,world) {
 // Parrying fixes the player's facing and movement. Forecast that same state,
 // including per-tick separation: narrow thrusts can otherwise advertise contact
 // that the bodies' push-out will prevent, or contact outside the shield's front.
-function firstParryContact(world,enemy) {
-  const d=enemy.data,p={...world.player},attacker={...enemy};
+function firstParryContact(world,enemy,receiver) {
+  const d=enemy.data,p={...receiver},attacker={...enemy};
   for(let t=enemy.time+STEP;t<Math.min(d.duration,enemy.time+LEAD+STEP);t+=STEP){
-    advanceGround(p,world);
-    attacker.angle=attackAngle(attacker,p,t,STEP,world.enemyDrill);
+    if(p.player)advanceGround(p,world);
+    attacker.angle=attackAngle(attacker,p,t,STEP,world.enemyDrill,attacker.player?(world.lock?.id===receiver.id?p:world.lock):null);
     const dir=forward(attacker.angle);
     const offset=attackRoot(d,t)-attackRoot(d,t-STEP);
     attacker.x+=dir.x*offset;attacker.z+=dir.z*offset;
@@ -47,6 +47,7 @@ function firstParryContact(world,enemy) {
       return !contact.unparryable&&isFrontalAttack(p,attacker)?t:null;
     }
     advanceGround(attacker,world);
+    if(!p.player)advanceGround(p,world);
     separateActors(p,attacker);
   }
   return null;
@@ -54,21 +55,21 @@ function firstParryContact(world,enemy) {
 
 // Predict first contact using the same root motion and body separation as combat.
 // Nothing here advances the world or changes a combat/input decision.
-export function incomingParryCue(world) {
-  const p = world.player;
-  if (world.finished || p.hp <= 0 || p.twoHand || SHIELDS[p.shield].noParry ||
+export function parryCueFor(world,p,enemies) {
+  if (world.finished || p.hp <= 0 || p.twoHand || !p.hasShield || SHIELDS[p.shield].noParry ||
       world.invulnerable(p) || p.stamina <= 0) return null;
   let imminent = null;
-  for (const enemy of world.enemies) {
+  for (const enemy of enemies) {
     const d = enemy.data;
     if (enemy.hp <= 0 || enemy.state !== 'attack' || d.unparryable ||
         !isFrontalAttack(p,enemy) || !world.lineOfSight(p, enemy)) continue;
-    const t=firstParryContact(world,enemy);
+    const t=firstParryContact(world,enemy,p);
     if(t!==null){
       const remaining = t - enemy.time;
       // Input is applied before this tick's actor updates. The end is exclusive.
-      const opens = Math.max(0, t - PARRY.end + STEP);
-      const closes = Math.max(0, t - PARRY.start);
+      const elapsedAtContact=t-(p.player?0:STEP);
+      const opens = Math.max(0, elapsedAtContact - PARRY.end + STEP);
+      const closes = Math.max(0, elapsedAtContact - PARRY.start);
       const start = Math.max(0, t - LEAD);
       const duration = t - start;
       const cue = {
@@ -84,3 +85,5 @@ export function incomingParryCue(world) {
   }
   return imminent;
 }
+
+export function incomingParryCue(world){return parryCueFor(world,world.player,world.enemies);}

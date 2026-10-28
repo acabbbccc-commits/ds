@@ -16,7 +16,14 @@
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "desktop": "npm run build && electron .",
     "build:exe": "npm run build && electron-builder --win portable --x64 --publish never",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "prebuild": "node scripts/validate-equipment.mjs",
+    "pretest": "node scripts/validate-equipment.mjs",
+    "qa:equipment": "electron scripts/check-equipment-motion.cjs && electron scripts/check-equipment-motion.cjs --middle && node scripts/summarize-equipment-qa.mjs",
+    "qa:equipment:static": "electron scripts/check-equipment-motion.cjs --static",
+    "qa:equipment:inputs": "electron scripts/check-equipment-motion.cjs --native && electron scripts/check-equipment-motion.cjs --middle",
+    "qa:equipment:middle": "electron scripts/check-equipment-motion.cjs --middle",
+    "qa:equipment:summary": "node scripts/summarize-equipment-qa.mjs"
   },
   "dependencies": {
     "three": "0.180.0"

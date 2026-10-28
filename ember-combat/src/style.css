@@ -114,3 +114,10 @@ body.enemy-lab:not(.enemy-inspecting) .enemy-lab-controls{margin-bottom:190px}
 .wave-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.wave-buttons button,.wave-buttons #wave-button{min-width:0;padding:14px 8px;border:1px solid #dbaa7777;background:#1e291ee6;color:#e5c59c;font-size:11px;letter-spacing:1px;text-align:left}.wave-buttons button small,.wave-buttons #wave-button small{display:block;margin-top:7px;font-size:7px;letter-spacing:0;color:#a9b69f}.wave-buttons button:hover{background:#3c4832}.wave-buttons button:focus-visible{outline:2px solid #e7b77f;outline-offset:2px}
 
 .delete-save-button{display:block;margin-top:14px;padding:6px 0;color:#b99c8a;font-size:10px;text-decoration:underline;text-underline-offset:4px}#confirm-delete-save{clear:both;margin-top:22px;background:#c59279}
+
+#equipment-error-panel{position:fixed;inset:5%;z-index:10000;background:#23191a;color:#fff;border:2px solid #c66;padding:24px;overflow:auto;font:15px/1.6 system-ui}
+#equipment-error-panel pre{white-space:pre-wrap;font:inherit}
+#equipment-lab{position:fixed;right:18px;top:64px;z-index:900;width:330px;max-height:82vh;overflow:auto;background:#172022f2;color:#eee;border:1px solid #9f8a62;padding:16px;font:13px/1.5 system-ui}
+#equipment-lab[hidden],#equipment-error-panel[hidden]{display:none}
+#equipment-lab header{display:flex;justify-content:space-between;align-items:center}
+#equipment-lab label{display:block;margin:8px 0}#equipment-lab select{display:block;width:100%;padding:5px;color:#eee;background:#293234}#equipment-lab output{display:block;white-space:pre-wrap;margin-top:12px;color:#dbc99e}

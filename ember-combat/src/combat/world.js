@@ -1,13 +1,15 @@
+import { ENEMY_LOADOUTS, basicMoveId, ATTACK_HOLD_SECONDS } from '../data/weapons.js';
+import { instantiateMove, enemyMoveId } from '../data/moves.js';
+import { validateActorEquipment,validateAllowedMove,validateExecution } from './equipment-validation.js';
 import { weaponAttack, weaponPoise } from '../data/weapon-upgrades.js';
 import { WAVE_DIFFICULTIES, WAVE_REGIONS } from '../data/waves.js';
-import { PLAYER, WEAPONS, SHIELDS, ENEMIES, ROLLS, ITEMS, PARRY, rollClass, attackData, damage } from '../data/combat.js';
+import { PLAYER, WEAPONS, SHIELDS, ENEMIES, ROLLS, ITEMS, PARRY, rollClass, damage } from '../data/combat.js';
 import { clamp, angleDelta, facing, distance, forward, smooth } from '../core/math.js';
 import { attackTouches, isFrontalAttack } from './parry-timing.js';
-import { BLACK_KNIGHT_ATTACKS, blackKnightAttack } from '../data/black-knight.js';
 import { attackFrame, attackRoot, attackAngle } from './attack-motion.js';
 import { separateActors } from './actor-spacing.js';
-import { KNIGHT_ENEMIES, KNIGHT_ATTACKS, knightRegion } from '../data/knights.js';
-import { startKnightAttack, knightAI, launchProjectile, updateProjectiles } from './knight-combat.js';
+import { KNIGHT_ENEMIES, knightRegion } from '../data/knights.js';
+import { knightAI, launchProjectile, updateProjectiles } from './knight-combat.js';
 import { ARMOR_SETS, equipmentStats } from '../data/equipment.js';
 
 const BACKSTAB = { range: 2, rearHalfAngle: Math.PI * .3, facingTolerance: Math.PI * .3 };
@@ -17,20 +19,25 @@ export const WAVE_COUNTS = Object.freeze([1,1,2,2,3,3,1]);
 let nextId = 0;
 export function actor(type, x, z, options = {}) {
   const p = type === 'player'; const s = p ? PLAYER : ENEMIES[type];
-  return { id: nextId++, type, player: p, x, z, y: 0, vy: 0, angle: p ? Math.PI : 0,
+  const loadout=ENEMY_LOADOUTS[type];
+  const result={ id: nextId++, type, player: p, x, z, y: 0, vy: 0, angle: p ? Math.PI : 0,
     hp: s.hp, maxHp: s.hp, stamina: p ? s.stamina : 95, maxStamina: p ? s.stamina : 95,
     defense: s.defense, poise: s.poise, maxPoise: s.poise, poiseTimer: 0,
-    weapon: s.weapon || 'sword', shield: s.family==='heavy'?'tower':'kite', hasShield: p || s.shield, ranged:!!s.ranged,
+    weapon: loadout?.weapon||s.weapon||'sword', shield: loadout?.shield||'kite',armorSet:loadout?.armor||'knight',rangedModel:loadout?.rangedModel, hasShield: p || !!s.shield, ranged:!!s.ranged,
     load: 35, twoHand: false, state: 'idle', time: 0, duration: 0, data: {}, canRiposte:s.canRiposte!==false,
     regenDelay: 0, guard: false, speed: 0, walkPhase: 0, combo: 0, comboUntil: 0,
     brain: .8, healingUsed: false, bleed: 0, poison: 0, buff: 'none', buffTimer: 0,
     ...options };
+  validateActorEquipment(result,{phase:'spawn'});return result;
 }
 export class CombatWorld {
   constructor(options = {}) { this.options = options; this.events = []; this.clock = 0; this.hitstop = 0; this.lock = null; this.souls = 0; this.kills = 0; this.finished = false; this.dodgeHold = 0; this.buffer = null; this.reset(options); }
   reset(options = this.options) {
+    this.attackHolds={};
+    this.equipmentFault=null;
     this.pendingWeaponSwitches=0;
     this.pendingShieldSwitches=0;
+    this.pendingArmorSwitches=0;
     this.options = options; this.events = []; this.clock = 0; this.lock = null; this.hitstop = 0; this.souls = 0; this.kills = 0; this.finished = false; this.buffer = null; this.dodgeHold = 0;
     this.progression=options.progression||null;this.outcome=null;this.resultRestored=false;
     this.player = actor('player', 0, 4.6, { weapon: options.weapon || 'sword', load: +(options.load ?? 35), shield: options.shield || 'kite', maxPoise: options.load > 50 ? 61 : options.load <= 25 ? 0 : 21, poise: options.load > 50 ? 61 : options.load <= 25 ? 0 : 21,ring:options.ring||'none' });
@@ -97,7 +104,7 @@ export class CombatWorld {
       this.emit('motionResult',a,{motion,success,reason:success?'モーション完了':`${state}で中断`,connected:oldData.hit instanceof Set?oldData.hit.size:!!oldData.hit});
     }
     a.state=state; a.time=0; a.duration=duration; a.data=data; a.guard=false;
-    if(previous==='attack'&&oldData.twoHanded)a.twoHand=false;
+    if(previous==='attack'&&oldData.restoreTwoHand!==undefined)a.twoHand=oldData.restoreTwoHand;
     if(a.player&&previous!==state){this.emit('stateChanged',a,{previous,state,duration});if(motions.includes(state))this.emit('motionStarted',a,{motion:state==='attack'?data.kind:state==='critical'?data.kind:state});}
   }
   spend(a, cost) { if (a.stamina <= 0) {if(a.player)this.emit('actionRejected',a,{reason:'スタミナ不足',state:a.state});return false;} a.stamina = Math.max(-50, a.stamina-cost); a.regenDelay = PLAYER.regenDelay; return true; }
@@ -121,9 +128,9 @@ export class CombatWorld {
   weaponAR(a){return weaponAttack(a.weapon,a.player?(a.weaponLevels?.[a.weapon]||1):1);}
   startAttack(a, kind='light') {
     if (!this.available(a)) return false;
-    if(a.type==='blackKnight')return this.startBlackKnightAttack(a,BLACK_KNIGHT_ATTACKS[kind]?kind:kind==='heavy'?'pound':'combo');
-    if(KNIGHT_ENEMIES[a.type])return this.startKnightAttack(a,KNIGHT_ATTACKS[a.type][kind]?kind:Object.keys(KNIGHT_ATTACKS[a.type])[0]);
-    const w = WEAPONS[a.weapon];
+    validateActorEquipment(a,{phase:'start'});
+    if(a.type==='blackKnight')return this.startBlackKnightAttack(a,kind==='light'?'combo':kind==='heavy'?'pound':kind);
+    if(KNIGHT_ENEMIES[a.type])return this.startKnightAttack(a,kind==='light'?({balderSword:'thrust',balderRapier:'quickThrust',balderCrossbow:'shot',heavyMace:'swing',heavyGreatsword:'swing',silverSword:'thrust',silverSpear:'lunge',silverGreatbow:'greatShot'})[a.type]:kind);
     if(a.player && kind==='light' && a.y>this.ground(a.x,a.z)+.2) { if(this.spend(a,25)) { this.setState(a,'plunge',2,{hit:new Set(),height:a.y}); a.vy=-5; this.emit('swing',a,{heavy:true}); return true; } return false; }
     if(a.player && kind==='light') {
       const target=this.live().find(e=>{
@@ -133,25 +140,48 @@ export class CombatWorld {
       });
       if(target && this.spend(a,20)) { this.startCritical(a,target,target.state==='parried'?'riposte':'backstab'); return true; }
     }
-    const data=attackData(a.weapon,kind,a.twoHand,this.clock<a.comboUntil?a.combo:0);
-    data.ar=(data.ar/WEAPONS[a.weapon].ar)*this.weaponAR(a);
-    data.poise*=weaponPoise(a.weapon,a.player?(a.weaponLevels?.[a.weapon]||1):1)/WEAPONS[a.weapon].poise;
-    if(!a.player) { data.ar=ENEMIES[a.type].ar*(kind==='heavy'?1.15:1); data.windup+=.30; data.recovery+=.25; data.duration=data.windup+data.active+data.recovery; }
-    if(!this.spend(a,data.cost)) return false;
-    const shieldPoke=a.guard&&a.weapon==='spear'&&!a.twoHand;
-    this.setState(a,'attack',data.duration,{...data,hit:new Set(),swung:false,shieldPoke});a.guard=shieldPoke;
+    const mapping=WEAPONS[a.weapon].inputMapping;
+    if(a.player&&mapping!=='legacy'){
+      const id=(kind==='light'&&a.twoHand&&mapping.twoLight)||mapping[kind];
+      return id?this.startMove(a,id):false;
+    }
+    const combo=this.clock<a.comboUntil?a.combo:0;
+    return this.startMove(a,basicMoveId(a.weapon,kind==='light'&&a.guard&&a.weapon==='spear'&&!a.twoHand?'shieldPoke':kind,a.twoHand,combo));
+  }
+  equip(a,changes){
+    const candidate={...a,...changes};validateActorEquipment(candidate,{phase:'equip'});
+    if(a.state==='attack')this.setState(a,'idle');
+    Object.assign(a,changes);if(a.player)this.attackHolds={};if(changes.weapon)a.ranged=false;a.combo=0;a.comboUntil=0;a.guard=false;a.visualJump=0;
+    if(changes.armorSet&&a.player){Object.assign(a,equipmentStats(this.progression?.stats()||{maxHp:a.maxHp/(a.ring==='favor'?1.2:1),maxStamina:a.maxStamina/(a.ring==='favor'?1.2:1),estusHeal:a.estusHeal||300},a.armorSet,a.ring));a.poise=a.maxPoise;}
+    a.hp=Math.min(a.hp,a.maxHp);a.stamina=Math.min(a.stamina,a.maxStamina);
+    this.emit('equipmentChanged',a,changes);return true;
+  }
+  startMove(a,moveId){
+    const definition=validateAllowedMove(a,moveId,{phase:'start'});
+    if(this.equipmentFault||!this.available(a))return false;
+    const previousHand=a.twoHand,required=definition.twoHanded;
+    if(!definition.hands.includes(!a.player&&required?'two':a.twoHand?'two':'one')){this.emit('actionRejected',a,{reason:'技の持ち方条件に適合しません',moveId});return false;}
+    if(definition.requiresShield&&!a.hasShield){this.emit('actionRejected',a,{reason:'盾が必要な技です',moveId});return false;}
+    const data=instantiateMove(definition,a);
+    if(a.player){const arScale=this.weaponAR(a)/WEAPONS[a.weapon].ar,poiseScale=weaponPoise(a.weapon,a.weaponLevels?.[a.weapon]||1)/WEAPONS[a.weapon].poise;for(const frame of [data,...(data.windows||[])]){frame.ar*=arScale;frame.poise*=poiseScale;}}
+    else if(data.profile==='basic'){data.ar=ENEMIES[a.type].ar*(data.kind==='heavy'?1.15:1);data.windup+=.30;data.recovery+=.25;data.duration=data.windup+data.active+data.recovery;}
+    // Enemy attacks retain authored power and zero cost; player copies always pay.
+    if(a.player||data.profile==='basic'){if(!this.spend(a,data.cost))return false;}
+    if(!a.player){if(required)a.twoHand=true;data.restoreTwoHand=previousHand;if(!data.switchToMelee){a.ranged=!!data.projectile;if(a.ranged)a.hasShield=false;}}
+    const shieldPoke=!!definition.shieldPoke;
+    this.setState(a,'attack',data.duration,{...data,shieldPoke});a.guard=shieldPoke;a.speed=0;
     if(shieldPoke&&a.player)this.emit('motionConfirmed',a,{motion:'shieldPoke',result:'盾チク開始成功'});
-    a.combo=1-data.combo; a.comboUntil=this.clock+1.5;
-    this.emit('attackStart',a,{kind,motion:data.motion}); return true;
+    if(data.profile==='basic'){a.combo=1-data.combo;a.comboUntil=this.clock+1.5;}
+    this.emit('attackStart',a,{kind:data.attackId||data.kind,moveId,motionId:data.motionId,motion:data.motion,label:data.label});return true;
   }
-  startBlackKnightAttack(a,id) {
-    if(a.type!=='blackKnight'||!this.available(a))return false;
-    const data=blackKnightAttack(id);
-    this.setState(a,'attack',data.duration,data);a.speed=0;
-    this.emit('attackStart',a,{kind:id,motion:data.motion,label:data.label});
-    return true;
+  startBlackKnightAttack(a,id){return this.startMove(a,enemyMoveId('blackKnight',id));}
+  startKnightAttack(a,id){const started=this.startMove(a,enemyMoveId(a.type,id));if(started&&!a.data.switchToMelee)a.hasShield=!a.ranged&&(ENEMIES[a.type].shield||a.rangedModel==='greatbow');return started;}
+  stopForEquipmentError(error){
+    if(this.equipmentFault)return;this.equipmentFault=error;this.buffer=null;
+    for(const a of [this.player,...this.enemies])a.speed=0;
+    this.emit('equipmentError',this.player,{error:error.toJSON?.()||{message:error.message}});
   }
-  startKnightAttack(a,id){return startKnightAttack(this,a,id);}
+  startParry(a){if(!this.available(a)||a.twoHand||!a.hasShield||SHIELDS[a.shield].noParry)return false;if(!this.spend(a,10))return false;this.setState(a,'parry',PARRY.duration);this.emit('parrySwing',a);return true;}
   startCritical(a,target,kind) {
     if(kind==='riposte'&&target.canRiposte===false)return false;
     const dir=forward(target.angle); a.angle=kind==='backstab'?target.angle:target.angle+Math.PI;
@@ -177,16 +207,24 @@ export class CombatWorld {
     const a=this.player; const p=input.pressed || {}, h=input.held || {}, r=input.released || {};
     if(p.weaponNext && a.hp>0)this.pendingWeaponSwitches++;
     if(p.shieldNext && a.hp>0)this.pendingShieldSwitches++;
+    if(p.armorNext && a.hp>0)this.pendingArmorSwitches++;
+    if(this.pendingArmorSwitches && this.available(a)) {
+      const armors=Object.keys(ARMOR_SETS);
+      this.equip(a,{armorSet:armors[(armors.indexOf(a.armorSet)+this.pendingArmorSwitches)%armors.length]});
+      this.pendingArmorSwitches=0;
+      this.say(ARMOR_SETS[a.armorSet].label);
+      this.emit('armorChanged',a,{armorSet:a.armorSet});
+    }
     if(this.pendingShieldSwitches && this.available(a)) {
       const shields=Object.keys(SHIELDS);
-      a.shield=shields[(shields.indexOf(a.shield)+this.pendingShieldSwitches)%shields.length];
+      this.equip(a,{shield:shields[(shields.indexOf(a.shield)+this.pendingShieldSwitches)%shields.length]});
       this.pendingShieldSwitches=0;
       this.say(SHIELDS[a.shield].label);
       this.emit('shieldChanged',a,{shield:a.shield});
     }
     if(this.pendingWeaponSwitches && this.available(a)) {
       const weapons=Object.keys(WEAPONS);
-      a.weapon=weapons[(weapons.indexOf(a.weapon)+this.pendingWeaponSwitches)%weapons.length];
+      this.equip(a,{weapon:weapons[(weapons.indexOf(a.weapon)+this.pendingWeaponSwitches)%weapons.length]});
       this.pendingWeaponSwitches=0;a.combo=0;a.comboUntil=0;
       this.say(WEAPONS[a.weapon].label);
       this.emit('weaponChanged',a,{weapon:a.weapon});
@@ -204,27 +242,45 @@ export class CombatWorld {
     if(h.dodge){this.dodgeHold+=dt;if(Math.hypot(dir.x,dir.z)>.15){this.dodgeDir={...dir};this.dodgeDirAt=this.clock;}}
     if(r.dodge) {let dodgeDir=dir;if(Math.hypot(dir.x,dir.z)<.15){if(input.dodgeMove){const dm=input.dodgeMove;dodgeDir={x:f.x*-dm.y+right.x*dm.x,z:f.z*-dm.y+right.z*dm.x};}else if(this.dodgeDir&&this.clock-this.dodgeDirAt<.1)dodgeDir=this.dodgeDir;}if(this.dodgeHold<.3 || a.speed<1) this.queue('dodge',dodgeDir); this.dodgeHold=0;this.dodgeDir=null; }
     const sprint=h.dodge && this.dodgeHold>.3 && Math.hypot(m.x,m.y)>.2 && a.stamina>0 && a.load<=100;
-    if(p.light) this.queue(this.clock-(this.forwardTap??-99)<.15?'kick':sprint?'running':'light',dir);
-    if(p.heavy) this.queue(this.clock-(this.forwardTap??-99)<.15?'jump':'heavy',dir);
+    if(WEAPONS[a.weapon].inputMapping==='legacy'){
+      if(p.light) this.queue(this.clock-(this.forwardTap??-99)<.15?'kick':sprint?'running':'light',dir);
+      if(p.heavy) this.queue(this.clock-(this.forwardTap??-99)<.15?'jump':'heavy',dir);
+    }else{
+      const mapping=WEAPONS[a.weapon].inputMapping;
+      for(const button of ['light','heavy']){
+        if(p[button]){
+          if(mapping[button+'Hold'])this.attackHolds[button]={elapsed:0,dir:{...dir},weapon:a.weapon,twoHand:a.twoHand};
+          else this.queue(button,dir);
+        }
+        const hold=this.attackHolds[button];
+        if(!hold)continue;
+        if(hold.weapon!==a.weapon||hold.twoHand!==a.twoHand||a.hp<=0){delete this.attackHolds[button];continue;}
+        if(h[button])hold.elapsed+=dt;
+        if(hold.elapsed>=ATTACK_HOLD_SECONDS){this.queue(button+'Hold',hold.dir);delete this.attackHolds[button];}
+        else if(r[button]){this.queue(button,hold.dir);delete this.attackHolds[button];}
+        else if(!h[button])delete this.attackHolds[button];
+      }
+    }
     if(p.parry)this.queue('parry',dir);
     if(p.stance)this.queue('stance',dir);
     if(p.heal)this.queue('heal',dir);
-    if(this.available(a))a.guard=!!h.guard;
+    if(this.available(a))a.guard=!!h.guard&&(a.hasShield||a.twoHand);
     if(this.buffer && this.clock-this.buffer.at>.38) {this.emit('inputExpired',a,{action:this.buffer.action,state:a.state});this.buffer=null;}
     if(this.available(a) && this.buffer) {
       const {action,dir:storedDir}=this.buffer; this.buffer=null;
       if(action==='dodge') this.startRoll(a,storedDir);
       else if(action==='parry') {
         if(a.twoHand)this.startAttack(a,'heavy');
+        else if(!a.hasShield)this.emit('actionRejected',a,{reason:'盾がないためパリィできません'});
         else if(SHIELDS[a.shield].noParry)this.kick(a);
-        else if(this.spend(a,10)){this.setState(a,'parry',PARRY.duration);this.emit('parrySwing',a);}
+        else this.startParry(a);
       } else if(action==='stance'){this.setState(a,'stance',.42);a.twoHand=!a.twoHand;this.emit('cloth',a);}
       else if(action==='heal')this.useItem(a);
       else if(action==='kick')this.kick(a);
       else { if(Math.hypot(dir.x,dir.z)>.2 && !this.lock)a.angle=Math.atan2(dir.x,dir.z); this.startAttack(a,action); }
     }
     if(this.available(a)) {
-      a.guard=!!h.guard; a.state=a.guard?'guard':'idle';
+      a.guard=!!h.guard&&(a.hasShield||a.twoHand); a.state=a.guard?'guard':'idle';
       if(this.lock)a.angle+=clamp(angleDelta(a.angle,facing(a,this.lock)),-dt*9,dt*9);
       const len=Math.hypot(dir.x,dir.z);
       const speed=(a.ironTimer>0?1:a.load>100?1.1:a.guard?1.5:sprint?5.2:2.65)*Math.min(1,len);
@@ -251,7 +307,7 @@ export class CombatWorld {
         return;
       }
     }
-    if(this.aiFrozen){a.guard=this.testShield&&this.available(a);a.state=this.available(a)?(a.guard?'guard':'idle'):a.state;a.speed=0;return;}
+    if(this.aiFrozen){if(this.available(a)){a.guard=this.testShield;a.state=a.guard?'guard':'idle';}a.speed=0;return;}
     if(this.testDrill){if(!this.available(a))return;a.speed=0;a.brain-=dt;a.angle=facing(a,this.player);if(a.brain<=0){this.startAttack(a,'light');a.brain=2.3;}return;}
     if(!this.available(a)||this.player.hp<=0)return;
     if(a.type==='blackKnight'){this.blackKnightAI(a,dt);return;}
@@ -272,14 +328,14 @@ export class CombatWorld {
     if(d>14)return;
     if(a.brain<=0&&Math.abs(turn)<.42){
       let id;
-      if(d>4.2&&d<9)id='running';
-      else if(d<3.5){
+      if(d>3.4&&d<8.2)id='running';
+      else if(d<2.85){
         const pool=d<1.65&&this.player.guard?['bash','combo','golf']:['combo','pound','golf','stab','charged'];
         id=pool[(a.attackCycle||0)%pool.length];a.attackCycle=(a.attackCycle||0)+1;
       }
       if(id){this.startBlackKnightAttack(a,id);a.brain=.85;return;}
     }
-    if(d>2.35){const f=forward(a.angle);a.speed=d>6?2.1:1.15;a.x+=f.x*a.speed*dt;a.z+=f.z*a.speed*dt;}
+    if(d>1.90){const f=forward(a.angle);a.speed=d>6?2.1:1.15;a.x+=f.x*a.speed*dt;a.z+=f.z*a.speed*dt;}
     a.guard=a.stamina>20&&d<4&&Math.sin(this.clock*.8)>.15;a.state=a.guard?'guard':'idle';
   }
   invulnerable(a) {
@@ -305,7 +361,7 @@ export class CombatWorld {
       const f=forward(attacker.angle),slide=.35*(1-s.stability/100);target.x+=f.x*slide;target.z+=f.z*slide;
       if(data.guardKnockback){target.x+=f.x*data.guardKnockback;target.z+=f.z*data.guardKnockback;}
       if(target.stamina<=0){this.setState(target,'guardbreak',36/30);this.emit('guardbreak',target);this.say('ガードブレイク');}
-      else {target.blockRecoil=.25;this.emit('block',target,{chip});if(target.player)this.emit('motionConfirmed',target,{motion:'guard',result:'ガード成功'});if(!data.continuous&&!attacker.twoHand&&attacker.weapon!=='greatsword')this.setState(attacker,'recoil',.45);}
+      else {target.blockRecoil=.25;this.emit('block',target,{chip});if(target.player)this.emit('motionConfirmed',target,{motion:'guard',result:'ガード成功'});if(!data.continuous&&!attacker.twoHand&&WEAPONS[attacker.weapon].category!=='greatsword')this.setState(attacker,'recoil',.45);}
       this.hitstop=.04;if(target.hp<=0)this.kill(target);return true;
     }
     let amount=damage(data.ar,target.defense*(target.defenseBuff>0?1.5:1));
@@ -346,15 +402,15 @@ export class CombatWorld {
     const d=a.data,t=a.time;
     if(a.player&&a.state==='dead'&&t>1.2&&!d.finished){d.finished=true;this.emit('motionResult',a,{motion:'dead',success:true,reason:'死亡モーション完了'});}
     if(a.state==='attack') {
-      a.angle=attackAngle(a,this.player,t,dt,this.enemyDrill);
-      if(t<d.windup*.65 && this.lock && a.player) a.angle+=clamp(angleDelta(a.angle,facing(a,this.lock)),-dt*1.7,dt*1.7);
+      validateExecution(a,{phase:'contact'});
+      a.angle=attackAngle(a,this.player,t,dt,this.enemyDrill,this.lock);
       const last=Math.max(0,t-dt);
       const rootDelta=attackRoot(d,t)-attackRoot(d,last);
       const f=forward(a.angle);a.x+=f.x*rootDelta;a.z+=f.z*rootDelta;
       if(d.kind==='jump')a.visualJump=Math.sin(clamp(t/(d.windup+d.active),0,1)*Math.PI)*.65;else a.visualJump=0;
       if(d.kind==='jump'&&t>=d.windup+d.active&&!d.landed){d.landed=true;this.emit('land',a,{weight:'heavy'});}
       const contact=attackFrame(d,t);
-      if(d.switchToMelee&&t>=d.windup&&!d.switched){d.switched=true;a.ranged=false;a.hasShield=a.type==='silverGreatbow';this.emit('weaponChanged',a,{weapon:'sword'});}
+      if(d.switchToMelee&&t>=d.windup&&!d.switched){d.switched=true;a.ranged=false;a.hasShield=a.rangedModel==='greatbow';validateActorEquipment(a,{phase:'switch'});this.emit('weaponChanged',a,{weapon:a.weapon});}
       if(d.projectile&&t>=d.windup&&!d.fired){d.fired=true;launchProjectile(this,a,d);}
       if(t>=contact.windup && !contact.swung){contact.swung=true;this.emit('swing',a,{heavy:d.kind!=='light'});if(contact.motion==='overhead')this.emit('land',a,{weight:'heavy'});}
       if(!d.projectile&&!d.parryStance&&!d.switchToMelee&&t>=contact.windup && t<contact.windup+contact.active) {
@@ -393,6 +449,8 @@ export class CombatWorld {
   }
   ground(x,z) { if(x<-7 && z<-3)return 2.4; if(x<-7&&z>=-3&&z<3)return (3-z)/6*2.4; return 0; }
   step(dt,input={move:{x:0,y:0},held:{},pressed:{},released:{}},cameraYaw=Math.PI) {
+    if(this.equipmentFault||this.equipmentPaused)return false;
+    try{for(const a of [this.player,...this.enemies])if(a.state==='attack')validateExecution(a,{phase:'tick'});}catch(error){this.stopForEquipmentError(error);throw error;}
     if(this.knightDrill?.mode==='preview'||this.enemyDrill?.mode==='preview')return true;
     if(this.hitstop>0){this.hitstop-=dt;return false;}
     this.clock+=dt;this.controls(input,dt,cameraYaw);

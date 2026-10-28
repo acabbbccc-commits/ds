@@ -5,6 +5,8 @@ import { ParryGauge } from './parry-gauge.js';
 import { updateItemIcon } from './item-icons.js';
 import { updateWeaponIcon } from './weapon-icons.js';
 import { updateShieldIcon } from './shield-icons.js';
+import { updateArmorIcon } from './armor-icons.js';
+import { ARMOR_SETS } from '../data/equipment.js';
 const $=id=>document.getElementById(id);
 export class HUD {
   constructor(options={}){this.parryGauge=new ParryGauge($('parry-gauge'),options);this.hpTrail=1;this.stTrail=1;this.lastHP=1;this.lastST=1;this.hpDelay=0;this.stDelay=0;this.flash=0;this.numbers=[];this.enemyEls=new Map();}
@@ -17,6 +19,8 @@ export class HUD {
     const preview=world.knightDrill?.mode==='preview'||world.enemyDrill?.mode==='preview';
     this.parryGauge.update(world,active&&!preview);
     const p=world.player,hp=p.hp/p.maxHp,st=Math.max(0,p.stamina/p.maxStamina);
+    updateArmorIcon($('armor-icon'),p.armorSet);
+    if($('armor-name'))$('armor-name').textContent=ARMOR_SETS[p.armorSet].label+' · 十字↑で切替';
     if(hp<this.lastHP)this.hpDelay=.5;if(st<this.lastST)this.stDelay=.5;
     this.hpDelay-=dt;this.stDelay-=dt;
     if(this.hpDelay<=0)this.hpTrail+= (hp-this.hpTrail)*Math.min(1,dt*3);if(this.stDelay<=0)this.stTrail+=(st-this.stTrail)*Math.min(1,dt*5);
@@ -31,7 +35,7 @@ export class HUD {
     const statuses=[['bleed',p.bleed,0],['poison',p.poisonBuild||0,p.poison||0],['toxic',p.toxicBuild||0,p.toxic||0]];for(const [id,build,active] of statuses){const el=$(`status-${id}`);el.hidden=build<.1&&active<=0;el.querySelector('i').style.width=`${active>0?100:build}%`;el.querySelector('span').textContent=({bleed:'出血',poison:'毒',toxic:'猛毒'})[id]+(active>0?' 発症中':' 蓄積');}
     $('combat-message').textContent=world.clock<world.messageUntil?world.message:'';
     this.flash=Math.max(0,this.flash-dt*2);$('damage-flash').style.opacity=this.flash+(hp<.2&&hp>0?.2+Math.sin(world.clock*7)*.1:0);
-    for(const a of world.enemies){const el=this.enemyEls.get(a.id),rig=scene.rigs?.find(r=>r.actor===a),screen=scene.project(a,a.type==='blackKnight'?3.05:rig?.knightModel?2.75*rig.knightModel.scale:2.18);el.hidden=(preview||!screen.visible||a.hp<=0||Math.hypot(a.x-p.x,a.z-p.z)>11);el.style.left=`${screen.x}px`;el.style.top=`${screen.y}px`;el.querySelector('i').style.width=`${Math.max(0,a.hp/a.maxHp)*100}%`;}
+    for(const a of world.enemies){const el=this.enemyEls.get(a.id),rig=scene.rigs?.find(r=>r.actor===a),screen=scene.project(a,a.large?5.5:2.5);el.hidden=(preview||!screen.visible||a.hp<=0||Math.hypot(a.x-p.x,a.z-p.z)>11);el.style.left=`${screen.x}px`;el.style.top=`${screen.y}px`;el.querySelector('i').style.width=`${Math.max(0,a.hp/a.maxHp)*100}%`;}
     $('reticle').hidden=!world.lock||preview;if(world.lock){const screen=scene.project(world.lock);$('reticle').style.left=`${screen.x}px`;$('reticle').style.top=`${screen.y}px`;}
     for(let i=this.numbers.length-1;i>=0;i--){const n=this.numbers[i];n.t+=dt;const screen=scene.project(n.actor,2.35);n.el.style.left=`${screen.x}px`;n.el.style.top=`${screen.y-n.t*26}px`;n.el.style.opacity=Math.min(1,(1.3-n.t)*3);if(n.t>1.3){n.el.remove();this.numbers.splice(i,1);}}
   }

@@ -18,9 +18,8 @@ function horn(parent,points,mat){
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
   }
 }
-export function buildBlackKnight(rig){
+export function buildBlackKnightArmor(rig){
   // Keep the existing articulated skeleton and replace all visible armor surfaces.
-  rig.root.traverse(o=>{if(o.isMesh)o.visible=false;});
   const iron=material(0x343b40,.67,.48),rim=material(0x7b6850,.76,.45),black=material(0x080b0e,.35,.8),chain=material(0x363b3c,.65,.85);
   rig.armor=iron;rig.root.name='BlackKnight';rig.blackKnightMaterials={iron,rim,black,chain};
   const chest=[[-.25,-.04],[-.29,.30],[-.18,.45],[.18,.45],[.29,.30],[.25,-.04],[0,-.11]];
@@ -63,7 +62,9 @@ export function buildBlackKnight(rig){
     mesh(knee,new THREE.BoxGeometry(.18,.12,.32),iron,[0,-.35,.07]);
     plate(knee,[[-.095,.04],[0,.09],[.095,.04],[.075,-.035],[-.075,-.035]],.13,iron,[0,-.35,.20]);
   }
-  rig.shield.clear();
+}
+export function buildBlackKnightShield(rig){
+  const {iron,rim}=rig.blackKnightMaterials;
   const outline=[[-.34,.45],[0,.53],[.34,.45],[.30,-.17],[0,-.63],[-.30,-.17]];
   plate(rig.shield,outline,.065,rim,[0,0,0]);
   plate(rig.shield,outline.map(([x,y])=>[x*.91,y*.92]),.034,iron,[0,0,.075]);
@@ -72,11 +73,8 @@ export function buildBlackKnight(rig){
     line(rig.shield,[[0,-.37,.13],[s*.20,-.12,.13],[s*.22,.27,.13],[s*.10,.35,.13],[s*.07,.17,.14],[s*.18,.04,.14],[0,-.09,.17]],rim,.010);
     for(const y of [.35,.05,-.17])mesh(rig.shield,new THREE.SphereGeometry(.015,6,4),rim,[s*(y<0?.17:.26),y,.12]);
   }
-  buildBlackKnightSword(rig);
-  // Named nodes also allow the procedural animation to be exported as glTF clips.
-  for(const key of ['body','spine','head','rArm','lArm','rElbow','lElbow','rHand','lHand','rLeg','lLeg','rKnee','lKnee','weapon','shield'])rig[key].name=`BlackKnight_${key}`;
 }
-function buildBlackKnightSword(rig){
+export function buildBlackKnightSword(rig){
   const {iron,rim,black}=rig.blackKnightMaterials;rig.weapon.clear();
   const blade=plate(rig.weapon,[[-.085,0],[.085,0],[.105,1.35],[.065,1.65],[0,1.91],[-.065,1.65],[-.105,1.35]],.035,material(0x697076,.9,.38),[0,0,.25],.006);
   blade.rotation.x=Math.PI/2;

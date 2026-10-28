@@ -2,13 +2,9 @@ import { KNIGHT_ENEMIES, KNIGHT_ATTACKS, knightAttack } from '../data/knights.js
 import { clamp, angleDelta, distance, facing, forward, segmentDistance } from '../core/math.js';
 
 export function startKnightAttack(world,a,id){
-  if(!KNIGHT_ENEMIES[a.type]||!world.available(a))return false;
-  const data=knightAttack(a.type,id);
-  if(!data.switchToMelee){a.ranged=!!data.projectile;a.hasShield=!a.ranged&&(KNIGHT_ENEMIES[a.type].shield||a.type==='silverGreatbow');}
-  a.twoHand=!!data.twoHanded;
-  world.setState(a,'attack',data.duration,data);a.speed=0;
-  world.emit('attackStart',a,{kind:id,motion:data.motion,label:data.label});return true;
+  return world.startKnightAttack(a,id);
 }
+
 export function knightAI(world,a,dt){
   const spec=KNIGHT_ENEMIES[a.type],drill=world.enemyDrill;
   if(drill?.mode==='repeat'){
@@ -21,7 +17,8 @@ export function knightAI(world,a,dt){
     }return;
   }
   if(!world.available(a)||world.player.hp<=0)return;
-  const d=distance(a,world.player),turn=angleDelta(a.angle,facing(a,world.player));
+  const reachScale=spec.legacyScale;
+  const d=distance(a,world.player)*reachScale,turn=angleDelta(a.angle,facing(a,world.player));
   a.angle+=clamp(turn,-dt*(spec.family==='heavy'?1.3:2.5),dt*(spec.family==='heavy'?1.3:2.5));
   a.brain-=dt;a.speed=0;a.guard=false;if(d>23)return;
   if(a.ranged){

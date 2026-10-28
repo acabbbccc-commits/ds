@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Rig } from './rig.js';
 import { Effects } from './effects.js';
 import { CombatCamera } from './camera.js';
+import {attackFrame,attackSweep} from '../combat/attack-motion.js';
 export class Scene {
   constructor(canvas){
     this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.12;
@@ -12,6 +13,7 @@ export class Scene {
     const sun=new THREE.DirectionalLight(0xffd5a0,3.1);sun.position.set(-8,15,8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-16;sun.shadow.camera.right=16;sun.shadow.camera.top=16;sun.shadow.camera.bottom=-16;sun.shadow.normalBias=.035;this.scene.add(sun);
     this.rigs=[];this.fx=new Effects(this.scene);this.makeArena();this.resize();addEventListener('resize',()=>this.resize());
     this.projectileMeshes=new Map();
+    this.attackDebug=new THREE.Group();this.scene.add(this.attackDebug);
   }
   makeArena(){
     const floor=new THREE.MeshStandardMaterial({color:0x65685d,roughness:1,flatShading:true});
@@ -47,16 +49,29 @@ export class Scene {
     }
     for(const [id,m] of this.projectileMeshes)if(!current.has(id)){this.scene.remove(m);m.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});this.projectileMeshes.delete(id);}
   }
+  updateAttackDebug(){
+    for(const child of [...this.attackDebug.children]){child.geometry.dispose();child.material.dispose();this.attackDebug.remove(child);}
+    if(!this.world.showAttackCollision)return;
+    for(const a of [this.world.player,...this.world.enemies])if(a.state==='attack'){
+      const d=attackFrame(a.data,a.time);if(d.projectile||d.parryStance||d.switchToMelee)continue;
+      const active=a.time>=d.windup&&a.time<d.windup+d.active,arc=d.motion==='slash'?attackSweep(d,a.time):0,width=d.motion==='slash'?.60:d.motion==='shieldBash'?.65:.30;
+      const points=[new THREE.Vector3(a.x,a.y+.06,a.z)];
+      for(let i=0;i<=24;i++){const angle=a.angle+arc-width+width*2*i/24;points.push(new THREE.Vector3(a.x+Math.sin(angle)*(d.range+.25),a.y+.06,a.z+Math.cos(angle)*(d.range+.25)));}
+      points.push(points[0]);this.attackDebug.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:active?0xff9830:0x747e85})));
+    }
+  }
   resize(){const w=innerWidth,h=innerHeight;this.renderer.setSize(w,h,false);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();}
   event(e){this.fx.event(e);if(e.type==='hit'&&e.stagger)this.shake=e.critical?.16:.06;if(e.type==='block')this.shake=.045;if(e.type==='parry'||e.type==='plungeLand')this.shake=.13;}
   update(dt,clock,input,title=false){
     const w=this.world,p=w.player;
+    if(w.equipmentFault)return;
     const known=new Set(this.rigs.map(r=>r.actor.id));
     for(const a of w.enemies)if(!known.has(a.id)){const r=new Rig(a);this.scene.add(r.root);this.rigs.push(r);}
     const drill=w.enemyDrill||w.knightDrill,preview=drill?.mode==='preview';
     this.updateProjectiles();
+    this.updateAttackDebug();
     this.inspectionLight.visible=preview;
-    for(const r of this.rigs){r.root.visible=!(preview&&r.actor.player);r.update(dt,clock);}
+    for(const r of this.rigs){r.root.visible=!(preview&&r.actor.player);try{r.update(dt,clock);}catch(error){w.stopForEquipmentError(error);throw error;}}
     this.shake=Math.max(0,this.shake-dt*.6);
     if(preview){
       const enemy=w.enemies[0],yaw=drill.view||0,range=drill.distance||8.7;

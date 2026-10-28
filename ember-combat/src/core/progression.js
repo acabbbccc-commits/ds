@@ -1,3 +1,4 @@
+import {validateActorEquipment} from '../combat/equipment-validation.js';
 import { PLAYER, WEAPONS } from '../data/combat.js';
 import { MAX_WEAPON_LEVEL, weaponUpgradeCost } from '../data/weapon-upgrades.js';
 import { ARMOR_SETS, RINGS } from '../data/equipment.js';
@@ -16,7 +17,7 @@ export function levelCost(level) { const n=level-1;return 100+45*n+5*n*n; }
 export class Progression {
   constructor(storage, legacy={}) {
     this.storage=storage;this.saveError=false;
-    this.data={version:1,souls:0,attributes:emptyAllocation(),ownedArmor:['knight'],armor:'knight',ring:Object.hasOwn(RINGS,legacy.ring)?legacy.ring:'none'};
+    this.data={version:1,souls:0,attributes:emptyAllocation(),ownedArmor:['knight','havel'],armor:'knight',ring:Object.hasOwn(RINGS,legacy.ring)?legacy.ring:'none'};
     this.data.weaponLevels=Object.fromEntries(Object.keys(WEAPONS).map(id=>[id,1]));
     try {
       const saved=JSON.parse(storage?.getItem(PROGRESS_KEY)||'null');
@@ -24,11 +25,12 @@ export class Progression {
         for(const id of Object.keys(WEAPONS))if(integer(saved.weaponLevels?.[id],MAX_WEAPON_LEVEL)&&saved.weaponLevels[id]>=1)this.data.weaponLevels[id]=saved.weaponLevels[id];
         if(integer(saved.souls))this.data.souls=saved.souls;
         for(const k of keys)if(integer(saved.attributes?.[k],ATTRIBUTES[k].cap))this.data.attributes[k]=saved.attributes[k];
-        this.data.ownedArmor=[...new Set(['knight',...(Array.isArray(saved.ownedArmor)?saved.ownedArmor.filter(id=>Object.hasOwn(ARMOR_SETS,id)):[])])];
+        this.data.ownedArmor=[...new Set(['knight','havel',...(Array.isArray(saved.ownedArmor)?saved.ownedArmor.filter(id=>Object.hasOwn(ARMOR_SETS,id)):[])])];
         if(this.data.ownedArmor.includes(saved.armor))this.data.armor=saved.armor;
         if(Object.hasOwn(RINGS,saved.ring))this.data.ring=saved.ring;
       }
     }catch{this.saveError=true;}
+    validateActorEquipment({type:'player',weapon:'sword',shield:'kite',armorSet:this.data.armor},{phase:'save-restore'});
   }
   get level(){return 1+keys.reduce((n,k)=>n+this.data.attributes[k],0);}
   upgradeWeapon(id){
@@ -47,6 +49,6 @@ export class Progression {
     return {attributes,points,cost,level:this.level+points,stats:this.stats(attributes),affordable:cost<=this.data.souls};
   }
   levelUp(plan){const q=this.quote(plan);if(!q?.affordable||!q.points)return false;this.data.souls-=q.cost;this.data.attributes=q.attributes;this.save();return true;}
-  buyArmor(id){const armor=Object.hasOwn(ARMOR_SETS,id)&&ARMOR_SETS[id];if(!armor||this.data.ownedArmor.includes(id)||this.data.souls<armor.price)return false;this.data.souls-=armor.price;this.data.ownedArmor.push(id);this.save();return true;}
-  equip(armor,ring){if(!this.data.ownedArmor.includes(armor)||!Object.hasOwn(RINGS,ring))return false;this.data.armor=armor;this.data.ring=ring;this.save();return true;}
+  buyArmor(id){const armor=Object.hasOwn(ARMOR_SETS,id)&&ARMOR_SETS[id];if(!armor||armor.price===null||this.data.ownedArmor.includes(id)||this.data.souls<armor.price)return false;this.data.souls-=armor.price;this.data.ownedArmor.push(id);this.save();return true;}
+  equip(armor,ring){if(!this.data.ownedArmor.includes(armor)||!Object.hasOwn(RINGS,ring))return false;validateActorEquipment({type:'player',weapon:'sword',shield:'kite',armorSet:armor},{phase:'save-equip'});this.data.armor=armor;this.data.ring=ring;this.save();return true;}
 }

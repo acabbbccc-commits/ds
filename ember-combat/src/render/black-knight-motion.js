@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, lerp, smooth } from '../core/math.js';
-import { attackFrame } from '../combat/attack-motion.js';
+import { attackFrame, attackSweep } from '../combat/attack-motion.js';
 
 export function poseBlackKnight(rig,clock){
   const a=rig.actor,t=a.time,d=attackFrame(a.data,t);
@@ -17,7 +17,7 @@ export function poseBlackKnight(rig,clock){
     rig.rKnee.rotation.x=.22*load;rig.lKnee.rotation.x=.12*load;
     shieldLift=.06*load;
     if(d.motion==='slash'){
-      const sign=d.combo===1?-1:1,arc=sign*lerp(1.4,-1.45,swing);
+      const sign=d.combo===1?-1:1,arc=attackSweep(d,t);
       rig.spine.rotation.y=lerp(-.64*sign,.82*sign,swing)*load;
       rig.rArm.rotation.set(lerp(-1.05,-.85,swing)*load,lerp(-1.0*sign,1.10*sign,swing)*load,-.30*load);
       rig.rElbow.rotation.x=lerp(-1.25,-.20,swing)*load;
@@ -59,14 +59,14 @@ export function poseBlackKnight(rig,clock){
   if(a.state==='attack'&&['overhead','underhand'].includes(d.motion)){
     rig.root.updateMatrixWorld(true);
     const hand=rig.rHand.getWorldPosition(new THREE.Vector3());
-    const floorY=clamp((a.y+.055-hand.y)/(2.18*1.24),-.98,.98);
+    const floorY=clamp((a.y+.055-hand.y)/(2.18*rig.root.scale.x),-.98,.98);
     if(direction.y<floorY){
       const horizontal=Math.hypot(direction.x,direction.z)||1,scale=Math.sqrt(1-floorY*floorY)/horizontal;
       direction.set(direction.x*scale,floorY,direction.z*scale);
     }
   }
   rig.aimWeapon(direction);
-  if(!a.guard){
+  if(!a.guard&&!a.twoHand){
     rig.solveLeftArm(new THREE.Vector3(.39-shieldReach*.25,.02+shieldLift,.25+shieldReach*.34),new THREE.Vector3(.7,-.5,-.2));
     rig.root.updateMatrixWorld(true);
     const facing=rig.root.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.08,-.16,.04)));

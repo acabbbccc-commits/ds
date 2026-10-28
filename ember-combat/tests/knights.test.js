@@ -10,7 +10,7 @@ import { installParryRiposteAssist } from '../src/patches/parry-riposte-assist.j
 const STEP=1/120,empty={move:{x:0,y:0},held:{},pressed:{},released:{}};
 function fixture(type,id){
   const w=new CombatWorld({mode:'knight',knightVariant:type}),e=w.enemies[0],p=w.player;
-  w.aiFrozen=true;e.x=e.z=0;e.angle=0;p.x=0;p.z=id==='shot'||id==='greatShot'?8:id==='charge'?4.2:id==='runningSlash'||id==='lunge'?4.8:1.25;
+  w.aiFrozen=true;e.x=e.z=0;e.angle=0;p.x=0;p.z=id==='shot'||id==='greatShot'?8:id==='charge'?3.5:id==='runningSlash'||id==='lunge'?4.8:1.25;
   p.angle=Math.PI;p.hp=p.maxHp=30000;p.stamina=p.maxStamina=5000;p.regenDelay=50;
   if(id)w.startKnightAttack(e,id);w.drainEvents();return {w,e,p};
 }

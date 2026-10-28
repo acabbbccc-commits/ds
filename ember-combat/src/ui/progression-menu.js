@@ -18,6 +18,7 @@ export class ProgressionMenu {
     $('level-reset').onclick=()=>{this.plan=emptyAllocation();this.refreshLevel();this.message('振り分けを戻しました。');};
     $('level-confirm').onclick=()=>{if(this.progress.levelUp(this.plan)){this.plan=emptyAllocation();this.changed(`レベル ${this.progress.level} に成長しました。`);}};
     for(const [id,armor] of Object.entries(ARMOR_SETS)){
+      if(armor.balanceStatus==='provisional')continue;
       const card=document.createElement('article');card.className='armor-card';
       card.innerHTML=`<div><h3>${armor.label}</h3><p>${armor.description}</p><dl><div><dt>物理防御</dt><dd>${armor.defense}</dd></div><div><dt>強靭</dt><dd>${armor.poise}</dd></div><div><dt>重量比</dt><dd>${armor.load}%</dd></div></dl><small>頭・胴・腕・脚 セット一式</small></div><button data-buy-armor="${id}"></button>`;
       card.querySelector('button').onclick=()=>{if(this.progress.buyArmor(id))this.changed(`${armor.label}を購入しました。着せ替え画面から装備できます。`);};

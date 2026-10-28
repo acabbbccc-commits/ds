@@ -157,3 +157,17 @@ test('left mouse matches J attack edges and captures directional attacks without
   assert.equal(input.poll().pressed.light,false);
   input.clear();up();assert.equal(input.poll().pressed.light,false);
 });
+
+test('dpad up selects armor once per press on standard and raw controllers',()=>{
+  for(const mapping of ['standard','']){
+    pads=[];input.clear();input.poll();
+    const pad={index:0,connected:true,mapping,id:mapping?'standard':'HORIPAD 4',buttons:Array.from({length:16},()=>({pressed:false,value:0})),axes:[0,0,0,0,0,0,0,0,0,3.285714]};
+    pads=[pad];input.poll();
+    if(mapping)pad.buttons[12]={pressed:true,value:1};else pad.axes[9]=-1;
+    const frame=input.poll();assert.equal(frame.pressed.armorNext,true);assert.equal(frame.pressed.itemPrev,false);
+    assert.equal(input.poll().pressed.armorNext,false);
+    if(mapping)pad.buttons[12]={pressed:false,value:0};else pad.axes[9]=3.285714;
+    assert.equal(input.poll().released.armorNext,true);
+  }
+  pads=[];input.clear();input.poll();
+});
