@@ -12,13 +12,16 @@ const installed = new WeakMap();
 const patch2GaugeWorlds = new Map();
 let originalGaugeUpdate;
 function updatePatch2Gauge(world, active) {
+  const patch = patch2GaugeWorlds.get(world);
   let forecastWorld = world;
-  if (patch2GaugeWorlds.get(world)?.() && world.player.stamina <= 0) {
+  if (patch?.enabled() && world.player.stamina <= 0) {
     // Forecast only: never lend actual stamina to the player or combat rules.
     forecastWorld = Object.create(world);
     forecastWorld.player = { ...world.player, stamina: Number.EPSILON };
   }
-  return originalGaugeUpdate.call(this, forecastWorld, active);
+  const result = originalGaugeUpdate.call(this, forecastWorld, active);
+  patch?.updateStunGauge(active, !this.el.hidden);
+  return result;
 }
 const initialStamina = 140;
 const rechargeDelay = 1;
@@ -170,12 +173,33 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
   const common = element('p', '共通：対象7武器の攻撃モーションは4倍速。敵の攻撃速度・攻撃力は変更なし。Patch2はリトライでも維持され、通常の開始ボタンやタイトルへの帰還で解除されます。');
   common.className = 'patch2-information-note';
   information.append(infoHeader, activation, dpsReport, comparisonTitle, comparison, targets, common);
-  const stunNotice = element('div'); stunNotice.id = 'patch2-stun-status'; stunNotice.hidden = true;
-  stunNotice.setAttribute('role', 'status');
-  const stunLabel = element('span', 'スタン：攻撃・移動・ガード不可 ／ パリィ・ターゲット変更のみ');
-  const stunCountdown = element('strong'); stunCountdown.setAttribute('aria-hidden', 'true');
-  stunNotice.append(stunLabel, stunCountdown);
-  doc.getElementById('hud')?.append(stunNotice);
+  // A sibling stays visible when ParryGauge hides its own container. Both use
+  // the same viewBox, center and responsive size, so the rings remain concentric.
+  const stunGauge = element('div'); stunGauge.id = 'patch2-stun-gauge'; stunGauge.hidden = true;
+  stunGauge.setAttribute('role', 'meter');
+  stunGauge.setAttribute('aria-label', 'スタン残り時間');
+  stunGauge.setAttribute('aria-valuemin', '0');
+  stunGauge.setAttribute('aria-valuemax', String(stunDuration));
+  const svgElement = tag => doc.createElementNS ? doc.createElementNS('http://www.w3.org/2000/svg', tag) : element(tag);
+  const stunSvg = svgElement('svg'); stunSvg.setAttribute('viewBox', '0 0 240 240'); stunSvg.setAttribute('aria-hidden', 'true');
+  const stunPoint = progress => {
+    const angle = (-90 + 360 * progress) * Math.PI / 180;
+    return [120 + Math.cos(angle) * 78, 120 + Math.sin(angle) * 78];
+  };
+  const stunSegments = Array.from({ length: 96 }, (_, i) => {
+    const progress = (i + .5) / 96;
+    const segment = svgElement('path');
+    segment.setAttribute('d', `M ${stunPoint(progress - .0033)} A 78 78 0 0 1 ${stunPoint(progress + .0033)}`);
+    segment.setAttribute('class', 'patch2-stun-tick');
+    stunSvg.append(segment);
+    return segment;
+  });
+  const stunCopy = element('div'); stunCopy.className = 'patch2-stun-copy';
+  stunCopy.setAttribute('aria-hidden', 'true');
+  stunCopy.append(element('span', 'パリィ'), element('span', '可能'));
+  stunGauge.append(stunSvg, stunCopy);
+  doc.getElementById('hud')?.append(stunGauge);
+  let stunHudActive = false, parryCueVisible = false, lastStunElapsed = -1;
   const infoAnchor = doc.getElementById('test-mode-button');
   if (infoAnchor) infoAnchor.before(information);
   else panel.after(information);
@@ -209,9 +233,13 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
     #patch2-information .patch2-dps-table{min-width:430px}
     #patch2-information .patch2-dps-table td:nth-last-child(-n+2){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
     #patch2-information .patch2-dps-table tbody tr:nth-child(even){background:#ccd8b908}
-    #patch2-stun-status{position:absolute;top:112px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:90vw;padding:10px 14px;border:1px solid #e0ad69;background:#241c13ef;color:#f4d3a0;font-size:11px;line-height:1.7;text-align:center;pointer-events:none}
-    #patch2-stun-status strong{font-size:20px;white-space:nowrap;font-variant-numeric:tabular-nums}
-    @media(max-width:600px){#patch2-stun-status{top:145px;font-size:10px}}
+    #patch2-stun-gauge{position:absolute;left:50%;top:50%;width:202px;height:202px;transform:translate(-50%,-50%);pointer-events:none;z-index:2}
+    #patch2-stun-gauge[hidden],#patch2-stun-gauge [hidden]{display:none}
+    #patch2-stun-gauge svg{width:100%;height:100%;overflow:visible}
+    .patch2-stun-tick{fill:none;stroke:#56baff;color:#258dff;stroke-width:10.5;stroke-linecap:butt;filter:drop-shadow(0 0 2px currentColor) drop-shadow(0 0 5px currentColor)}
+    .patch2-stun-tick.elapsed{opacity:.15;filter:none}
+    .patch2-stun-copy{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#a5dbff;font-size:22px;font-weight:500;letter-spacing:4px;line-height:1.2;text-align:center;text-shadow:0 1px 4px #000,0 0 12px #000}
+    @media(max-width:600px){#patch2-stun-gauge{width:176px;height:176px}.patch2-stun-copy{font-size:19px}}
     @media(max-width:1100px),(max-height:540px){#patch2-information{position:static;width:100%;max-height:none;margin:24px 0;padding:16px}#patch2-information .patch2-information-header{position:static}}
   `;
   if (doc.head) doc.head.append(styles);
@@ -235,11 +263,22 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
     originalGaugeUpdate = ParryGauge.prototype.update;
     ParryGauge.prototype.update = updatePatch2Gauge;
   }
-  patch2GaugeWorlds.set(world, () => testWave());
+  patch2GaugeWorlds.set(world, { enabled: testWave, updateStunGauge(active, cueVisible) {
+    stunHudActive = active; parryCueVisible = cueVisible; showStun();
+  } });
   function showStun() {
-    stunNotice.hidden = !stunned();
-    const label = `${Math.max(0, stunRemaining).toFixed(1)}秒`;
-    if (stunCountdown.textContent !== label) stunCountdown.textContent = label;
+    stunGauge.hidden = !stunHudActive || !stunned() || world.player.hp <= 0 || world.finished;
+    stunCopy.hidden = parryCueVisible;
+    const remaining = Math.max(0, Math.min(stunDuration, stunRemaining));
+    stunGauge.setAttribute('aria-valuenow', remaining.toFixed(2));
+    stunGauge.setAttribute('aria-valuetext', `スタン残り${remaining.toFixed(1)}秒`);
+    const elapsed = Math.max(0, Math.ceil((1 - remaining / stunDuration) * stunSegments.length - .5));
+    if (elapsed !== lastStunElapsed) {
+      for (let i = 0; i < stunSegments.length; i++) {
+        stunSegments[i].setAttribute('class', `patch2-stun-tick${i < elapsed ? ' elapsed' : ''}`);
+      }
+      lastStunElapsed = elapsed;
+    }
     if (stunActor) stunActor.patch2StunRemaining = stunRemaining;
   }
   function clearStun() {
@@ -535,7 +574,7 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
     panel.remove();
     information.remove();
     styles.remove();
-    stunNotice.remove();
+    stunGauge.remove();
     patch2GaugeWorlds.delete(world);
     if (!patch2GaugeWorlds.size && ParryGauge.prototype.update === updatePatch2Gauge) ParryGauge.prototype.update = originalGaugeUpdate;
     for (const [name, descriptor] of descriptors) {
