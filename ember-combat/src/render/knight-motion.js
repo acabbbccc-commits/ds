@@ -111,7 +111,7 @@ export function poseKnight(rig,clock){
       rig.rElbow.rotation.x=lerp(-1.15,-.08,swing)*load;direction.set(0,-.04,1);
       rig.rLeg.rotation.x=-.35*load;rig.lKnee.rotation.x=.23*load;
     }
-    if(a.data.approach&&t<d.windup){const phase=t*(spec.family==='heavy'?9:16),amp=.44*Math.sin(clamp(t/d.windup,0,1)*Math.PI);rig.rLeg.rotation.x=Math.sin(phase)*amp;rig.lLeg.rotation.x=-Math.sin(phase)*amp;rig.rKnee.rotation.x=Math.max(0,-Math.sin(phase))*.45;rig.lKnee.rotation.x=Math.max(0,Math.sin(phase))*.45;rig.body.position.y+=Math.abs(Math.sin(phase))*.035;}
+    if(a.data.approach&&t<d.windup){const phase=t*(d.playbackRate||1)*(spec.family==='heavy'?9:16),amp=.44*Math.sin(clamp(t/d.windup,0,1)*Math.PI);rig.rLeg.rotation.x=Math.sin(phase)*amp;rig.lLeg.rotation.x=-Math.sin(phase)*amp;rig.rKnee.rotation.x=Math.max(0,-Math.sin(phase))*.45;rig.lKnee.rotation.x=Math.max(0,Math.sin(phase))*.45;rig.body.position.y+=Math.abs(Math.sin(phase))*.035;}
     if(a.data.attackId==='runningSlash'&&t<d.windup){
       rig.rArm.rotation.set(-2.35-.30*wind,-.22,-.18);rig.rElbow.rotation.x=-.90;
       const carry=lerp(-1.10,-.40,wind);direction.set(-.08,Math.cos(carry),Math.sin(carry));

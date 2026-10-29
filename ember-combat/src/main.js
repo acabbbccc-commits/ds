@@ -7,6 +7,7 @@ import './style.css';
 import { Input } from './core/input.js';
 import { CombatWorld, WAVE_COUNTS } from './combat/world.js';
 import { installParryRiposteAssist } from './patches/parry-riposte-assist.js';
+import { installPatch2 } from './patches/Patch2.js';
 import { Scene } from './render/scene.js';
 import { Sound } from './audio/sound.js';
 import { HUD } from './ui/hud.js';
@@ -67,6 +68,7 @@ function resume(){closeDialog();mode='play';accumulator=0;}
 function apply(){settings.weapon=$('weapon-select').value;settings.shield=$('shield-select').value;settings.encounter=$('encounter-select').value;try{localStorage.setItem('ember-settings',JSON.stringify(settings));}catch{}syncSettings();gameMode='normal';start();}
 function result(){if(world.knightCatalogMode)enemyPreview.close();const victory=world.outcome==='victory';world.restoreAfterBattle();mode='result';$('result').hidden=false;$('retry-button').focus();$('result').classList.toggle('victory',victory);$('result-en').textContent=victory?'VICTORY ACHIEVED':'YOU DIED';$('result-jp').textContent=`${victory?`${world.waveMode?`${WAVE_DIFFICULTIES[world.waveDifficulty].label} · 全${WAVE_COUNTS.length}ウェーブクリア · `:''}${world.kills}体の敵を撃破`:'心が折れぬ限り、再び。'} · 獲得 ${world.souls.toLocaleString()} / 所持 ${world.totalSouls.toLocaleString()} SOULS`;$('result-restored').textContent='HP・持久力 全回復 / エスト瓶・消耗品 全補充';syncSettings();}
 $('start-button').onclick=()=>{gameMode='normal';start();};for(const button of waveButtons)button.onclick=()=>{waveDifficulty=button.dataset.waveDifficulty;gameMode='wave';start();};$('apply-loadout').onclick=apply;$('loadout-button').onclick=()=>{syncSettings();openDialog('loadout-dialog');};
+installPatch2({world,waveButtons});
 $('delete-save-button').onclick=()=>{ $('delete-save-error').hidden=true;openDialog('delete-save-dialog');dialog.querySelector('.text-button').focus();};
 $('confirm-delete-save').onclick=()=>{try{localStorage.removeItem('ember-progress');localStorage.removeItem('ember-settings');location.reload();}catch{$('delete-save-error').hidden=false;}};
 $('progression-button').onclick=()=>{progressionMenu.open();openDialog('progression-dialog');};

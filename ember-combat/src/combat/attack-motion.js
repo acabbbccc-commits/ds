@@ -20,5 +20,8 @@ export function attackSweep(data,time){
 }
 export function attackRoot(data,time) {
   const windows=data.windows||[data];
-  return (data.approach||0)*smooth(time/data.windup)+windows.reduce((sum,w)=>sum+w.lunge*smooth((time-(w.windup-.09))/.25),0);
+  return (data.approach||0)*smooth(time/data.windup)+windows.reduce((sum,w)=>{
+    const rate=w.playbackRate||1;
+    return sum+w.lunge*smooth((time-(w.windup-.09/rate))/(.25/rate));
+  },0);
 }
