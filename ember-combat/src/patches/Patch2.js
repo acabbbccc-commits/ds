@@ -42,6 +42,7 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
   let selected = false, forwardingClick = false, spendingAttack = null;
   let stunActor = null, stunRemaining = 0, stunArmed = true, stunRecovery = false;
   let stunParryTarget = null, permittedStunCost = 0, insideStep = false, playerUpdated = false, recoveryTime = 0;
+  let pendingStunRiposte = null;
 
   const panel = doc.createElement('section');
   panel.id = 'patch2-wave-panel';
@@ -142,7 +143,7 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
     ['回復開始までの待ち時間', '攻撃・回避・ガードは0.65秒。ダッシュは0.4秒', '1秒（ダッシュ・ガードも対象）'],
     ['スタンの発生', 'このスタン仕様なし', '全武器・全行動：STが最大値の20%以下（初期ST140なら28以下）で3秒間スタン。進行中の攻撃・回避・移動も中断'],
     ['スタン中にできること', '通常の行動制限のみ', 'パリィ・ターゲット変更のみ。攻撃・移動・ガード・消耗品・ローリング・装備変更は不可'],
-    ['スタン中の致命', '通常の致命ルール', 'スタン中に成功したパリィ直後の致命は可能。パリィとこの致命はST不足でも発動可（通常量消費、下限−50）'],
+    ['スタン中の致命', '通常の致命ルール', 'スタン中のパリィと、その成功後の致命はST要求・消費ともに0。スタン中に始めたパリィは、成功時にスタンが終了していてもこの扱いを維持'],
     ['スタンと回復の時間', 'このスタン仕様なし', '3秒間は回復停止し、終了直後に回復開始。追加の1秒待ちはなし。パリィ・致命・ヒットストップ中も3秒の時計は進む'],
     ['スタンの再発動', 'このスタン仕様なし', 'スタン中にSTが減っても延長・タイマー初期化なし。STが20%を超えるまで再発動しない'],
   ], 'patch2-comparison-table');
@@ -225,7 +226,7 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
       if (stunRemaining > 0 || stunRecovery || !Number.isFinite(stunActor.regenDelay)) stunActor.regenDelay = 0;
     }
     stunActor = null; stunRemaining = 0; stunArmed = true; stunRecovery = false;
-    stunParryTarget = null; recoveryTime = 0; showStun();
+    stunParryTarget = null; pendingStunRiposte = null; recoveryTime = 0; showStun();
   }
   function riposteOpening() {
     const e = stunParryTarget;
@@ -324,8 +325,7 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
     const budget = spendingAttack?.actor === a ? spendingAttack : null;
     const required = budget ? cost * budget.multiplier / budget.hits : cost;
     if (testWave() && a === this.player && permittedStunCost && (stunned(a) || riposteOpening())) {
-      // Parry and its riposte remain usable even at zero stamina.
-      a.stamina = Math.max(-50, a.stamina - required); a.regenDelay = stunRemaining;
+      // These two actions neither require nor consume ST, and do not delay recovery.
       return true;
     }
     if (stunned(a)) return rejectStun(a, 'spend');
@@ -392,10 +392,18 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
     observeStamina();
     const a = this.player, stamina = a.stamina;
     const position = { x: a.x, z: a.z };
+    if (pendingStunRiposte && pendingStunRiposte !== a.data) pendingStunRiposte = null;
+    const opening = testWave() && riposteOpening();
+    const stunParry = testWave() && a.state === 'parry' && a.data.patch2StunParry;
+    if (input.pressed?.light && (opening || stunParry)) {
+      if (opening) this.queue('light', { x: 0, z: 0 });
+      else pendingStunRiposte = a.data;
+      // Bypass named weapons' hold detection only for this authorized riposte input.
+      input = { ...input, pressed: { ...input.pressed, light: false }, held: { ...input.held, light: false }, released: { ...input.released, light: false } };
+    }
+    if (this.buffer?.action === 'light' && opening) this.buffer.at = this.clock;
     if (stunned(a)) {
       enforceStun();
-      if (input.pressed?.light && riposteOpening()) this.queue('light', { x: 0, z: 0 });
-      if (this.buffer?.action === 'light' && riposteOpening()) this.buffer.at = this.clock;
       input = { ...input, move: { x: 0, y: 0 }, actionMove: undefined, dodgeMove: undefined,
         pressed: { parry: input.pressed?.parry, lock: input.pressed?.lock },
         held: {}, released: {} };
@@ -409,11 +417,19 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
   });
   wrap('hit', function(attacker, target, ...args) {
     observeStamina();
-    const stamina = target.stamina, parrying = target === this.player && target.state === 'parry' && stunned(target);
+    const stamina = target.stamina, parryData = target.data;
+    const parrying = testWave() && target === this.player && target.state === 'parry' && (stunned(target) || parryData.patch2StunParry);
     const result = originals.hit.call(this, attacker, target, ...args);
     // Blocking also assigns its recovery delay without calling spend().
     if (testWave() && target === this.player && target.stamina < stamina && target.regenDelay === .65) { stunRecovery = false; target.regenDelay = rechargeDelay; }
-    if (parrying && attacker.state === 'parried' && attacker.data.parriedBy === target.id) stunParryTarget = attacker;
+    if (parrying && attacker.state === 'parried' && attacker.data.parriedBy === target.id) {
+      stunParryTarget = attacker;
+      // R1 pressed during this parry waits for actual success, not a future attempt.
+      if (pendingStunRiposte === parryData) {
+        pendingStunRiposte = null;
+        if (riposteOpening()) this.queue('light', { x: 0, z: 0 });
+      }
+    }
     observeStamina();
     return result;
   });
@@ -441,7 +457,9 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
     observeStamina(); const allowed = stunned(a);
     if (allowed) permittedStunCost++;
     try {
-      const result = originals.startParry.call(this, a); observeStamina(); return result;
+      const result = originals.startParry.call(this, a);
+      if (result && a === this.player && (allowed || stunned(a))) a.data.patch2StunParry = true;
+      observeStamina(); return result;
     } finally { if (allowed) permittedStunCost--; }
   });
   for (const name of ['startRoll', 'kick', 'heal', 'useItem', 'applyItem']) wrap(name, function(a, ...args) {
