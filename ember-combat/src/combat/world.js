@@ -351,7 +351,7 @@ export class CombatWorld {
       this.setState(attacker,'parried',1.7,{parriedBy:target.id,counterAttacker:target});this.setState(target,'idle');this.startKnightAttack(target,'riposte');
       this.emit('parry',target);this.hitstop=.065;this.say('敵のパリィ — リポスト反撃');return true;
     }
-    if(!critical && target.state==='parry' && target.time>=PARRY.start && target.time<PARRY.end && front && !data.unparryable) {
+    if(!critical && target.state==='parry' && target.time>=PARRY.start && target.time<PARRY.end && (target.player||front) && !data.unparryable) {
       this.setState(attacker,'parried',attacker.canRiposte===false?1.2:2.6,{parriedBy:target.id});this.emit('parry',target);this.emit('motionConfirmed',target,{motion:'parry',result:'パリィ成功'});this.hitstop=.065;this.say(attacker.canRiposte===false?'パリィ成功 — 隙に通常攻撃':'パリィ成功  —  RBで致命');return true;
     }
     if(!critical && target.guard && front && !data.unguardable) {
@@ -447,7 +447,7 @@ export class CombatWorld {
     } else a.y=ground;
     a.x=clamp(a.x,-11.5,11.5);a.z=clamp(a.z,-11.5,11.5);
   }
-  ground(x,z) { if(x<-7 && z<-3)return 2.4; if(x<-7&&z>=-3&&z<3)return (3-z)/6*2.4; return 0; }
+  ground(x,z) { return 0; }
   step(dt,input={move:{x:0,y:0},held:{},pressed:{},released:{}},cameraYaw=Math.PI) {
     if(this.equipmentFault||this.equipmentPaused)return false;
     try{for(const a of [this.player,...this.enemies])if(a.state==='attack')validateExecution(a,{phase:'tick'});}catch(error){this.stopForEquipmentError(error);throw error;}

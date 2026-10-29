@@ -62,11 +62,10 @@ test('lunge reach and side-on slashes predict the same contact tick as real comb
   }
 });
 
-test('idle, missed, rear, interrupted, unparryable and unavailable situations show no cue', () => {
+test('idle, missed, interrupted, unparryable and unavailable situations show no cue', () => {
   const cases = [
     w => w.setState(w.enemies[0], 'idle'),
     w => { w.enemies[0].z = 10; },
-    w => { w.player.angle = Math.PI; },
     w => w.setState(w.enemies[0], 'stagger', .5),
     w => { w.enemies[0].data.unparryable = true; },
     w => { w.enemies[0].data.hit.add(w.player.id); },
@@ -78,6 +77,35 @@ test('idle, missed, rear, interrupted, unparryable and unavailable situations sh
     w => w.startRoll(w.player, { x: 0, z: 1 }),
   ];
   for (const modify of cases) { const w = fixture(); modify(w); assert.equal(incomingParryCue(w), null); }
+});
+
+test('every orange input tick parries from any facing even with terrain blocking line of sight', () => {
+  for (const angle of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) for (const blocked of [false, true]) {
+    const setup = () => {
+      const w = fixture();
+      w.player.angle = angle;
+      if (blocked) {
+        w.ground = (x, z) => z > .1 && z < .2 ? 2 : 0;
+        assert.equal(w.lineOfSight(w.player, w.enemies[0]), false);
+      }
+      return w;
+    };
+    const baseline = setup(), orange = [];
+    assert.ok(incomingParryCue(baseline), `facing ${angle}, blocked ${blocked}`);
+    for (let i = 0; i < 150 && baseline.player.hp === baseline.player.maxHp; i++) {
+      if (incomingParryCue(baseline)?.phase === 'ready') orange.push(i);
+      tick(baseline);
+    }
+    assert.equal(orange.length, 36);
+    for (const inputTick of orange) {
+      const w = setup();
+      for (let i = 0; i < inputTick; i++) tick(w);
+      tick(w, true);
+      for (let i = 0; i < 120 && !w.events.some(e => e.type === 'parry'); i++) tick(w);
+      assert.ok(w.events.some(e => e.type === 'parry'), `facing ${angle}, blocked ${blocked}, tick ${inputTick}`);
+      assert.equal(w.player.hp, w.player.maxHp);
+    }
+  }
 });
 
 test('simultaneous enemies select the earliest impending strike', () => {

@@ -10,7 +10,7 @@ export class QASetup {
     addSelect('qa-held','検証用入力保持',[['none','入力保持なし'],['forward','前移動を保持'],['dash','前移動+Bを保持'],['guard','LBガードを保持']]);
     addSelect('qa-speed','検証速度',[['1','通常速度 1×'],['0.25','スロー 0.25×'],['0.5','スロー 0.5×']]);
     const exhausted=document.createElement('option');exhausted.value='exhausted';exhausted.textContent='ST枯渇 / 息切れ・行動拒否';$('qa-scene').append(exhausted);
-    for(const [value,text] of [['bleed','出血攻撃 / 蓄積と発症'],['poison','毒攻撃 / 蓄積と発症'],['toxic','猛毒攻撃 / 蓄積と発症'],['fire','炎攻撃 / 被弾演出'],['lightning','雷攻撃 / 被弾演出'],['magic','魔法攻撃 / 被弾演出'],['curse','呪死 / 結晶化'],['giant','大型頭部への落下致命'],['far','遠距離 / ロック自動解除'],['los','高台の遮蔽 / ロック不可']]){const option=document.createElement('option');option.value=value;option.textContent=text;$('qa-scene').append(option);}
+    for(const [value,text] of [['bleed','出血攻撃 / 蓄積と発症'],['poison','毒攻撃 / 蓄積と発症'],['toxic','猛毒攻撃 / 蓄積と発症'],['fire','炎攻撃 / 被弾演出'],['lightning','雷攻撃 / 被弾演出'],['magic','魔法攻撃 / 被弾演出'],['curse','呪死 / 結晶化'],['giant','大型頭部への落下致命'],['far','遠距離 / ロック自動解除']]){const option=document.createElement('option');option.value=value;option.textContent=text;$('qa-scene').append(option);}
     $('qa-apply').onclick=()=>this.apply();
   }
   apply(){
@@ -34,7 +34,6 @@ export class QASetup {
     if(fixture==='plunge'){a.x=-6.7;a.z=-5;a.y=3;a.angle=Math.PI;e.x=-6.7;e.z=-5;e.y=0;w.testSuspendAir=true;}
     if(fixture==='giant'){a.x=0;a.z=0;a.y=5.5;e.x=0;e.z=0;e.large=true;w.testSuspendAir=true;}
     if(fixture==='far'){a.x=0;a.z=3;e.x=-9;e.z=-9;}
-    if(fixture==='los'){a.x=-6;a.z=-6;e.x=-10;e.z=-6;e.y=2.4;}
     if(fixture==='group'){w.enemies.forEach((enemy,i)=>{enemy.x=(i-1)*2.6;enemy.z=-1;});}
     this.scene.bind(w);this.hud.reset(w);this.debug.add('SETUP',fixture,'配置完了');
     $('qa-status').textContent=fixture==='plunge'||fixture==='giant'?'空中待機中。J / RB で落下開始。':w.testDrill?'敵は攻撃を繰り返します。間合い・判定は通常と共通。':'敵AI停止中。キーで操作して判定・モーションを確認。';

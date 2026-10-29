@@ -54,7 +54,7 @@ test('defeat cancels pending waves and retry resets all progress',()=>{
   assert.equal(world.finished,true);
 });
 
-test('wave spawns stay separated, inside the arena and away from the player at edges and on the ramp',()=>{
+test('wave spawns stay separated, inside the arena and away from the player at edges and across the flat arena',()=>{
   for(const [x,z] of [[0,0],[-11.5,-11.5],[-11.5,11.5],[11.5,-11.5],[11.5,11.5],[-9,0]]){
     const world=new CombatWorld({mode:'wave'});
     Object.assign(world.player,{x,z});world.enemies=[];world.wave=4;world.spawnWave();

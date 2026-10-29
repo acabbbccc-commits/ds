@@ -53,15 +53,16 @@ for(const id of Object.keys(BLACK_KNIGHT_ATTACKS)){
   });
 }
 
-test('a thrust moving outside the shield front or past the target does not advertise a false orange window',()=>{
+test('a thrust outside the shield front can parry while a thrust past the target still misses',()=>{
   for(const id of ['stab','charged']){
     const w=fixture(id,{range:.4,offset:-.2,face:1.2,locked:false});
     const before=id==='stab'?43:134;
     for(let i=0;i<before;i++)tick(w);
-    assert.equal(incomingParryCue(w),null);
+    if(id==='stab')assert.equal(incomingParryCue(w)?.phase,'ready');
+    else assert.equal(incomingParryCue(w),null);
     tick(w,true);for(let i=0;i<120;i++)tick(w);
-    assert.ok(!w.events.some(e=>e.type==='parry'));
-    assert.equal(w.player.maxHp-w.player.hp,id==='stab'?413:0,'keep the actual hit/miss outcome unchanged');
+    assert.equal(w.events.some(e=>e.type==='parry'),id==='stab');
+    assert.equal(w.player.hp,w.player.maxHp);
   }
 });
 

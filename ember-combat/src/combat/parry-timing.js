@@ -32,7 +32,7 @@ function advanceGround(a,world) {
 
 // Parrying fixes the player's facing and movement. Forecast that same state,
 // including per-tick separation: narrow thrusts can otherwise advertise contact
-// that the bodies' push-out will prevent, or contact outside the shield's front.
+// that the bodies' push-out will prevent.
 function firstParryContact(world,enemy,receiver) {
   const d=enemy.data,p={...receiver},attacker={...enemy};
   for(let t=enemy.time+STEP;t<Math.min(d.duration,enemy.time+LEAD+STEP);t+=STEP){
@@ -43,8 +43,7 @@ function firstParryContact(world,enemy,receiver) {
     attacker.x+=dir.x*offset;attacker.z+=dir.z*offset;
     const contact=attackFrame(d,t);
     if(!contact.hit.has(p.id)&&attackTouches(attacker,p,t)){
-      // A non-frontal first hit resolves before any later parry opportunity.
-      return !contact.unparryable&&isFrontalAttack(p,attacker)?t:null;
+      return !contact.unparryable&&(p.player||isFrontalAttack(p,attacker))?t:null;
     }
     advanceGround(attacker,world);
     if(!p.player)advanceGround(p,world);
@@ -62,7 +61,7 @@ export function parryCueFor(world,p,enemies) {
   for (const enemy of enemies) {
     const d = enemy.data;
     if (enemy.hp <= 0 || enemy.state !== 'attack' || d.unparryable ||
-        !isFrontalAttack(p,enemy) || !world.lineOfSight(p, enemy)) continue;
+        (!p.player&&(!isFrontalAttack(p,enemy)||!world.lineOfSight(p,enemy)))) continue;
     const t=firstParryContact(world,enemy,p);
     if(t!==null){
       const remaining = t - enemy.time;

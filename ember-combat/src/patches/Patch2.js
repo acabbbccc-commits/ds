@@ -2,12 +2,24 @@ import { WEAPONS } from '../data/weapons.js';
 import { WAVE_DIFFICULTIES } from '../data/waves.js';
 import { MOVES } from '../data/moves.js';
 import { PLAYER } from '../data/combat.js';
+import { ParryGauge } from '../ui/parry-gauge.js';
 
 // false にして npm run build → 再読み込みすると、ボタンとテスト用スタミナ処理をまとめて外せます。
 // 完全撤去時は main.js の import と installPatch2(...) の2行を削除してください。
 export const PATCH2_ENABLED = true;
 
 const installed = new WeakMap();
+const patch2GaugeWorlds = new Map();
+let originalGaugeUpdate;
+function updatePatch2Gauge(world, active) {
+  let forecastWorld = world;
+  if (patch2GaugeWorlds.get(world)?.() && world.player.stamina <= 0) {
+    // Forecast only: never lend actual stamina to the player or combat rules.
+    forecastWorld = Object.create(world);
+    forecastWorld.player = { ...world.player, stamina: Number.EPSILON };
+  }
+  return originalGaugeUpdate.call(this, forecastWorld, active);
+}
 const initialStamina = 140;
 const rechargeDelay = 1;
 const stunThreshold = .2;
@@ -43,12 +55,13 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
   let stunActor = null, stunRemaining = 0, stunArmed = true, stunRecovery = false;
   let stunParryTarget = null, permittedStunCost = 0, insideStep = false, playerUpdated = false, recoveryTime = 0;
   let pendingStunRiposte = null;
+  let startingParry = null;
 
   const panel = doc.createElement('section');
   panel.id = 'patch2-wave-panel';
   const description = doc.createElement('p');
   description.id = 'patch2-wave-description';
-  description.textContent = 'ネームド武器スタミナ消費2倍（テスト用）';
+  description.textContent = 'ネームド武器スタミナ消費2倍とスタン状態あり(テスト用)';
   description.style.cssText = 'margin:16px 0 0;font-size:10px;color:#e5c59c;line-height:1.8';
   const group = doc.createElement('div');
   group.className = 'wave-buttons';
@@ -114,7 +127,7 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
   dpsButton.setAttribute('aria-expanded', 'false');
   dpsButton.setAttribute('aria-controls', 'patch2-dps-report');
   infoHeader.append(infoTitle, loaded, dpsButton);
-  const activation = element('p', '下の比較は「ネームド武器スタミナ消費2倍」から開始した回に適用。通常の開始ボタンではPatch2なしの仕様で遊べます。');
+  const activation = element('p', '下の比較は「ネームド武器スタミナ消費2倍とスタン状態あり(テスト用)」から開始した回に適用。通常の開始ボタンではPatch2なしの仕様で遊べます。');
   activation.className = 'patch2-information-note';
 
   const dpsReport = element('section');
@@ -135,12 +148,14 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
 
   const comparison = table(['項目', 'Patch2なし', 'Patch2'], [
     ['初期最大ST', '95', '140（レベル1・バフなし）'],
+    ['STの下限', '−50まで低下する場合あり', '0。攻撃・ガード被弾など、すべてのST低下でマイナスにしない'],
     ['対象7武器の消費ST', '通常消費', '割り当て技は2倍。ただし黒騎士の剣R1を除く'],
     ['黒騎士の剣R1の攻撃力', '通常の攻撃力', '各段1/2（片手・武器Lv1：AR130→65）'],
     ['黒騎士の剣R1の消費ST', '開始時に140を一括消費', '35×4段＝140。各段の開始前に消費'],
     ['発動前のST判定', 'STが正なら不足分があっても発動。下限−50', '全武器：初撃分に足りなければ、モーション自体が発生しない'],
     ['連撃のST消費', '開始時に全段分を一括消費', '全武器：各段の開始前に支払い、不足した段以降を中止'],
     ['回復開始までの待ち時間', '攻撃・回避・ガードは0.65秒。ダッシュは0.4秒', '1秒（ダッシュ・ガードも対象）'],
+    ['パリィゲージのST条件', 'ST0以下では非表示', 'ST残量に関係なく表示判定（ゲージON/OFF・敵の攻撃予測・装備などの条件は維持）'],
     ['スタンの発生', 'このスタン仕様なし', '全武器・全行動：STが最大値の20%以下（初期ST140なら28以下）で3秒間スタン。進行中の攻撃・回避・移動も中断'],
     ['スタン中にできること', '通常の行動制限のみ', 'パリィ・ターゲット変更のみ。攻撃・移動・ガード・消耗品・ローリング・装備変更は不可'],
     ['スタン中の致命', '通常の致命ルール', 'スタン中のパリィと、その成功後の致命はST要求・消費ともに0。スタン中に始めたパリィは、成功時にスタンが終了していてもこの扱いを維持'],
@@ -214,6 +229,11 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
 
   function testWave() { return selected && world.waveMode; }
   function stunned(a = world.player) { return testWave() && a === stunActor && stunRemaining > 0; }
+  if (!patch2GaugeWorlds.size) {
+    originalGaugeUpdate = ParryGauge.prototype.update;
+    ParryGauge.prototype.update = updatePatch2Gauge;
+  }
+  patch2GaugeWorlds.set(world, () => testWave());
   function showStun() {
     stunNotice.hidden = !stunned();
     const label = `${Math.max(0, stunRemaining).toFixed(1)}秒`;
@@ -246,6 +266,8 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
   }
   function observeStamina() {
     const a = world.player;
+    // Clamp before stun/recovery checks, including direct guard and kick drains.
+    if (testWave()) a.stamina = Math.max(0, a.stamina);
     if (!testWave() || a.hp <= 0) { if (stunActor) clearStun(); return; }
     if (stunActor !== a) { clearStun(); stunActor = a; }
     if (!stunned(a)) {
@@ -336,7 +358,11 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
       return false;
     }
     const spent = originals.spend.call(this, a, required);
-    if (spent && testWave() && a === this.player) { stunRecovery = false; a.regenDelay = rechargeDelay; observeStamina(); }
+    if (spent && testWave() && a === this.player) {
+      stunRecovery = false; a.regenDelay = rechargeDelay;
+      // A parry that causes exhaustion must first establish its parry state.
+      if (startingParry !== a) observeStamina();
+    }
     if (spent && budget) { budget.perHit = required; budget.total = cost * budget.multiplier; }
     return spent;
   });
@@ -384,8 +410,9 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
     const result = originals.updateActor.call(this, a, dt);
     if (player) {
       recoverAfterStun(a, recoveryTime);
-      observeStamina();
     }
+    // Enemy updates can also reduce the player's ST without calling hit/spend.
+    observeStamina();
     return result;
   });
   wrap('controls', function(input, dt, cameraYaw) {
@@ -409,6 +436,7 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
         held: {}, released: {} };
     }
     const result = originals.controls.call(this, input, dt, cameraYaw);
+    if (input.pressed?.light && a.state === 'parry' && a.data.patch2StunParry) pendingStunRiposte = a.data;
     // Sprint drains stamina directly rather than calling spend().
     if (testWave() && a.stamina < stamina && a.regenDelay === .4) { stunRecovery = false; a.regenDelay = rechargeDelay; }
     observeStamina();
@@ -455,12 +483,14 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
   });
   wrap('startParry', function(a) {
     observeStamina(); const allowed = stunned(a);
+    const previousParry = startingParry; startingParry = a;
     if (allowed) permittedStunCost++;
     try {
       const result = originals.startParry.call(this, a);
+      observeStamina();
       if (result && a === this.player && (allowed || stunned(a))) a.data.patch2StunParry = true;
-      observeStamina(); return result;
-    } finally { if (allowed) permittedStunCost--; }
+      return result;
+    } finally { startingParry = previousParry; if (allowed) permittedStunCost--; }
   });
   for (const name of ['startRoll', 'kick', 'heal', 'useItem', 'applyItem']) wrap(name, function(a, ...args) {
     observeStamina();
@@ -501,6 +531,8 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
     information.remove();
     styles.remove();
     stunNotice.remove();
+    patch2GaugeWorlds.delete(world);
+    if (!patch2GaugeWorlds.size && ParryGauge.prototype.update === updatePatch2Gauge) ParryGauge.prototype.update = originalGaugeUpdate;
     for (const [name, descriptor] of descriptors) {
       if (descriptor) Object.defineProperty(world, name, descriptor);
       else delete world[name];

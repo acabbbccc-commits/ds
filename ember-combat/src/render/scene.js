@@ -19,13 +19,11 @@ export class Scene {
     const floor=new THREE.MeshStandardMaterial({color:0x65685d,roughness:1,flatShading:true});
     const stone=new THREE.MeshStandardMaterial({color:0x565b52,roughness:.95,flatShading:true});
     const ground=new THREE.Mesh(new THREE.BoxGeometry(25,.5,25),floor);ground.position.y=-.27;ground.receiveShadow=true;this.scene.add(ground);
-    // A single courtyard with perimeter walls and a small ramp for plunge practice.
+    // A level courtyard enclosed by perimeter walls.
     const lines=new THREE.GridHelper(24,24,0x474d45,0x565b52);lines.position.y=.003;lines.material.transparent=true;lines.material.opacity=.5;this.scene.add(lines);
     const block=(x,y,z,w,h,d,material=stone)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;this.scene.add(m);return m;};
     for(const z of [-12.5,12.5]){block(0,.45,z,26,.9,.55);for(let x=-12;x<=12;x+=3)block(x,1,z,.8,1.8,.8);}
     for(const x of [-12.5,12.5]){block(x,.45,0,.55,.9,25);for(let z=-9;z<=9;z+=3)block(x,1,z,.8,1.8,.8);}
-    block(-9.4,1.17,-7.5,4.7,2.4,9);
-    const ramp=new THREE.Mesh(new THREE.BoxGeometry(4.7,.12,6.47),stone);ramp.rotation.x=Math.atan(.4);ramp.position.set(-9.4,1.2,0);ramp.receiveShadow=true;this.scene.add(ramp);
     // Distant silhouettes are deliberately simple geometry.
     for(const [x,z,h] of [[-21,-16,12],[-14,-23,16],[0,-25,10],[16,-20,19],[23,-12,13]]){
       block(x,h/2-1,z,5,h,5,new THREE.MeshStandardMaterial({color:0x303c37,roughness:1}));
