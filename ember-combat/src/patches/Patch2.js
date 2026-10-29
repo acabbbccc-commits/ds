@@ -10,6 +10,8 @@ export const PATCH2_ENABLED = true;
 const installed = new WeakMap();
 const initialStamina = 140;
 const rechargeDelay = 1;
+const stunThreshold = .2;
+const stunDuration = 3;
 const namedWeapons = new Set([
   'blackKnightSword', 'balderSideSword', 'rapier', 'heavyKnightMace',
   'heavyKnightGreatsword', 'silverKnightSword', 'silverKnightSpear',
@@ -38,6 +40,8 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
   const originals = {}, descriptors = new Map();
   const normalButtons = [...waveButtons];
   let selected = false, forwardingClick = false, spendingAttack = null;
+  let stunActor = null, stunRemaining = 0, stunArmed = true, stunRecovery = false;
+  let stunParryTarget = null, permittedStunCost = 0, insideStep = false, playerUpdated = false, recoveryTime = 0;
 
   const panel = doc.createElement('section');
   panel.id = 'patch2-wave-panel';
@@ -124,7 +128,7 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
   const dpsTable = table(['区分', '武器', '操作', '100秒合計', 'DPS'], dpsRows, 'patch2-dps-table');
   dpsTable.setAttribute('aria-describedby', conditions.id);
   const dpsScroll = element('div'); dpsScroll.className = 'patch2-table-scroll'; dpsScroll.append(dpsTable);
-  const reportNotes = element('p', '黒騎士の剣R1は各段の攻撃力1/2を反映。レイピアの長押しは短押しと同じ技です。');
+  const reportNotes = element('p', '黒騎士の剣R1は各段の攻撃力1/2を反映。レイピアの長押しは短押しと同じ技です。スタミナ無制限の比較のため、スタンによる停止時間は含みません。');
   reportNotes.className = 'patch2-information-note';
   dpsReport.append(conditions, dpsScroll, reportNotes);
 
@@ -136,6 +140,11 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
     ['発動前のST判定', 'STが正なら不足分があっても発動。下限−50', '全武器：初撃分に足りなければ、モーション自体が発生しない'],
     ['連撃のST消費', '開始時に全段分を一括消費', '全武器：各段の開始前に支払い、不足した段以降を中止'],
     ['回復開始までの待ち時間', '攻撃・回避・ガードは0.65秒。ダッシュは0.4秒', '1秒（ダッシュ・ガードも対象）'],
+    ['スタンの発生', 'このスタン仕様なし', '全武器・全行動：STが最大値の20%以下（初期ST140なら28以下）で3秒間スタン。進行中の攻撃・回避・移動も中断'],
+    ['スタン中にできること', '通常の行動制限のみ', 'パリィ・ターゲット変更のみ。攻撃・移動・ガード・消耗品・ローリング・装備変更は不可'],
+    ['スタン中の致命', '通常の致命ルール', 'スタン中に成功したパリィ直後の致命は可能。パリィとこの致命はST不足でも発動可（通常量消費、下限−50）'],
+    ['スタンと回復の時間', 'このスタン仕様なし', '3秒間は回復停止し、終了直後に回復開始。追加の1秒待ちはなし。パリィ・致命・ヒットストップ中も3秒の時計は進む'],
+    ['スタンの再発動', 'このスタン仕様なし', 'スタン中にSTが減っても延長・タイマー初期化なし。STが20%を超えるまで再発動しない'],
   ], 'patch2-comparison-table');
   const comparisonTitle = element('h3', '通常ルールとの比較');
   const targets = element('p', '対象7武器：' + [...namedWeapons].map(id => WEAPONS[id].label).join('／'));
@@ -143,6 +152,12 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
   const common = element('p', '共通：対象7武器の攻撃モーションは4倍速。敵の攻撃速度・攻撃力は変更なし。Patch2はリトライでも維持され、通常の開始ボタンやタイトルへの帰還で解除されます。');
   common.className = 'patch2-information-note';
   information.append(infoHeader, activation, dpsReport, comparisonTitle, comparison, targets, common);
+  const stunNotice = element('div'); stunNotice.id = 'patch2-stun-status'; stunNotice.hidden = true;
+  stunNotice.setAttribute('role', 'status');
+  const stunLabel = element('span', 'スタン：攻撃・移動・ガード不可 ／ パリィ・ターゲット変更のみ');
+  const stunCountdown = element('strong'); stunCountdown.setAttribute('aria-hidden', 'true');
+  stunNotice.append(stunLabel, stunCountdown);
+  doc.getElementById('hud')?.append(stunNotice);
   const infoAnchor = doc.getElementById('test-mode-button');
   if (infoAnchor) infoAnchor.before(information);
   else panel.after(information);
@@ -176,6 +191,9 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
     #patch2-information .patch2-dps-table{min-width:430px}
     #patch2-information .patch2-dps-table td:nth-last-child(-n+2){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
     #patch2-information .patch2-dps-table tbody tr:nth-child(even){background:#ccd8b908}
+    #patch2-stun-status{position:absolute;top:112px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:90vw;padding:10px 14px;border:1px solid #e0ad69;background:#241c13ef;color:#f4d3a0;font-size:11px;line-height:1.7;text-align:center;pointer-events:none}
+    #patch2-stun-status strong{font-size:20px;white-space:nowrap;font-variant-numeric:tabular-nums}
+    @media(max-width:600px){#patch2-stun-status{top:145px;font-size:10px}}
     @media(max-width:1100px),(max-height:540px){#patch2-information{position:static;width:100%;max-height:none;margin:24px 0;padding:16px}#patch2-information .patch2-information-header{position:static}}
   `;
   if (doc.head) doc.head.append(styles);
@@ -194,6 +212,77 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
   }
 
   function testWave() { return selected && world.waveMode; }
+  function stunned(a = world.player) { return testWave() && a === stunActor && stunRemaining > 0; }
+  function showStun() {
+    stunNotice.hidden = !stunned();
+    const label = `${Math.max(0, stunRemaining).toFixed(1)}秒`;
+    if (stunCountdown.textContent !== label) stunCountdown.textContent = label;
+    if (stunActor) stunActor.patch2StunRemaining = stunRemaining;
+  }
+  function clearStun() {
+    if (stunActor) {
+      delete stunActor.patch2StunRemaining;
+      if (stunRemaining > 0 || stunRecovery || !Number.isFinite(stunActor.regenDelay)) stunActor.regenDelay = 0;
+    }
+    stunActor = null; stunRemaining = 0; stunArmed = true; stunRecovery = false;
+    stunParryTarget = null; recoveryTime = 0; showStun();
+  }
+  function riposteOpening() {
+    const e = stunParryTarget;
+    return e && e.hp > 0 && e.canRiposte !== false && e.state === 'parried' &&
+      e.data.parriedBy === world.player.id && e.time < e.duration;
+  }
+  function enforceStun() {
+    const a = world.player;
+    if (!stunned(a)) return;
+    const riposte = a.state === 'critical' && a.data.kind === 'riposte' && a.data.target === stunParryTarget;
+    if (['attack', 'guard', 'roll', 'backstep', 'kick', 'heal', 'item', 'cast', 'stance', 'plunge'].includes(a.state) || (a.state === 'critical' && !riposte)) world.setState(a, 'idle');
+    a.guard = false; a.speed = 0; a.visualJump = 0;
+    world.attackHolds = {}; world.dodgeHold = 0; world.dodgeDir = null;
+    world.pendingWeaponSwitches = world.pendingShieldSwitches = world.pendingArmorSwitches = 0;
+    if (world.buffer && world.buffer.action !== 'parry' && !(world.buffer.action === 'light' && riposteOpening())) world.buffer = null;
+    a.regenDelay = stunRemaining;
+  }
+  function observeStamina() {
+    const a = world.player;
+    if (!testWave() || a.hp <= 0) { if (stunActor) clearStun(); return; }
+    if (stunActor !== a) { clearStun(); stunActor = a; }
+    if (!stunned(a)) {
+      if (a.stamina > a.maxStamina * stunThreshold) stunArmed = true;
+      else if (stunArmed) {
+        stunRemaining = stunDuration; stunArmed = false; stunRecovery = false;
+        if (!permittedStunCost) stunParryTarget = null;
+        world.buffer = null;
+        world.emit('stunStarted', a, { duration: stunDuration, threshold: a.maxStamina * stunThreshold });
+      }
+    }
+    enforceStun(); showStun();
+  }
+  function advanceStun(dt) {
+    observeStamina();
+    recoveryTime = stunRecovery ? dt : 0;
+    if (stunned()) {
+      const blocked = Math.min(dt, stunRemaining);
+      stunRemaining = Math.max(0, stunRemaining - dt);
+      if (stunRemaining < 1e-9) {
+        stunRemaining = 0; stunRecovery = true; world.player.regenDelay = 0;
+        recoveryTime = Math.max(0, dt - blocked);
+        world.emit('stunEnded', world.player);
+      } else world.player.regenDelay = stunRemaining;
+    }
+    showStun();
+  }
+  function recoverAfterStun(a, dt) {
+    if (!testWave() || a !== world.player || !stunRecovery || stunned(a) || a.hp <= 0) return;
+    // Recovery begins at expiry even if a permitted riposte is still animating.
+    const rate = (45 + (a.staminaRegen || 0) + (a.staminaBuff > 0 ? 40 : 0) + (a.ring === 'chloranthy' ? 20 : 0) - (a.poison > 0 ? 15 : 0)) *
+      (a.load > 100 ? .7 : a.load > 50 ? .8 : 1) * (a.guard ? .2 : 1);
+    a.stamina = Math.min(a.maxStamina, a.stamina + rate * dt); a.regenDelay = 0;
+  }
+  function rejectStun(a, action) {
+    world.emit('actionRejected', a, { reason: 'スタン中', action, state: a.state });
+    return false;
+  }
   function maximumStamina(a, patched = true) {
     // Preserve endurance upgrades and apply the favor ring to the new base once.
     const base = world.progression?.stats().maxStamina ?? PLAYER.stamina;
@@ -211,6 +300,7 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
   }
 
   wrap('reset', function(options = this.options) {
+    clearStun();
     setDpsOpen(false);
     // A wave retry keeps the selection; home, loadout and other modes clear it.
     if (options.mode !== 'wave') selected = false;
@@ -219,6 +309,8 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
     return result;
   });
   wrap('equip', function(a, changes) {
+    observeStamina();
+    if (stunned(a)) return rejectStun(a, 'equip');
     const stamina = a.stamina;
     const result = originals.equip.call(this, a, changes);
     if (testWave() && a === this.player) {
@@ -228,8 +320,15 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
     return result;
   });
   wrap('spend', function(a, cost) {
+    observeStamina();
     const budget = spendingAttack?.actor === a ? spendingAttack : null;
     const required = budget ? cost * budget.multiplier / budget.hits : cost;
+    if (testWave() && a === this.player && permittedStunCost && (stunned(a) || riposteOpening())) {
+      // Parry and its riposte remain usable even at zero stamina.
+      a.stamina = Math.max(-50, a.stamina - required); a.regenDelay = stunRemaining;
+      return true;
+    }
+    if (stunned(a)) return rejectStun(a, 'spend');
     // Strict affordability applies to ALL player weapons/actions in test waves.
     // Only the seven named weapons' assigned attacks receive the 2x multiplier.
     if (selected && this.waveMode && a === this.player && a.stamina < required) {
@@ -237,11 +336,13 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
       return false;
     }
     const spent = originals.spend.call(this, a, required);
-    if (spent && testWave() && a === this.player) a.regenDelay = rechargeDelay;
+    if (spent && testWave() && a === this.player) { stunRecovery = false; a.regenDelay = rechargeDelay; observeStamina(); }
     if (spent && budget) { budget.perHit = required; budget.total = cost * budget.multiplier; }
     return spent;
   });
   wrap('startMove', function(a, moveId) {
+    observeStamina();
+    if (stunned(a)) return rejectStun(a, 'attack');
     const previous = spendingAttack;
     const applies = selected && this.waveMode && a === this.player;
     const doubled = applies &&
@@ -260,10 +361,16 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
           for (const frame of a.data.windows) frame.cost = budget.perHit;
         }
       }
+      observeStamina();
       return started;
     } finally { spendingAttack = previous; }
   });
   wrap('updateActor', function(a, dt) {
+    const player = testWave() && a === this.player;
+    if (player) {
+      if (!insideStep) advanceStun(dt);
+      playerUpdated = true; enforceStun();
+    }
     const data = a.data, budget = data.patch2Stamina;
     if (a === this.player && a.state === 'attack' && budget) {
       // Pay at each next preparation boundary, before advancing the simulation.
@@ -273,21 +380,85 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
         budget.paid++;
       }
     }
-    return originals.updateActor.call(this, a, dt);
+    if (player && (stunned(a) || stunRecovery)) a.regenDelay = Infinity;
+    const result = originals.updateActor.call(this, a, dt);
+    if (player) {
+      recoverAfterStun(a, recoveryTime);
+      observeStamina();
+    }
+    return result;
   });
-  wrap('controls', function(...args) {
+  wrap('controls', function(input, dt, cameraYaw) {
+    observeStamina();
     const a = this.player, stamina = a.stamina;
-    const result = originals.controls.apply(this, args);
+    const position = { x: a.x, z: a.z };
+    if (stunned(a)) {
+      enforceStun();
+      if (input.pressed?.light && riposteOpening()) this.queue('light', { x: 0, z: 0 });
+      if (this.buffer?.action === 'light' && riposteOpening()) this.buffer.at = this.clock;
+      input = { ...input, move: { x: 0, y: 0 }, actionMove: undefined, dodgeMove: undefined,
+        pressed: { parry: input.pressed?.parry, lock: input.pressed?.lock },
+        held: {}, released: {} };
+    }
+    const result = originals.controls.call(this, input, dt, cameraYaw);
     // Sprint drains stamina directly rather than calling spend().
-    if (testWave() && a.stamina < stamina && a.regenDelay === .4) a.regenDelay = rechargeDelay;
+    if (testWave() && a.stamina < stamina && a.regenDelay === .4) { stunRecovery = false; a.regenDelay = rechargeDelay; }
+    observeStamina();
+    if (stunned(a) && a.state !== 'critical') { a.x = position.x; a.z = position.z; }
     return result;
   });
   wrap('hit', function(attacker, target, ...args) {
-    const stamina = target.stamina;
+    observeStamina();
+    const stamina = target.stamina, parrying = target === this.player && target.state === 'parry' && stunned(target);
     const result = originals.hit.call(this, attacker, target, ...args);
     // Blocking also assigns its recovery delay without calling spend().
-    if (testWave() && target === this.player && target.stamina < stamina && target.regenDelay === .65) target.regenDelay = rechargeDelay;
+    if (testWave() && target === this.player && target.stamina < stamina && target.regenDelay === .65) { stunRecovery = false; target.regenDelay = rechargeDelay; }
+    if (parrying && attacker.state === 'parried' && attacker.data.parriedBy === target.id) stunParryTarget = attacker;
+    observeStamina();
     return result;
+  });
+
+  wrap('queue', function(action, dir) {
+    observeStamina();
+    if (stunned() && action !== 'parry' && !(action === 'light' && riposteOpening())) return rejectStun(this.player, action);
+    return originals.queue.call(this, action, dir);
+  });
+  wrap('startAttack', function(a, kind = 'light') {
+    observeStamina();
+    if (testWave() && a === this.player && kind === 'light' && riposteOpening()) {
+      permittedStunCost++;
+      try { return originals.startAttack.call(this, a, kind); } finally { permittedStunCost--; }
+    }
+    if (stunned(a)) return rejectStun(a, 'attack');
+    return originals.startAttack.call(this, a, kind);
+  });
+  wrap('startCritical', function(a, target, kind) {
+    observeStamina();
+    if (stunned(a) && !(kind === 'riposte' && target === stunParryTarget && riposteOpening())) return rejectStun(a, 'critical');
+    return originals.startCritical.call(this, a, target, kind);
+  });
+  wrap('startParry', function(a) {
+    observeStamina(); const allowed = stunned(a);
+    if (allowed) permittedStunCost++;
+    try {
+      const result = originals.startParry.call(this, a); observeStamina(); return result;
+    } finally { if (allowed) permittedStunCost--; }
+  });
+  for (const name of ['startRoll', 'kick', 'heal', 'useItem', 'applyItem']) wrap(name, function(a, ...args) {
+    observeStamina();
+    if (stunned(a)) return rejectStun(a, name);
+    const result = originals[name].call(this, a, ...args); observeStamina(); return result;
+  });
+  wrap('step', function(dt, ...args) {
+    if (!testWave() || this.equipmentFault || this.equipmentPaused || this.knightDrill?.mode === 'preview' || this.enemyDrill?.mode === 'preview') return originals.step.call(this, dt, ...args);
+    advanceStun(dt); insideStep = true; playerUpdated = false;
+    try {
+      const result = originals.step.call(this, dt, ...args);
+      // Hitstop skips actor updates, but must not pause the stun clock/recovery.
+      if (!playerUpdated) recoverAfterStun(this.player, recoveryTime);
+      observeStamina();
+      return result;
+    } finally { insideStep = false; }
   });
 
   function uninstall() {
@@ -299,6 +470,7 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
       a.stamina = Math.min(a.stamina, a.maxStamina);
       if (a.regenDelay > PLAYER.regenDelay && a.regenDelay <= rechargeDelay) a.regenDelay = PLAYER.regenDelay;
     }
+    clearStun();
     selected = false;
     for (const button of normalButtons) button.removeEventListener('click', selectNormal, true);
     for (const button of navigationButtons) {
@@ -310,6 +482,7 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
     panel.remove();
     information.remove();
     styles.remove();
+    stunNotice.remove();
     for (const [name, descriptor] of descriptors) {
       if (descriptor) Object.defineProperty(world, name, descriptor);
       else delete world[name];
