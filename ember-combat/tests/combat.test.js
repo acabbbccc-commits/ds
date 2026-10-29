@@ -116,7 +116,6 @@ test('spear guard poke retains shield during active attack',()=>{const w=fixture
 test('curved sword forward R1 uses a retreating slash',()=>{const w=fixture(),p=w.player;p.weapon='curved';w.kick(p);assert.equal(p.state,'attack');assert.equal(p.data.kind,'retreat');assert.ok(p.data.lunge<0);});
 test('jump attack is an unparryable descending overhead',()=>{const d=attackData('sword','jump');assert.equal(d.motion,'overhead');assert.equal(d.unparryable,true);assert.equal(d.ar,95*1.55);});
 test('standing on the former plateau and ramp stays level and starts a normal attack',()=>{for(const z of [-6,0,3]){const w=fixture(),p=w.player;p.x=-9;p.z=z;p.y=w.ground(p.x,p.z);assert.equal(p.y,w.ground(0,0));assert.equal(p.y,0);w.startAttack(p);assert.equal(p.state,'attack');}});
-test('airborne R1 plunges, hits below, and enters landing recovery',()=>{const w=fixture(),p=w.player,e=w.enemies[0];w.aiFrozen=true;p.y=3;p.z=0;e.z=0;e.hp=9999;w.startAttack(p);assert.equal(p.state,'plunge');advance(w,.65);assert.ok(w.events.some(e=>e.type==='plungeLand'));assert.ok(w.events.some(e=>e.type==='motionResult'&&e.motion==='plunge'&&e.success));});
 test('dark wood grain ring grants exactly 13f only with light equipment',()=>{for(const load of [20,35]){const w=fixture(),p=w.player;p.ring='ninja';p.load=load;w.startRoll(p,{x:1,z:0});assert.equal(p.data.invincible,load===20?13/30:11/30);}});
 test('green blossom adds 40/s; poison subtracts 15/s',()=>{const w=fixture(),p=w.player;p.stamina=10;p.staminaBuff=10;w.updateActor(p,.1);assert.ok(Math.abs(p.stamina-18.5)<1e-6);p.poison=10;w.updateActor(p,.1);assert.ok(Math.abs(p.stamina-25.5)<1e-6);});
 test('item usage applies resin only at the animation event, then expires',()=>{const w=fixture(),p=w.player;w.itemIndex=2;w.useItem(p);assert.equal(p.state,'item');assert.equal(p.buff,'none');w.updateActor(p,1);assert.equal(p.buff,'fire');assert.equal(w.itemCounts.fire,2);p.buffTimer=.01;w.updateActor(p,.02);assert.equal(p.buff,'none');});
@@ -126,5 +125,21 @@ test('lock-on ends through distance and the former platform no longer blocks lin
 test('estus can be consumed at full HP; an empty flask records refusal',()=>{const w=fixture(),p=w.player;w.heal(p);assert.equal(p.state,'heal');assert.equal(w.flasks,4);w.setState(p,'idle');w.flasks=0;w.heal(p);assert.equal(p.state,'idle');assert.ok(w.events.some(e=>e.type==='actionRejected'&&e.reason==='エスト残数なし'));});
 test('simultaneous guard and spear attack retains the shield from that same input frame',()=>{const w=fixture(),p=w.player;p.weapon='spear';w.controls({...empty,held:{guard:true},pressed:{light:true}},1/120,0);assert.equal(p.state,'attack');assert.equal(p.guard,true);});
 test('hitstop reports unconsumed inputs so render loop can retain their edges',()=>{const w=fixture();w.hitstop=.02;assert.equal(w.step(1/120,{...empty,pressed:{light:true}},0),false);assert.equal(w.player.state,'idle');});
-test('large head plunges deliver a lethal critical and report success',()=>{const w=fixture(),p=w.player,e=w.enemies[0];w.aiFrozen=true;p.y=5.5;p.z=0;e.z=0;e.large=true;e.hp=9999;w.startAttack(p);advance(w,.4);assert.equal(e.hp,0);assert.ok(w.events.some(e=>e.type==='motionConfirmed'&&e.result==='頭部落下致命成功'));});
 test('curse threshold kills and emits the crystallization feedback event',()=>{const w=fixture(),p=w.player;p.curseBuild=101;w.updateActor(p,.01);assert.equal(p.hp,0);assert.equal(p.state,'dead');assert.ok(w.events.some(e=>e.type==='curse'));});
+
+test('airborne light input uses the normal attack without a downward impulse',()=>{
+  const w=fixture(),p=w.player;p.y=3;w.aiFrozen=true;
+  const groundWorld=fixture();groundWorld.startAttack(groundWorld.player);
+  const before=p.stamina;assert.equal(w.startAttack(p),true);
+  assert.equal(p.state,'attack');assert.equal(p.data.kind,'light');assert.equal(p.vy,0);
+  assert.equal(before-p.stamina,groundWorld.player.maxStamina-groundWorld.player.stamina);
+  assert.equal(p.data.ar,groundWorld.player.data.ar);
+});
+
+test('gravity lands an idle actor without attack damage or recovery',()=>{
+  const w=fixture(),p=w.player,e=w.enemies[0];w.aiFrozen=true;p.y=5.5;e.x=p.x;e.z=p.z;
+  const hp=e.hp;advance(w,1);
+  assert.equal(p.y,0);assert.equal(p.vy,0);assert.equal(p.state,'idle');assert.equal(e.hp,hp);
+  assert.equal(w.events.filter(e=>e.type==='land').length,1);
+  assert.equal(w.events.filter(e=>e.type==='hit').length,0);
+});

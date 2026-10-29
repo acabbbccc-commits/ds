@@ -1,6 +1,6 @@
 import {WEAPONS} from '../data/combat.js';
 const $=id=>document.getElementById(id);
-const names={light:'通常攻撃',heavy:'強攻撃',running:'ダッシュ斬り',jump:'ジャンプ攻撃',kick:'キック',retreat:'ステップバック斬り',parry:'パリィ',stance:'構え変更',heal:'エスト',dodge:'回避',roll:'ローリング',backstep:'バックステップ',backstab:'バックスタブ',riposte:'リポスト',plunge:'落下攻撃',sprint:'ダッシュ',guardWalk:'ガード移動',strafe:'ストレイフ',walk:'歩行',guard:'ガード',shieldPoke:'盾チク'};
+const names={light:'通常攻撃',heavy:'強攻撃',running:'ダッシュ斬り',jump:'ジャンプ攻撃',kick:'キック',retreat:'ステップバック斬り',parry:'パリィ',stance:'構え変更',heal:'エスト',dodge:'回避',roll:'ローリング',backstep:'バックステップ',backstab:'バックスタブ',riposte:'リポスト',sprint:'ダッシュ',guardWalk:'ガード移動',strafe:'ストレイフ',walk:'歩行',guard:'ガード',shieldPoke:'盾チク'};
 export class DebugPanel {
   constructor(){this.enabled=false;this.entries=[];this.origin=performance.now();this.dirty=false;this.lastRender=0;
     $('debug-clear').onclick=()=>this.clear();$('debug-close').onclick=()=>this.setEnabled(false);$('debug-save').onclick=()=>this.save();

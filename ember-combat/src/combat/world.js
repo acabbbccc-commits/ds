@@ -59,7 +59,7 @@ export class CombatWorld {
     const types = KNIGHT_ENEMIES[selected]?[selected]:this.blackKnightMode||options.encounter==='blackKnight' ? ['blackKnight'] : options.encounter === 'group' ? ['hollow','soldier','spear'] : options.encounter === 'hollow' ? ['hollow'] : options.encounter === 'spear' ? ['spear'] : options.encounter === 'torch' ? ['torch'] : options.encounter === 'soldier-solo' ? ['soldier'] : ['soldier','hollow'];
     this.enemies = types.map((type,i) => actor(type, types.length === 2 ? i*3.2 : types.length > 1 ? (i-1)*3.2 : 0, types.length === 2 ? -.8-i*.7 : types.length > 1 ? -3-i*.7 : -.8, { brain: .9+i*.7 }));
     for(const enemy of this.enemies){const region=knightRegion(enemy.type,options.knightRegion);if(region){enemy.hp=enemy.maxHp=region.hp;enemy.soulReward=region.souls;enemy.region=region.id;}}
-    this.flasks = 5;this.timeScale=1; this.itemIndex=0;this.itemCounts={blossom:3,fire:3,lightning:3,magic:3,ironflesh:3,defense:3};this.message = ''; this.messageUntil = 0;this.locomotion='idle';this.previousY=0;this.forwardTap=-99;this.aiFrozen=false;this.testDrill=false;this.testShield=false;this.testSuspendAir=false;
+    this.flasks = 5;this.timeScale=1; this.itemIndex=0;this.itemCounts={blossom:3,fire:3,lightning:3,magic:3,ironflesh:3,defense:3};this.message = ''; this.messageUntil = 0;this.locomotion='idle';this.previousY=0;this.forwardTap=-99;this.aiFrozen=false;this.testDrill=false;this.testShield=false;
     this.emit('reset');
     this.waveDifficulty=Object.hasOwn(WAVE_DIFFICULTIES,options.waveDifficulty)?options.waveDifficulty:'easy';
     this.waveMode=options.mode==='wave';this.wave=0;this.wavePending=false;
@@ -97,10 +97,10 @@ export class CombatWorld {
   }
   setState(a, state, duration = 0, data = {}) {
     const previous=a.state,oldData=a.data;
-    const motions=['attack','roll','backstep','kick','stance','critical','heal','plunge','parry','item','cast','stagger','guardbreak'];
+    const motions=['attack','roll','backstep','kick','stance','critical','heal','parry','item','cast','stagger','guardbreak'];
     if(a.player&&motions.includes(previous)&&previous!==state){
       const motion=previous==='attack'?oldData.kind:previous==='critical'?oldData.kind:previous;
-      const success=state==='idle'||(previous==='plunge'&&state==='landing');
+      const success=state==='idle';
       this.emit('motionResult',a,{motion,success,reason:success?'モーション完了':`${state}で中断`,connected:oldData.hit instanceof Set?oldData.hit.size:!!oldData.hit});
     }
     a.state=state; a.time=0; a.duration=duration; a.data=data; a.guard=false;
@@ -131,7 +131,6 @@ export class CombatWorld {
     validateActorEquipment(a,{phase:'start'});
     if(a.type==='blackKnight')return this.startBlackKnightAttack(a,kind==='light'?'combo':kind==='heavy'?'pound':kind);
     if(KNIGHT_ENEMIES[a.type])return this.startKnightAttack(a,kind==='light'?({balderSword:'thrust',balderRapier:'quickThrust',balderCrossbow:'shot',heavyMace:'swing',heavyGreatsword:'swing',silverSword:'thrust',silverSpear:'lunge',silverGreatbow:'greatShot'})[a.type]:kind);
-    if(a.player && kind==='light' && a.y>this.ground(a.x,a.z)+.2) { if(this.spend(a,25)) { this.setState(a,'plunge',2,{hit:new Set(),height:a.y}); a.vy=-5; this.emit('swing',a,{heavy:true}); return true; } return false; }
     if(a.player && kind==='light') {
       const target=this.live().find(e=>{
         if(Math.abs(a.y-e.y)>=.5)return false;
@@ -380,7 +379,7 @@ export class CombatWorld {
     if(attacker.type==='torch')this.emit('element',target,{element:'fire'});
     if(attacker.statusAttack){const key=attacker.statusAttack;if(key==='bleed')target.bleed+=42;else target[key+'Build']=(target[key+'Build']||0)+42;}
     if(attacker.buff!=='none')this.emit('element',target,{element:attacker.buff});
-    this.emit('hit',target,{damage:amount,critical,stagger,from:attacker.id,damageType:data.damageType||'normal'});if(attacker.player)this.emit('motionConfirmed',attacker,{motion:attacker.state==='critical'?attacker.data.kind:attacker.state==='plunge'?'plunge':data.kind||'light',result:critical?(attacker.data.kind==='backstab'?'スタブ成功':'致命命中成功'):'命中成功'});this.hitstop=critical?.067:.035;
+    this.emit('hit',target,{damage:amount,critical,stagger,from:attacker.id,damageType:data.damageType||'normal'});if(attacker.player)this.emit('motionConfirmed',attacker,{motion:attacker.state==='critical'?attacker.data.kind:data.kind||'light',result:critical?(attacker.data.kind==='backstab'?'スタブ成功':'致命命中成功'):'命中成功'});this.hitstop=critical?.067:.035;
     if(target.hp<=0)this.kill(target,attacker.player&&critical&&attacker.state==='critical'&&attacker.data.kind==='riposte');return true;
   }
   kill(a, relock = false) {
@@ -437,13 +436,11 @@ export class CombatWorld {
       this.hit(a,target,{ar:this.weaponAR(a)*(a.twoHand?1.08:1)*(d.kind==='riposte'?2.5:2)*WEAPONS[a.weapon].critical/100*(a.ring==='hornet'?1.3:1),poise:weaponPoise(a.weapon,a.player?(a.weaponLevels?.[a.weapon]||1):1,100),kind:'critical',bleed:0},true);
       if(target.hp>0)target.state=original;
     }
-    if(!['idle','guard','dead','plunge'].includes(a.state)&&a.time>=a.duration){this.setState(a,'idle');a.visualJump=0;}
+    if(!['idle','guard','dead'].includes(a.state)&&a.time>=a.duration){this.setState(a,'idle');a.visualJump=0;}
     const ground=this.ground(a.x,a.z);
-    if(a.player&&this.testSuspendAir&&a.state==='idle')return;
     if(a.y>ground+.02||a.vy!==0) {
       a.vy-=18*dt;a.y+=a.vy*dt;
-      if(a.state==='plunge')for(const target of a.player?this.live():[this.player])if(!d.hit.has(target.id)&&distance(a,target)<1.1&&a.y<target.y+(target.large?4.8:1.7)&&a.y>target.y-.1){this.hit(a,target,{ar:target.large&&d.height>2?target.hp/.9+1:this.weaponAR(a)*(2+d.height*.3),poise:weaponPoise(a.weapon,a.player?(a.weaponLevels?.[a.weapon]||1):1,100),staminaDamage:100,unparryable:true},true);d.hit.add(target.id);if(target.large)this.emit('motionConfirmed',a,{motion:'plunge',result:'頭部落下致命成功'});}
-      if(a.y<=ground){a.y=ground;a.vy=0;if(a.state==='plunge'){this.setState(a,'landing',.8);this.emit('plungeLand',a);}else this.emit('land',a,{weight:'medium'});}
+      if(a.y<=ground){a.y=ground;a.vy=0;this.emit('land',a,{weight:'medium'});}
     } else a.y=ground;
     a.x=clamp(a.x,-11.5,11.5);a.z=clamp(a.z,-11.5,11.5);
   }

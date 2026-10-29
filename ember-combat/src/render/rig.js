@@ -47,7 +47,6 @@ export class Rig {
   }
   update(dt,clock) {
     const a=this.actor;this.setEquipment();
-    this.root.scale.setScalar(a.large?2.6:1);
     this.root.position.set(a.x,a.y+(a.visualJump||0),a.z);this.root.rotation.y=a.angle;
     const joints=[this.body,this.spine,this.head,this.rArm,this.lArm,this.rElbow,this.lElbow,this.rLeg,this.lLeg,this.rKnee,this.lKnee];
     for(const j of joints)j.rotation.set(0,0,0);
@@ -91,8 +90,6 @@ export class Rig {
     else if(a.state==='item'){const p=Math.sin(clamp(t/a.duration,0,1)*Math.PI);this.lArm.rotation.x=-1.6*p;this.lElbow.rotation.x=-1.3*p;this.spine.rotation.x=.13;}
     else if(a.state==='cast'){const p=smooth(t/.65)*(1-smooth((t-1.2)/.6));this.lArm.rotation.x=-1.6*p;this.lElbow.rotation.x=-.35*p;this.lArm.rotation.y=-.3*p;this.spine.rotation.x=-.1*p;}
     else if(a.state==='parry'){const p=smooth(t/.25)*(1-smooth((t-.3)/.5));this.lArm.rotation.set(-.95,-1.5*p,.35*p);this.lElbow.rotation.x=-.45;this.spine.rotation.y=-.3*p;}
-    else if(a.state==='plunge'){this.rArm.rotation.x=-1.05;this.rElbow.rotation.x=-.2;this.weapon.rotation.x=1.5;this.rLeg.rotation.x=-.7;this.rKnee.rotation.x=1.2;this.spine.rotation.x=.4;}
-    else if(a.state==='landing'){const w=1-smooth(t/a.duration);this.body.position.y-=w*.35;this.spine.rotation.x=.65*w;this.rKnee.rotation.x=1.1*w;this.lKnee.rotation.x=1.1*w;this.rArm.rotation.x=-.8*w;this.weapon.rotation.x=1.2*w;}
     else if(a.state==='dead'){const p=smooth(t/1.2);this.body.rotation.x=-p*1.55;this.body.rotation.z=p*.3;this.body.position.y=.95-p*.7;this.rArm.rotation.z=-p*.8;this.lArm.rotation.z=p*.6;}
     this.weapon.visible=a.state!=='heal';
     if(a.state!=='attack'&&a.state!=='roll'&&a.state!=='dead'){
@@ -104,7 +101,6 @@ export class Rig {
         else{const arc=lerp(.05,2.95,swing);direction.set(0,Math.cos(arc),Math.sin(arc));}
         direction.lerp(new THREE.Vector3(.03,.92,.38),recover).normalize();
       }else if(a.state==='critical')direction.set(0,0,1);
-      else if(a.state==='plunge'||a.state==='landing')direction.set(0,-1,0);
       else if(a.guard&&a.twoHand)direction.set(.9,.3,.3);
       this.aimWeapon(direction);
     }

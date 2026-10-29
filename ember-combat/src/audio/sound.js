@@ -17,7 +17,6 @@ export class Sound {
       case 'parrySwing':this.noise(.23,.12,2600);break;
       case 'roll':this.noise(.35,.18,600,'lowpass');this.metal(.16);break;
       case 'land':this.tone(e.weight==='heavy'?67:100,.18,e.weight==='heavy'?.32:.12,'triangle',35);this.noise(.17,.16,700);break;
-      case 'plungeLand':this.tone(65,.55,.45,'sine',22);this.noise(.4,.5,650,'lowpass');this.metal(.7);break;
       case 'cloth':this.noise(.22,.1,1800);this.metal(.2);break;
       case 'drink':this.noise(.4,.05,700);break;
       case 'heal':this.tone(450,.65,.08,'sine',900);this.tone(675,.8,.05,'sine',1350);break;

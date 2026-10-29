@@ -61,9 +61,8 @@ test('equipment swaps preserve flask, body joints and mesh ownership across ever
     for(const key of ['weapon','shield'])assert.equal(rig[key].children.filter(c=>c.name.startsWith(key+':')).length,1);
   }rig.dispose();
 });
-test('ordinary enemies use scale one and giant QA retains its explicit scale',()=>{
+test('ordinary enemies use scale one',()=>{
   for(const type of Object.keys(ENEMY_LOADOUTS)){const rig=new Rig(actor(type,0,0));rig.update(0,0);assert.equal(rig.root.scale.x,1);rig.dispose();}
-  const rig=new Rig(actor('hollow',0,0,{large:true}));rig.update(0,0);assert.equal(rig.root.scale.x,2.6);rig.dispose();
 });
 test('legacy saves supply level one for every new ID and preserve existing upgrades',()=>{
   const data={version:1,weaponLevels:{sword:5},ownedArmor:['knight','havel'],armor:'havel'},p=new Progression({getItem:()=>JSON.stringify(data)});

@@ -55,6 +55,7 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
   let stunActor = null, stunRemaining = 0, stunArmed = true, stunRecovery = false;
   let stunParryTarget = null, permittedStunCost = 0, insideStep = false, playerUpdated = false, recoveryTime = 0;
   let pendingStunRiposte = null;
+  let criticalAttempt = 0;
   let startingParry = null;
 
   const panel = doc.createElement('section');
@@ -156,6 +157,7 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
     ['連撃のST消費', '開始時に全段分を一括消費', '全武器：各段の開始前に支払い、不足した段以降を中止'],
     ['回復開始までの待ち時間', '攻撃・回避・ガードは0.65秒。ダッシュは0.4秒', '1秒（ダッシュ・ガードも対象）'],
     ['パリィゲージのST条件', 'ST0以下では非表示', 'ST残量に関係なく表示判定（ゲージON/OFF・敵の攻撃予測・装備などの条件は維持）'],
+    ['パリィ・致命のST', 'パリィ10、致命20を消費', 'スタンの有無に関係なくST要求・消費ともに0。致命はパリィ後の一撃・バックスタブともに対象'],
     ['スタンの発生', 'このスタン仕様なし', '全武器・全行動：STが最大値の20%以下（初期ST140なら28以下）で3秒間スタン。進行中の攻撃・回避・移動も中断'],
     ['スタン中にできること', '通常の行動制限のみ', 'パリィ・ターゲット変更のみ。攻撃・移動・ガード・消耗品・ローリング・装備変更は不可'],
     ['スタン中の致命', '通常の致命ルール', 'スタン中のパリィと、その成功後の致命はST要求・消費ともに0。スタン中に始めたパリィは、成功時にスタンが終了していてもこの扱いを維持'],
@@ -257,7 +259,7 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
     const a = world.player;
     if (!stunned(a)) return;
     const riposte = a.state === 'critical' && a.data.kind === 'riposte' && a.data.target === stunParryTarget;
-    if (['attack', 'guard', 'roll', 'backstep', 'kick', 'heal', 'item', 'cast', 'stance', 'plunge'].includes(a.state) || (a.state === 'critical' && !riposte)) world.setState(a, 'idle');
+    if (['attack', 'guard', 'roll', 'backstep', 'kick', 'heal', 'item', 'cast', 'stance'].includes(a.state) || (a.state === 'critical' && !riposte)) world.setState(a, 'idle');
     a.guard = false; a.speed = 0; a.visualJump = 0;
     world.attackHolds = {}; world.dodgeHold = 0; world.dodgeDir = null;
     world.pendingWeaponSwitches = world.pendingShieldSwitches = world.pendingArmorSwitches = 0;
@@ -346,7 +348,7 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
     observeStamina();
     const budget = spendingAttack?.actor === a ? spendingAttack : null;
     const required = budget ? cost * budget.multiplier / budget.hits : cost;
-    if (testWave() && a === this.player && permittedStunCost && (stunned(a) || riposteOpening())) {
+    if (testWave() && a === this.player && (permittedStunCost || (criticalAttempt && !budget && required === 20))) {
       // These two actions neither require nor consume ST, and do not delay recovery.
       return true;
     }
@@ -469,11 +471,13 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
   });
   wrap('startAttack', function(a, kind = 'light') {
     observeStamina();
-    if (testWave() && a === this.player && kind === 'light' && riposteOpening()) {
-      permittedStunCost++;
-      try { return originals.startAttack.call(this, a, kind); } finally { permittedStunCost--; }
+    if (stunned(a) && !(kind === 'light' && riposteOpening())) return rejectStun(a, 'attack');
+    if (testWave() && a === this.player && kind === 'light') {
+      // Ordinary R1 attacks enter startMove's budget; only the critical's own
+      // pre-start spend is exempt, including the existing auto-riposte assist.
+      criticalAttempt++;
+      try { return originals.startAttack.call(this, a, kind); } finally { criticalAttempt--; }
     }
-    if (stunned(a)) return rejectStun(a, 'attack');
     return originals.startAttack.call(this, a, kind);
   });
   wrap('startCritical', function(a, target, kind) {
@@ -483,14 +487,15 @@ export function installPatch2({ world, waveButtons, document: doc = globalThis.d
   });
   wrap('startParry', function(a) {
     observeStamina(); const allowed = stunned(a);
+    const free = testWave() && a === this.player;
     const previousParry = startingParry; startingParry = a;
-    if (allowed) permittedStunCost++;
+    if (free) permittedStunCost++;
     try {
       const result = originals.startParry.call(this, a);
       observeStamina();
       if (result && a === this.player && (allowed || stunned(a))) a.data.patch2StunParry = true;
       return result;
-    } finally { startingParry = previousParry; if (allowed) permittedStunCost--; }
+    } finally { startingParry = previousParry; if (free) permittedStunCost--; }
   });
   for (const name of ['startRoll', 'kick', 'heal', 'useItem', 'applyItem']) wrap(name, function(a, ...args) {
     observeStamina();
