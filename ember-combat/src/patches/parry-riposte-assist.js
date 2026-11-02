@@ -1,3 +1,4 @@
+import { installMethodLayer } from '../core/method-layers.js';
 import {
   angleDelta,
   clamp,
@@ -46,15 +47,16 @@ export function installParryRiposteAssist(world, {
     return () => {
     };
   }
-  const descriptors = new Map();
+  const removers = [];
   const originals = {};
   const order = new WeakMap();
   let sequence = 0;
   let active = null;
   function replaceWorldMethod(name, implementation) {
-    descriptors.set(name, Object.getOwnPropertyDescriptor(world, name));
-    originals[name] = world[name];
-    world[name] = implementation;
+    removers.push(installMethodLayer(world, name, next => {
+      originals[name] = next;
+      return implementation;
+    }));
   }
   function mostRecentlyParriedTarget() {
     return world.live().filter(e => e.canRiposte !== false && e.state === 'parried' && e.time < e.duration && e.data.parriedBy === world.player.id).sort((a, b) => (order.get(b) || 0) - (order.get(a) || 0))[0];
@@ -159,7 +161,7 @@ export function installParryRiposteAssist(world, {
       action = 'light';
     }
     const result = originals.queue.call(this, action, dir);
-    if (target) {
+    if (target && this.buffer?.action === 'light') {
       this.buffer.riposteTarget = target.id;
     }
     return result;
@@ -175,14 +177,14 @@ export function installParryRiposteAssist(world, {
     if (!target) {
       return originals.startAttack.call(this, a, kind);
     }
-    if (!this.spend(a, 20)) {
+    if (!this.staminaState.allowsCritical(a, target, 'riposte')) {
       return false;
     }
     this.startCritical(a, target, 'riposte');
     return true;
   });
   replaceWorldMethod('startCritical', function (a, target, kind) {
-    if (kind === 'riposte' && target.canRiposte === false) {
+    if (!this.staminaState.allowsCritical(a, target, kind) || kind === 'riposte' && target.canRiposte === false) {
       return false;
     }
     if (a !== this.player || kind !== 'riposte' || target.state !== 'parried' || target.data.parriedBy !== a.id || target.time >= target.duration) {
@@ -205,7 +207,7 @@ export function installParryRiposteAssist(world, {
       z: target.z + dir.z * 1.05
     };
     const height = Math.max(this.ground(to.x, to.z), this.ground(target.x, target.z));
-    originals.startCritical.call(this, a, target, kind);
+    if (originals.startCritical.call(this, a, target, kind) === false) return false;
     active = {
       player: a,
       target,
@@ -229,6 +231,7 @@ export function installParryRiposteAssist(world, {
     this.emit('lock', target);
     this.emit('riposteApproach', a, { target: target.id });
     moveBystandersOutOfRipostePath(active, 0);
+    return true;
   });
   replaceWorldMethod('ai', function (a, deltaTime) {
     if (active?.yielding.has(a)) {
@@ -301,13 +304,7 @@ export function installParryRiposteAssist(world, {
       }
     }
     active = null;
-    for (const [name, descriptor] of descriptors) {
-      if (descriptor) {
-        Object.defineProperty(world, name, descriptor);
-      } else {
-        delete world[name];
-      }
-    }
+    for (const remove of removers.reverse()) remove();
     installed.delete(world);
   }
   installed.set(world, uninstall);

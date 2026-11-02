@@ -140,7 +140,7 @@ function resolveKick(world, combatant, actionData, elapsed) {
       continue;
     }
     if (target.guard) {
-      target.stamina = -10;
+      target.stamina = target.player ? 0 : -10;
       world.setState(target, 'guardbreak', KICK_GUARDBREAK_SECONDS);
       world.emit('guardbreak', target);
       if (combatant.player) {

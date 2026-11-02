@@ -147,7 +147,7 @@ export class QASetup {
       a.hp = 200;
     }
     if (fixture === 'exhausted') {
-      a.stamina = -10;
+      a.stamina = 0;
       a.regenDelay = 2.5;
       e.x = 6;
       e.z = -4;

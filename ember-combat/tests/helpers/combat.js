@@ -1,6 +1,6 @@
 import { CombatWorld } from '../../src/combat/world.js';
 import { WAVE_DIFFICULTIES } from '../../src/data/waves.js';
-import { installPatch2 } from '../../src/patches/Patch2.js';
+import { createCombatInformation } from '../../src/ui/combat-information.js';
 import { installParryRiposteAssist } from '../../src/patches/parry-riposte-assist.js';
 
 class Element {
@@ -71,32 +71,9 @@ class Element {
   }
 }
 
-export function createPatch2Fixture({enabled = true, assist = false} = {}) {
+export function createCombatFixture({assist = false} = {}) {
   const world = new CombatWorld({ weapon: 'blackKnightSword' });
-  if (assist) {
-    installParryRiposteAssist(world);
-  }
-  const originalMethods = Object.fromEntries([
-    'startMove',
-    'spend',
-    'reset',
-    'equip',
-    'updateActor',
-    'controls',
-    'hit',
-    'startCritical',
-    'startAttack',
-    'startParry',
-    'startRoll',
-    'kick',
-    'heal',
-    'useItem',
-    'applyItem',
-    'step'
-  ].map(name => [
-    name,
-    world[name]
-  ]));
+  const remove = assist ? installParryRiposteAssist(world) : () => {};
   const doc = {
     activeElement: null,
     createElement(tag) {
@@ -127,19 +104,7 @@ export function createPatch2Fixture({enabled = true, assist = false} = {}) {
     return button;
   });
   const normalButtons = [...waveButtons];
-  const remove = installPatch2({
-    world,
-    waveButtons,
-    document: doc,
-    enabled
-  });
-  return {
-    world,
-    doc,
-    waveButtons,
-    normalButtons,
-    variants: waveButtons.filter(button => button.dataset.patch2WaveDifficulty),
-    remove,
-    originalMethods
-  };
+  const presentation = createCombatInformation(doc);
+  waveButtons.push(presentation.dpsButton);
+  return { world, doc, waveButtons, normalButtons, waveStarts: normalButtons, presentation, remove };
 }

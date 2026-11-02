@@ -10,7 +10,7 @@ for (const [load, expected] of [[50,45], [50.01,36], [100,36], [100.01,31.5]]) {
 test('equipment, blossom, ring, poison and guard modifiers combine in the real combat update', () => {
   const world = new CombatWorld();
   Object.assign(world.player, {
-    stamina: 0,
+    stamina: 50,
     maxStamina: 200,
     load: 60,
     guard: true,
@@ -21,5 +21,5 @@ test('equipment, blossom, ring, poison and guard modifiers combine in the real c
   });
   assert.ok(Math.abs(staminaRecoveryRate(world.player) - 15.2) < 1e-9);
   world.updateActor(world.player, 0.5);
-  assert.ok(Math.abs(world.player.stamina - 7.6) < 1e-9);
+  assert.ok(Math.abs(world.player.stamina - 57.6) < 1e-9);
 });

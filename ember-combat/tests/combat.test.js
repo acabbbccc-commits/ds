@@ -102,33 +102,30 @@ test('initial sword kills hollow in two hits and soldier in three', () => {
   assert.equal(Math.ceil(69 / Math.round(damage(95, 77))), 2);
   assert.equal(Math.ceil(85 / Math.round(damage(95, 103))), 3);
 });
-test('last positive stamina can pay an action down to -50; exhausted actions fail', () => {
+test('unfunded actions fail without a motion or negative stamina', () => {
   const w = fixture();
   const p = w.player;
-  p.stamina = 1;
-  assert.ok(w.startAttack(p, 'heavy'));
-  assert.equal(p.stamina, 1 - 30);
-  w.setState(p, 'idle');
-  assert.equal(w.startRoll(p, {
-    x: 1,
-    z: 0
-  }), false);
+  p.stamina = 29;
+  assert.equal(w.startAttack(p, 'heavy'), false);
+  assert.equal(p.stamina, 29);
+  assert.equal(p.state, 'idle');
+  p.stamina = 60;
+  assert.equal(w.startAttack(p, 'heavy'), true);
+  assert.equal(p.stamina, 30);
   assert.equal(w.spend(p, 100), false);
-  p.stamina = 1;
-  assert.ok(w.spend(p, 100));
-  assert.equal(p.stamina, -50);
+  assert.equal(p.stamina, 30);
 });
 test('shield down regenerates 45/s; raised shield regenerates 9/s', () => {
   const w = fixture();
   const p = w.player;
-  p.stamina = 10;
+  p.stamina = 50;
   p.regenDelay = 0;
   w.updateActor(p, 0.1);
-  assert.ok(Math.abs(p.stamina - 14.5) < 0.001);
+  assert.ok(Math.abs(p.stamina - 54.5) < 0.001);
   p.guard = true;
   p.state = 'guard';
   w.updateActor(p, 0.1);
-  assert.ok(Math.abs(p.stamina - 15.4) < 0.001);
+  assert.ok(Math.abs(p.stamina - 55.4) < 0.001);
 });
 test('all load thresholds and animation / iframe counts follow SPEC', () => {
   assert.equal(rollClass(25), 'light');
@@ -181,7 +178,7 @@ test('100% cut shield loses stamina, not HP; cracked shield chips HP', () => {
   const hp = p.hp;
   w.hit(e, p, hit);
   assert.equal(p.hp, hp);
-  assert.ok(Math.abs(p.stamina - (95 - 55 * 0.44)) < 0.001);
+  assert.ok(Math.abs(p.stamina - (140 - 55 * 0.44)) < 0.001);
   p.shield = 'cracked';
   p.guard = true;
   w.hit(e, p, hit);
@@ -201,10 +198,10 @@ test('guard break locks input for 36f and raises damage 1.4x', () => {
   const w = fixture();
   const p = w.player;
   const e = w.enemies[0];
-  p.stamina = 2;
+  p.stamina = 30;
   p.guard = true;
   p.state = 'guard';
-  w.hit(e, p, hit);
+  w.hit(e, p, { ...hit, staminaDamage: 100 });
   assert.equal(p.state, 'guardbreak');
   assert.equal(p.duration, 36 / 30);
   assert.equal(w.startAttack(p), false);
@@ -473,13 +470,13 @@ test('dark wood grain ring grants exactly 13f only with light equipment', () => 
 test('green blossom adds 40/s; poison subtracts 15/s', () => {
   const w = fixture();
   const p = w.player;
-  p.stamina = 10;
+  p.stamina = 50;
   p.staminaBuff = 10;
   w.updateActor(p, 0.1);
-  assert.ok(Math.abs(p.stamina - 18.5) < 0.000001);
+  assert.ok(Math.abs(p.stamina - 58.5) < 0.000001);
   p.poison = 10;
   w.updateActor(p, 0.1);
-  assert.ok(Math.abs(p.stamina - 25.5) < 0.000001);
+  assert.ok(Math.abs(p.stamina - 65.5) < 0.000001);
 });
 test('item usage applies resin only at the animation event, then expires', () => {
   const w = fixture();
@@ -504,11 +501,11 @@ test('interrupted motion logs failure instead of success', () => {
   assert.equal(e.success, false);
   assert.match(e.reason, /stagger/);
 });
-test('negative stamina causes an explicit refusal event', () => {
+test('negative stamina is clamped to zero and triggers a stun refusal', () => {
   const w = fixture();
   w.player.stamina = -5;
   w.startAttack(w.player);
-  assert.ok(w.events.some(e => e.type === 'actionRejected' && e.reason === 'スタミナ不足'));
+  assert.ok(w.events.some(e => e.type === 'actionRejected' && e.reason === 'スタン中'));
 });
 test('lock-on ends through distance and the former platform no longer blocks line of sight', () => {
   const w = fixture();

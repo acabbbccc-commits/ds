@@ -46,6 +46,7 @@ export function actor(type, x, z, options = {}) {
     data: {},
     canRiposte: baseStats.canRiposte !== false,
     regenDelay: 0,
+    stunRemaining: 0,
     guard: false,
     speed: 0,
     walkPhase: 0,

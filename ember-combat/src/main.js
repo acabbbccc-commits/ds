@@ -14,7 +14,9 @@ import {
   WAVE_COUNTS
 } from './combat/world.js';
 import { installParryRiposteAssist } from './patches/parry-riposte-assist.js';
-import { installPatch2 } from './patches/Patch2.js';
+import { createCombatInformation } from './ui/combat-information.js';
+import { createAttackStaminaBudget } from './combat/stamina-rules.js';
+import { MOVES } from './data/moves.js';
 import { Scene } from './render/scene.js';
 import { Sound } from './audio/sound.js';
 import { HUD } from './ui/hud.js';
@@ -143,7 +145,15 @@ function updateWeaponStats() {
   const w = WEAPONS[$('weapon-select').value];
   $('stat-ar').textContent = weaponAttack($('weapon-select').value, progression.data.weaponLevels[$('weapon-select').value]);
   $('stat-poise').textContent = weaponPoise($('weapon-select').value, progression.data.weaponLevels[$('weapon-select').value]);
-  $('stat-cost').textContent = w.cost;
+  if (w.inputMapping === 'legacy') {
+    $('stat-cost').textContent = w.cost;
+  } else {
+    const moveId = w.inputMapping.light;
+    const move = MOVES[moveId];
+    const budget = createAttackStaminaBudget({ weapon: $('weapon-select').value }, moveId, move.player.cost);
+    const hits = move.sequence?.length || 1;
+    $('stat-cost').textContent = `${budget.perHit}${hits > 1 ? ` × ${hits}` : ''}`;
+  }
 }
 
 function syncGaugeSetting() {
@@ -349,10 +359,8 @@ $('loadout-button').onclick = () => {
   syncSettings();
   openDialog('loadout-dialog');
 };
-installPatch2({
-  world,
-  waveButtons
-});
+hud.combatInformation = createCombatInformation(document);
+waveButtons.push(hud.combatInformation.dpsButton);
 $('delete-save-button').onclick = () => {
   $('delete-save-error').hidden = true;
   openDialog('delete-save-dialog');

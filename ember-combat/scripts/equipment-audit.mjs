@@ -1,3 +1,4 @@
+import { StaminaState } from '../src/combat/stamina-rules.js';
 import { CombatWorld } from '../src/combat/world.js';
 import { MOVES } from '../src/data/moves.js';
 import { PARRY } from '../src/data/combat.js';
@@ -93,6 +94,7 @@ export function auditOrange(c, variation = {}) {
       seen = true;
       if (cue.phase === 'ready' && cue.canInput) {
         const copy = Object.assign(Object.create(CombatWorld.prototype), structuredClone(w));
+        copy.staminaState = Object.assign(new StaminaState(copy), copy.staminaState);
         copy.drainEvents();
         const attacker = c.actor === 'player' ? copy.player : copy.enemies[0];
         const target = c.actor === 'player' ? copy.enemies[0] : copy.player;

@@ -100,7 +100,7 @@ function createParryCue(world, receiver, enemy, contactTime) {
 }
 
 export function parryCueFor(world, receiver, enemies) {
-  if (world.finished || receiver.hp <= 0 || receiver.twoHand || !receiver.hasShield || SHIELDS[receiver.shield].noParry || world.invulnerable(receiver) || receiver.stamina <= 0) {
+  if (world.finished || receiver.hp <= 0 || receiver.twoHand || !receiver.hasShield || SHIELDS[receiver.shield].noParry || world.invulnerable(receiver) || !receiver.player && receiver.stamina <= 0) {
     return null;
   }
   let imminentCue = null;

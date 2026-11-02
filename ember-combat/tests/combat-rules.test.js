@@ -1,4 +1,4 @@
-import { createPatch2Fixture as fixture } from './helpers/patch2.js';
+import { createCombatFixture as fixture } from './helpers/combat.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -14,7 +14,6 @@ import {
   LEGACY_WEAPON_IDS
 } from '../src/data/weapons.js';
 import { WAVE_DIFFICULTIES } from '../src/data/waves.js';
-import { installPatch2 } from '../src/patches/Patch2.js';
 import { installParryRiposteAssist } from '../src/patches/parry-riposte-assist.js';
 import {
   keyboardMenuInput,
@@ -49,9 +48,9 @@ function perform(world, weapon = 'blackKnightSword', input = 'light', twoHand = 
   return a;
 }
 for (const [index, difficulty] of Object.keys(WAVE_DIFFICULTIES).entries()) {
-  test(`Patch2 ${ difficulty }: real inputs fund each hit, double named costs, and apply the Black Knight light exception`, () => {
-    const {world, variants} = fixture();
-    variants[index].click();
+  test(`official combat ${ difficulty }: real inputs fund each hit, double named costs, and apply the Black Knight light exception`, () => {
+    const {world, waveStarts} = fixture();
+    waveStarts[index].click();
     assert.equal(world.waveMode, true);
     assert.equal(world.waveDifficulty, difficulty);
     assert.equal(world.wave, 1);
@@ -91,32 +90,25 @@ for (const [index, difficulty] of Object.keys(WAVE_DIFFICULTIES).entries()) {
     }
   });
 }
-test('Patch2 adds four wave buttons and the DPS report to shared keyboard/gamepad navigation', () => {
-  const {world, doc, waveButtons, variants, normalButtons} = fixture();
-  assert.equal(waveButtons.length, 9);
+test('official combat shares the four standard wave starts and DPS report with menu navigation', () => {
+  const {world, doc, waveButtons, waveStarts, normalButtons} = fixture();
+  assert.equal(waveButtons.length, 5);
   assert.deepEqual(waveButtons.slice(0, 4), normalButtons);
-  assert.match(doc.getElementById('patch2-wave-description').textContent, /ネームド武器スタミナ消費2倍/);
-  for (const [index, button] of variants.entries()) {
-    assert.match(button.textContent, /ネームド武器スタミナ消費2倍/);
-    assert.match(button.textContent, new RegExp(Object.values(WAVE_DIFFICULTIES)[index].label));
-    moveMenuFocus(waveButtons, waveButtons[waveButtons.indexOf(button) - 1], 1);
-    assert.equal(doc.activeElement, button);
-    confirmTitle('gamepad', button, waveButtons, () => assert.fail('must activate selected variant'));
-    assert.equal(world.waveDifficulty, button.dataset.patch2WaveDifficulty);
-    keyboardMenuInput({
-      code: 'Enter',
-      preventDefault() {
-      },
-      stopImmediatePropagation() {
-      }
-    }, waveButtons, button, () => {
-    });
+  assert.match(doc.getElementById('combat-information-title').textContent, /戦闘ルール/);
+  for (const button of waveStarts) {
+    button.focus();
+    confirmTitle('gamepad', button, waveButtons, () => assert.fail('must activate selected wave'));
+    assert.equal(world.waveDifficulty, button.dataset.waveDifficulty);
     assert.equal(perform(world).data.cost, MOVES['blackKnight.combo'].player.cost);
   }
+  moveMenuFocus(waveButtons, waveButtons[3], 1);
+  assert.equal(doc.activeElement, doc.getElementById('combat-dps-button'));
+  keyboardMenuInput({code: 'Enter', preventDefault() {}, stopImmediatePropagation() {}}, waveButtons, doc.activeElement, () => {});
+  assert.equal(doc.getElementById('combat-dps-report').hidden, false);
 });
-test('Patch2 selection survives wave transitions and retry but clears on home and normal starts', () => {
-  const {world, variants, normalButtons} = fixture();
-  variants[2].click();
+test('official rules survive wave transitions, retry, title resets and standard starts', () => {
+  const {world, waveStarts, normalButtons} = fixture();
+  waveStarts[2].click();
   for (const enemy of world.enemies) {
     enemy.hp = 0;
     world.kill(enemy);
@@ -134,7 +126,7 @@ test('Patch2 selection survives wave transitions and retry but clears on home an
   assert.equal(perform(world).data.cost, MOVES['blackKnight.combo'].player.cost);
   normalButtons[2].click();
   assert.equal(perform(world).data.cost, MOVES['blackKnight.combo'].player.cost);
-  variants[0].click();
+  waveStarts[0].click();
   world.reset({ weapon: 'blackKnightSword' });
   assert.equal(perform(world).data.cost, MOVES['blackKnight.combo'].player.cost);
   world.reset({
@@ -143,9 +135,9 @@ test('Patch2 selection survives wave transitions and retry but clears on home an
   });
   assert.equal(perform(world).data.cost, MOVES['blackKnight.combo'].player.cost);
 });
-test('Patch2 preserves ordinary move costs and makes parries and criticals free', () => {
-  const {world, variants} = fixture();
-  variants[0].click();
+test('official combat preserves ordinary move costs and makes parries and criticals free', () => {
+  const {world, waveStarts} = fixture();
+  waveStarts[0].click();
   for (const weapon of LEGACY_WEAPON_IDS) {
     const a = perform(world, weapon);
     const source = MOVES[a.data.moveId];
@@ -173,9 +165,9 @@ test('Patch2 preserves ordinary move costs and makes parries and criticals free'
   assert.equal(a.state, 'critical');
   assert.equal(a.stamina, 1000);
 });
-test('Patch2 never modifies enemy executions or another world instance', () => {
-  const {world, variants} = fixture();
-  variants[3].click();
+test('official combat never modifies enemy executions or another world instance', () => {
+  const {world, waveStarts} = fixture();
+  waveStarts[3].click();
   const plain = new CombatWorld({
     weapon: 'blackKnightSword',
     mode: 'wave'
@@ -195,9 +187,9 @@ test('Patch2 never modifies enemy executions or another world instance', () => {
     }
   }
 });
-test('Patch2 rejects an unaffordable first hit without entering the motion or spending stamina', () => {
-  const {world, variants} = fixture();
-  variants[0].click();
+test('official combat rejects an unaffordable first hit without entering the motion or spending stamina', () => {
+  const {world, waveStarts} = fixture();
+  waveStarts[0].click();
   world.enemies = [];
   const player = world.player;
   player.stamina = 34;
@@ -210,45 +202,12 @@ test('Patch2 rejects an unaffordable first hit without entering the motion or sp
   assert.equal(world.startMove(player, 'blackKnight.combo'), false);
   assert.equal(player.stamina, 65);
 });
-test('Patch2 detaches cleanly without disturbing the existing assist and can be reattached once', () => {
-  const f = fixture({ assist: true });
-  const {world, variants, waveButtons, doc, originalMethods, remove} = f;
-  assert.equal(installPatch2({
-    world,
-    waveButtons,
-    document: doc
-  }), remove);
-  assert.equal(waveButtons.length, 9);
-  variants[0].click();
-  variants[0].focus();
-  perform(world);
-  remove();
-  remove();
-  assert.equal(waveButtons.length, 4);
-  assert.equal(doc.getElementById('patch2-wave-panel'), undefined);
-  assert.equal(doc.activeElement, waveButtons[0]);
-  for (const [name, original] of Object.entries(originalMethods)) {
-    assert.equal(world[name], original);
+test('official rules apply without a patch installation in every encounter mode', () => {
+  for (const mode of [undefined, 'wave', 'blackKnight', 'knight']) {
+    const world = new CombatWorld({ mode, weapon: 'blackKnightSword' });
+    assert.equal(world.player.maxStamina, 140);
+    assert.equal(perform(world).data.ar, 65);
+    assert.equal(Object.hasOwn(world, 'step'), false);
+    assert.equal(Object.hasOwn(world, 'spend'), false);
   }
-  assert.equal(perform(world).data.cost, MOVES['blackKnight.combo'].player.cost);
-  const detachAgain = installPatch2({
-    world,
-    waveButtons,
-    document: doc
-  });
-  assert.equal(waveButtons.length, 9);
-  waveButtons[4].click();
-  assert.equal(perform(world).data.cost, MOVES['blackKnight.combo'].player.cost);
-  detachAgain();
-});
-test('Patch2 disabled switch adds no buttons or combat hooks', () => {
-  const {world, waveButtons, doc, originalMethods, remove} = fixture({ enabled: false });
-  assert.equal(waveButtons.length, 4);
-  assert.equal(doc.getElementById('patch2-wave-panel'), undefined);
-  for (const [name, original] of Object.entries(originalMethods)) {
-    assert.equal(world[name], original);
-  }
-  waveButtons[0].click();
-  assert.equal(perform(world).data.cost, MOVES['blackKnight.combo'].player.cost);
-  remove();
 });

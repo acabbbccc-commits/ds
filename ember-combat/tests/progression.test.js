@@ -39,7 +39,7 @@ test('allocation previews cumulative level costs, commits all three attributes a
   assert.equal(q.level, 4);
   assert.deepEqual(q.stats, {
     maxHp: 624,
-    maxStamina: 100,
+    maxStamina: 145,
     estusHeal: 330
   });
   assert.equal(p.data.souls, 1000);
@@ -72,7 +72,7 @@ test('allocation previews cumulative level costs, commits all three attributes a
   }
   assert.equal(JSON.stringify(p.data), before);
 });
-test('stamina growth caps at 160, estus and HP have independent caps and ring bonuses follow growth', () => {
+test('stamina growth caps at 205, estus and HP have independent caps and ring bonuses follow growth', () => {
   const p = new Progression(storage());
   p.earn(1000000);
   assert.equal(p.levelUp({
@@ -80,7 +80,7 @@ test('stamina growth caps at 160, estus and HP have independent caps and ring bo
     endurance: 13,
     estus: 2
   }), true);
-  assert.equal(p.stats().maxStamina, 160);
+  assert.equal(p.stats().maxStamina, 205);
   assert.equal(p.quote({
     vitality: 0,
     endurance: 1,
@@ -89,7 +89,7 @@ test('stamina growth caps at 160, estus and HP have independent caps and ring bo
   const w = new CombatWorld({ progression: p });
   p.equip('knight', 'favor');
   w.reset();
-  assert.equal(w.player.maxStamina, 192);
+  assert.equal(w.player.maxStamina, 246);
   assert.equal(w.player.maxHp, Math.round(654 * 1.2));
   assert.equal(w.player.estusHeal, 360);
   w.aiFrozen = true;

@@ -4,7 +4,7 @@ import { actor } from '../src/combat/world.js';
 import { PARRY } from '../src/data/combat.js';
 import { Progression } from '../src/core/progression.js';
 import { ParryGauge } from '../src/ui/parry-gauge.js';
-import { createPatch2Fixture } from './helpers/patch2.js';
+import { createCombatFixture } from './helpers/combat.js';
 const STEP = 1 / 120;
 const emptyInput = {
   move: {
@@ -17,9 +17,9 @@ const emptyInput = {
 };
 
 function testWave(context, options = {}) {
-  const fixture = createPatch2Fixture(options);
+  const fixture = createCombatFixture(options);
   context.after(fixture.remove);
-  fixture.variants[0].click();
+  fixture.waveStarts[0].click();
   fixture.world.aiFrozen = true;
   return fixture;
 }
@@ -36,7 +36,7 @@ test('the four Black Knight light hits are funded at their preparation boundarie
   for (let hitIndex = 1; hitIndex < execution.windows.length; hitIndex++) {
     const boundary = execution.windows[hitIndex].poseStart;
     world.updateActor(player, boundary - player.time);
-    assert.equal(execution.patch2Stamina.paid, hitIndex + 1);
+    assert.equal(execution.staminaBudget.paid, hitIndex + 1);
     assert.equal(player.stamina, 1000 - 35 * (hitIndex + 1));
   }
 });
@@ -65,7 +65,7 @@ test('one long tick charges every crossed combo boundary once', context => {
   world.startMove(player, 'blackKnight.combo');
   const execution = player.data;
   world.updateActor(player, execution.windows[3].poseStart);
-  assert.equal(execution.patch2Stamina.paid, 4);
+  assert.equal(execution.staminaBudget.paid, 4);
   assert.equal(player.stamina, 860);
   world.updateActor(player, STEP);
   assert.equal(player.stamina, 860);
@@ -75,7 +75,7 @@ for (const [stamina, stunned] of [[28,true], [28.0001,false]]) {
     const {world} = testWave(context);
     world.player.stamina = stamina;
     world.spend(world.player, 0);
-    assert.equal(world.player.patch2StunRemaining > 0, stunned);
+    assert.equal(world.player.stunRemaining > 0, stunned);
   });
 }
 test('stun blocks movement and equipment but permits a free parry and target change', context => {
@@ -127,7 +127,7 @@ test('stun expires during hitstop and recovers immediately without an extra dela
   world.step(1, emptyInput);
   assert.equal(player.stamina, 28);
   world.step(1, emptyInput);
-  assert.equal(player.patch2StunRemaining, 0);
+  assert.equal(player.stunRemaining, 0);
   assert.equal(player.regenDelay, 0);
   world.step(0.5, emptyInput);
   assert.equal(player.stamina, 50.5);
@@ -135,46 +135,49 @@ test('stun expires during hitstop and recovers immediately without an extra dela
   assert.equal(events.filter(event => event.type === 'stunStarted').length, 1);
   assert.equal(events.filter(event => event.type === 'stunEnded').length, 1);
 });
-test('a stun parry reserves a free riposte through the installed approach assist', context => {
-  const {world} = testWave(context, { assist: true });
-  const player = world.player;
-  const target = actor('hollow', 0, 1, {
-    angle: Math.PI,
-    hp: 9999,
-    maxHp: 9999
+for (const assist of [false, true]) {
+  test(`a stun parry reserves a free riposte with assistance ${assist ? 'enabled' : 'disabled'}`, context => {
+    const {world} = testWave(context, { assist });
+    const player = world.player;
+    const target = actor('hollow', 0, 1, {
+      angle: Math.PI,
+      hp: 9999,
+      maxHp: 9999
+    });
+    Object.assign(player, {
+      x: 0,
+      z: 0,
+      angle: 0,
+      stamina: 0
+    });
+    world.enemies = [target];
+    assert.equal(world.startParry(player), true);
+    world.updateActor(player, PARRY.start + STEP);
+    assert.equal(world.hit(target, player, {
+      ar: 95,
+      poise: 20,
+      kind: 'light',
+      bleed: 0
+    }), true);
+    assert.equal(target.state, 'parried');
+    world.hitstop = 0;
+    world.controls({
+      ...emptyInput,
+      pressed: { light: true }
+    }, STEP, 0);
+    for (let tick = 0; tick < 120 && player.state !== 'critical'; tick++) {
+      world.step(STEP, emptyInput, 0);
+    }
+    assert.equal(player.state, 'critical');
+    assert.equal(player.data.kind, 'riposte');
+    assert.equal(player.data.target, target);
+    assert.equal(target.state, 'victim');
+    assert.equal(player.stamina, 0);
   });
-  Object.assign(player, {
-    x: 0,
-    z: 0,
-    angle: 0,
-    stamina: 0
-  });
-  world.enemies = [target];
-  assert.equal(world.startParry(player), true);
-  world.updateActor(player, PARRY.start + STEP);
-  assert.equal(world.hit(target, player, {
-    ar: 95,
-    poise: 20,
-    kind: 'light',
-    bleed: 0
-  }), true);
-  assert.equal(target.state, 'parried');
-  world.hitstop = 0;
-  world.controls({
-    ...emptyInput,
-    pressed: { light: true }
-  }, STEP, 0);
-  for (let tick = 0; tick < 120 && player.state !== 'critical'; tick++) {
-    world.step(STEP, emptyInput, 0);
-  }
-  assert.equal(player.state, 'critical');
-  assert.equal(player.data.kind, 'riposte');
-  assert.equal(player.data.target, target);
-  assert.equal(target.state, 'victim');
-  assert.equal(player.stamina, 0);
-});
-test('endurance and the favor ring apply once and uninstall restores the unpatched maximum', context => {
-  const {world, remove} = testWave(context);
+}
+
+test('endurance and the favor ring apply once and removing assistance preserves the official maximum', context => {
+  const {world, remove} = testWave(context, { assist: true });
   const progression = new Progression();
   progression.data.attributes.endurance = 2;
   progression.data.ring = 'favor';
@@ -187,10 +190,10 @@ test('endurance and the favor ring apply once and uninstall restores the unpatch
   world.equip(world.player, { weapon: 'sword' });
   assert.equal(world.player.maxStamina, 180);
   remove();
-  assert.equal(world.player.maxStamina, 126);
+  assert.equal(world.player.maxStamina, 180);
 });
 test('the real parry gauge forecasts at zero stamina without changing actual stamina', context => {
-  const {world, doc} = testWave(context);
+  const {world, doc, presentation} = testWave(context);
   const player = world.player;
   Object.assign(player, {
     x: 0,
@@ -223,31 +226,50 @@ test('the real parry gauge forecasts at zero stamina without changing actual sta
     segments: Array.from({ length: 96 }, node)
   });
   gauge.update(world, true);
+  presentation.update(world, true, !gauge.el.hidden);
   assert.equal(gauge.el.hidden, false);
   assert.equal(player.stamina, 0);
-  const stunGauge = doc.getElementById('patch2-stun-gauge');
+  const stunGauge = doc.getElementById('combat-stun-gauge');
   assert.equal(stunGauge.hidden, false);
   assert.equal(stunGauge.attributes['aria-valuenow'], '3.00');
   gauge.options.parryGauge = false;
   gauge.update(world, true);
+  presentation.update(world, true, !gauge.el.hidden);
   assert.equal(gauge.el.hidden, true);
   assert.equal(stunGauge.hidden, false);
 });
-test('the DPS report toggles through its real callback and uninstall removes all presentation nodes', context => {
-  const {doc, waveButtons, remove} = testWave(context);
-  const button = doc.getElementById('patch2-dps-button');
-  const report = doc.getElementById('patch2-dps-report');
+test('the DPS report toggles without changing native combat rules', context => {
+  const {doc, waveButtons, world} = testWave(context);
+  const button = doc.getElementById('combat-dps-button');
+  const report = doc.getElementById('combat-dps-report');
+  assert.equal(waveButtons.length, 5);
   assert.equal(report.hidden, true);
   button.click();
   assert.equal(report.hidden, false);
   assert.equal(button.attributes['aria-expanded'], 'true');
   button.click();
   assert.equal(report.hidden, true);
-  button.focus();
-  remove();
-  assert.equal(waveButtons.length, 4);
-  assert.equal(doc.activeElement, waveButtons[0]);
-  for (const id of ['patch2-information', 'patch2-information-style', 'patch2-stun-gauge', 'patch2-wave-panel']) {
-    assert.equal(doc.getElementById(id), undefined);
-  }
+  assert.equal(world.player.maxStamina, 140);
+});
+
+test('stamina loss during stun never extends it and rearming requires crossing above 20%', context => {
+  const {world} = testWave(context);
+  world.enemies = [];
+  world.player.stamina = 28;
+  world.spend(world.player, 0);
+  world.step(1);
+  world.player.stamina = 0;
+  world.spend(world.player, 0);
+  assert.equal(world.player.stunRemaining, 2);
+  world.step(2);
+  assert.equal(world.player.stunRemaining, 0);
+  assert.equal(world.player.stamina, 0);
+  world.step(0.2);
+  assert.equal(world.player.stamina, 9);
+  assert.equal(world.player.stunRemaining, 0);
+  world.step(0.5);
+  assert.equal(world.player.stamina, 31.5);
+  world.spend(world.player, 20);
+  assert.equal(world.player.stunRemaining, 3);
+  assert.equal(world.events.filter(event => event.type === 'stunStarted').length, 2);
 });

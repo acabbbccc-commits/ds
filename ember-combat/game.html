@@ -76,7 +76,7 @@
       <div class="dialog-heading"><div><span class="eyebrow">PREPARE FOR THE ENCOUNTER</span><h2>武器と戦闘設定</h2></div><button class="close-dialog" aria-label="閉じる">×</button></div>
       <p class="dialog-intro">防具と指輪はスタート画面の「レベル上げ・防具購入・着せ替え」から変更できます。</p>
       <label class="field-label" for="weapon-select">右手武器 <small>RIGHT HAND</small></label><select id="weapon-select"></select>
-      <div class="weapon-stats"><span>攻撃力 <strong id="stat-ar">95</strong></span><span>強靭削り <strong id="stat-poise">20</strong></span><span>消費ST <strong id="stat-cost">20</strong></span></div>
+      <div class="weapon-stats"><span>武器攻撃力 <strong id="stat-ar">95</strong></span><span>強靭削り <strong id="stat-poise">20</strong></span><span>R1消費ST <strong id="stat-cost">20</strong></span></div>
       <label class="field-label" for="shield-select">左手盾 <small>LEFT HAND</small></label><select id="shield-select"><option value="kite">カイトシールド / 物理100% · 受け値56</option><option value="cracked">ヒビ割れた円盾 / 物理65% · 受け値40</option><option value="tower">塔の大盾 / 物理100% · 受け値82 · パリィ不可</option></select>
       <label class="field-label" for="encounter-select">対戦相手 <small>ENCOUNTER</small></label><select id="encounter-select"><option value="soldier">亡者兵士と亡者 / 二体との戦闘</option><option value="hollow">亡者 / 基礎練習</option><option value="spear">亡者槍兵 / リーチと回り込み</option><option value="torch">松明亡者 / 炎の攻撃</option><option value="group">亡者の一団 / 三体との戦闘</option></select>
       <button id="apply-loadout" class="primary compact">この装備で戦闘開始 <kbd>×</kbd></button>
@@ -107,7 +107,7 @@
         <div id="level-attributes"></div>
         <dl class="level-quote"><div><dt>レベル</dt><dd id="level-preview"></dd></div><div><dt>必要ソウル</dt><dd id="level-cost"></dd></div><div><dt>確定後のソウル</dt><dd id="level-remaining"></dd></div></dl>
         <div class="progress-actions"><button id="level-reset">振り分けを戻す</button><button id="level-confirm" class="primary compact">成長を確定</button></div>
-        <p class="dialog-footnote">持久力最大値は160まで。装備中の指輪による補正は、成長後の能力に適用されます。</p>
+        <p class="dialog-footnote">持久力最大値は205まで。装備中の指輪による補正は、成長後の能力に適用されます。</p>
       </section>
       <section data-progress-panel="shop" hidden>
         <p class="dialog-intro">頭・胴・腕・脚を含むセット一式で購入できます。購入後は「防具・指輪の着せ替え」で装備してください。</p>
@@ -166,8 +166,8 @@
     </aside>
     <aside id="debug-panel" hidden aria-label="入力テストモード">
       <div class="debug-heading"><span><i></i> TEST MODE <strong>入力履歴</strong></span><button id="debug-close" aria-label="入力履歴を閉じる">×</button></div>
-      <div class="debug-live"><div>STATE <strong id="debug-state">idle</strong><span id="debug-frame">0 f</span></div><div>STAMINA <strong id="debug-stamina">95.0</strong><span id="debug-flags">—</span></div><div class="debug-axes" id="debug-axes">LS 0.00, 0.00 / RS 0.00, 0.00</div></div>
-      <details class="debug-setup"><summary>検証用の配置・装備</summary><div class="debug-setup-body"><select id="qa-weapon" aria-label="検証用武器"></select><select id="qa-load" aria-label="検証用重量"><option value="20">軽量 20%</option><option value="35" selected>中量 35%</option><option value="75">重量 75%</option><option value="110">重量過多 110%</option></select><select id="qa-scene" aria-label="検証シナリオ"><option value="free">移動・空振り / AI停止</option><option value="front">正面の敵 / AI停止</option><option value="rear">背面の敵 / バックスタブ</option><option value="shield">盾構えの敵 / キック・弾かれ</option><option value="parry">攻撃反復 / パリィ・ガード</option><option value="guardbreak">低スタミナ / ガード崩れ</option><option value="heal">低HP / エスト瓶</option><option value="poise">被弾反復 / 強靭・のけぞり</option><option value="death">瀕死 / 死亡</option><option value="group">3体 / ターゲット切替</option></select><button id="qa-apply">配置をリセット</button><div id="qa-status">ゲーム判定は通常と共通。配置だけを変更。</div></div></details>
+      <div class="debug-live"><div>STATE <strong id="debug-state">idle</strong><span id="debug-frame">0 f</span></div><div>STAMINA <strong id="debug-stamina">140.0</strong><span id="debug-flags">—</span></div><div class="debug-axes" id="debug-axes">LS 0.00, 0.00 / RS 0.00, 0.00</div></div>
+      <details class="debug-setup"><summary>検証用の配置・装備</summary><div class="debug-setup-body"><select id="qa-weapon" aria-label="検証用武器"></select><select id="qa-load" aria-label="検証用重量"><option value="20">軽量 20%</option><option value="35" selected>中量 35%</option><option value="75">重量 75%</option><option value="110">重量過多 110%</option></select><select id="qa-scene" aria-label="検証シナリオ"><option value="free">移動・空振り / AI停止</option><option value="front">正面の敵 / AI停止</option><option value="rear">背面の敵 / バックスタブ</option><option value="shield">盾構えの敵 / キック・弾かれ</option><option value="parry">攻撃反復 / パリィ・ガード</option><option value="guardbreak">低スタミナ / スタン・行動拒否</option><option value="heal">低HP / エスト瓶</option><option value="poise">被弾反復 / 強靭・のけぞり</option><option value="death">瀕死 / 死亡</option><option value="group">3体 / ターゲット切替</option></select><button id="qa-apply">配置をリセット</button><div id="qa-status">ゲーム判定は通常と共通。配置だけを変更。</div></div></details>
       <div class="debug-columns"><span>TIME</span><span>INPUT / ACTION</span><span>RESULT</span></div>
       <ol id="debug-history" aria-label="入力と処理結果の履歴"></ol>
       <div class="debug-footer"><span id="debug-count">0 EVENTS</span><button id="debug-clear">クリア</button><button id="debug-save">JSON保存 ↓</button></div>

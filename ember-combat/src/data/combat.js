@@ -7,11 +7,11 @@ export const PARRY = {
 };
 export const PLAYER = {
   hp: 594,
-  stamina: 95,
+  stamina: 140,
   defense: 118,
   poise: 21,
   regen: 45,
-  regenDelay: 0.65
+  regenDelay: 1
 };
 export const ROLLS = {
   light: {

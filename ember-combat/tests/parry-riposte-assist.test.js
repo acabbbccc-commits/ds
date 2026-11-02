@@ -198,7 +198,7 @@ test('expired, interrupted, dead and foreign parry openings do not trigger assis
     assert.ok(!w.events.some(e => e.type === 'riposteApproach'), condition);
   }
 });
-test('parry success still needs RB and positive stamina', () => {
+test('parry success still needs RB and a later stun prevents an ordinary riposte', () => {
   const {w, p, target} = fixture();
   parry(w, target);
   advance(w, 1);
@@ -208,7 +208,8 @@ test('parry success still needs RB and positive stamina', () => {
   press(w);
   assert.equal(target.state, 'parried');
   assert.equal(p.state, 'idle');
-  assert.ok(w.events.some(e => e.type === 'actionRejected' && e.reason === 'スタミナ不足'));
+  assert.ok(w.events.some(e => e.type === 'stunStarted'));
+  assert.equal(p.stamina, 0);
 });
 test('other enemies yield sideways from the route and final staging position, then resume AI', () => {
   const {w, p, target, other} = fixture();

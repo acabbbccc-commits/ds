@@ -94,7 +94,7 @@ test('player construction applies saved equipment and levels after preliminary l
   assert.equal(player.ring, 'favor');
   assert.equal(player.maxHp, 749);
   assert.equal(player.hp, player.maxHp);
-  assert.equal(player.maxStamina, 114);
+  assert.equal(player.maxStamina, 168);
   assert.equal(player.poise, 121);
   assert.equal(player.weaponLevels.sword, 3);
   player.weaponLevels.sword = 4;

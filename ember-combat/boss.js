@@ -1,3 +1,4 @@
+import { installMethodLayer } from './src/core/method-layers.js';
 export const BOSS_CONFIG = Object.freeze({
   name: '星蝕の魔女 セレーネ',
   hp: 1500,
@@ -561,7 +562,7 @@ class MagicEffects {
 }
 export async function installBoss(app = globalThis.window?.__ember, options = {}) {
   if (!app?.world || !app.scene || !app.start) {
-    throw new Error('boss.js requires the Patch2 Vite game.html development session. Start it with node boss.js.');
+    throw new Error('boss.js requires the Vite game.html development session. Start it with node boss.js.');
   }
   if (app.boss) {
     return app.boss;
@@ -571,9 +572,9 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
   const {basicMoveId} = await import('./src/data/weapons.js');
   const {world, scene, hud} = app;
   const doc = options.document || document;
-  const patchButton = doc.querySelector('[data-patch2-wave-difficulty="easy"]');
-  if (!patchButton) {
-    throw new Error('Patch2 is not installed: its test wave button was not found.');
+  const waveStartButton = doc.querySelector('[data-wave-difficulty="easy"]');
+  if (!waveStartButton) {
+    throw new Error('The easy wave start button was not found.');
   }
   const originals = [];
   let requested = false;
@@ -593,18 +594,9 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
   const initialBackground = scene.scene.background?.clone();
   const initialFog = scene.scene.fog?.clone();
   const wrap = (target, name, implementation) => {
-    const descriptor = Object.getOwnPropertyDescriptor(target, name);
-    const original = target[name];
-    const replacement = function (...args) {
-      return implementation.call(this, original.bind(this), ...args);
-    };
-    target[name] = replacement;
-    originals.push({
-      target,
-      name,
-      descriptor,
-      replacement
-    });
+    originals.push(installMethodLayer(target, name, next => function (...args) {
+      return implementation.call(this, next.bind(this), ...args);
+    }));
   };
   const element = (tag, text, className) => {
     const node = doc.createElement(tag);
@@ -621,7 +613,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
   button.id = 'boss-mode-button';
   button.className = 'primary';
   button.append(element('span', '✧', 'boss-button-star'), element('span', 'ラスボスモード'));
-  button.lastChild.append(element('small', '星蝕の魔女 · HP 1,500 · Patch2'));
+  button.lastChild.append(element('small', '星蝕の魔女 · HP 1,500'));
   const intro = element('p', '魔法弾幕をローリング／ガードで突破。魔女が接近したらパリィと反撃。');
   intro.id = 'boss-mode-description';
   button.setAttribute('aria-describedby', intro.id);
@@ -632,7 +624,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
   const summary = element('summary', '10種の攻撃・操作とテスト方法');
   details.append(summary);
   details.append(element('p', 'WASD 移動 / Space＋方向で回避 / Q ガード / R パリィ / J・K 攻撃 / Tab ロック / Esc ポーズ。魔法射撃7種はパリィ不可。近接3種は全てパリィ可能。ガードは飛来方向へ盾を向けてください。'));
-  details.append(element('p', 'Patch2適用：最大ST140・対象武器のST調整・ST20%以下で3秒スタン。STを残して回避し、接近攻撃の後の長い隙かパリィ後の致命を狙ってください。通常はランダムな遠距離2回→近接1回。HP50%以下の星蝕では、異なる遠距離2種の連続攻撃を2セット→異なる近接2種で2連撃。同じ攻撃はセットの境界でも連続しません。連撃の間隔が短くなり、弾速も上がります。近接の1発目をパリィすると2発目を中断できます。'));
+  details.append(element('p', '戦闘ルール：最大ST140・対象武器のST調整・ST20%以下で3秒スタン。STを残して回避し、接近攻撃の後の長い隙かパリィ後の致命を狙ってください。通常はランダムな遠距離2回→近接1回。HP50%以下の星蝕では、異なる遠距離2種の連続攻撃を2セット→異なる近接2種で2連撃。同じ攻撃はセットの境界でも連続しません。連撃の間隔が短くなり、弾速も上がります。近接の1発目をパリィすると2発目を中断できます。'));
   const list = element('ol');
   for (const pattern of BOSS_PATTERNS) {
     list.append(element('li', `${ pattern.name } — ${ pattern.description }`));
@@ -807,7 +799,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
   button.onclick = () => {
     requested = true;
     try {
-      patchButton.click();
+      waveStartButton.click();
     } finally {
       requested = false;
     }
@@ -1472,9 +1464,9 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
         effects: fx.fleeting.length,
         repeated,
         history: state?.history.slice(),
-        patch2: {
+        stamina: {
           maxStamina: world.player.maxStamina,
-          stunned: world.player.patch2StunRemaining || 0
+          stunned: world.player.stunRemaining || 0
         }
       };
     },
@@ -1485,15 +1477,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       const returnHome = session;
       session = false;
       teardownBattle();
-      for (const item of originals.reverse()) {
-        if (item.target[item.name] === item.replacement) {
-          if (item.descriptor) {
-            Object.defineProperty(item.target, item.name, item.descriptor);
-          } else {
-            delete item.target[item.name];
-          }
-        }
-      }
+      for (const remove of originals.reverse()) remove();
       const buttons = app.enemyPreview?.buttons;
       for (const node of navigationNodes) {
         const index = buttons?.indexOf(node);
@@ -1579,7 +1563,7 @@ async function launchServer() {
       }]
   });
   await server.listen();
-  console.log(`\nEMBER · Patch2 + ラスボスモード\nhttp://127.0.0.1:${ port }/game.html\n既存ファイルの変更なし。終了: Ctrl+C\n`);
+  console.log(`\nEMBER + ラスボスモード\nhttp://127.0.0.1:${ port }/game.html\n既存ファイルの変更なし。終了: Ctrl+C\n`);
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, async () => {
       await server.close();

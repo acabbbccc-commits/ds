@@ -1,3 +1,4 @@
+import { StaminaState } from '../src/combat/stamina-rules.js';
 import { CombatWorld } from '../src/combat/world.js';
 import { KNIGHT_ATTACKS } from '../src/data/knights.js';
 import { incomingParryCue } from '../src/combat/parry-timing.js';
@@ -50,6 +51,7 @@ export function auditParries({
           const cue = incomingParryCue(w);
           if (cue?.phase === 'ready' && cue.canInput) {
             const clone = Object.assign(Object.create(CombatWorld.prototype), structuredClone(w));
+            clone.staminaState = Object.assign(new StaminaState(clone), clone.staminaState);
             clone.drainEvents();
             const hp = clone.player.hp;
             clone.step(dt, {

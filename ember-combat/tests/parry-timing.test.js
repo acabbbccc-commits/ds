@@ -121,9 +121,6 @@ test('idle, missed, interrupted, unparryable and unavailable situations show no 
       w.player.shield = 'tower';
     },
     w => {
-      w.player.stamina = 0;
-    },
-    w => {
       w.player.hp = 0;
     },
     w => {

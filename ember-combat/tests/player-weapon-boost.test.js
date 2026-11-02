@@ -39,7 +39,7 @@ function moveFor(weapon, input, twoHand) {
 for (const weapon of weapons) {
   for (const twoHand of [false, true]) {
     for (const input of inputs) {
-      test(`${ weapon } ${ twoHand ? 'two' : 'one' } ${ input }: quarter timing and original power on every hit`, () => {
+      test(`${ weapon } ${ twoHand ? 'two' : 'one' } ${ input }: quarter timing and official power on every hit`, () => {
         const w = new CombatWorld({ weapon });
         const a = w.player;
         const id = moveFor(weapon, input, twoHand);
@@ -51,8 +51,9 @@ for (const weapon of weapons) {
         assert.equal(w.startMove(a, id), true);
         const d = a.data;
         near(a.duration, source.duration / 4, 'attack duration');
-        assert.equal(d.cost, source.player.cost);
-        near(d.ar, weaponAttack(weapon, 5) * (source.twoHanded ? 1.4 : 1) * (twoHand ? 1.08 : 1), 'attack power');
+        const halfPower = weapon === 'blackKnightSword' && id === 'blackKnight.combo';
+        assert.equal(d.cost, source.player.cost * (halfPower ? 1 : 2));
+        near(d.ar, weaponAttack(weapon, 5) * (source.twoHanded ? 1.4 : 1) * (twoHand ? 1.08 : 1) * (halfPower ? 0.5 : 1), 'attack power');
         const stages = source.sequence || [source];
         const windows = d.windows || [d];
         assert.equal(windows.length, stages.length);
@@ -146,7 +147,7 @@ for (const weapon of weapons) {
     }
   });
 }
-test('accelerated combos land every hit once with original AR at 120Hz', () => {
+test('accelerated combos land every hit once with official AR at 120Hz', () => {
   for (const weapon of weapons) {
     for (const id of new Set(Object.values(WEAPONS[weapon].inputMapping))) {
       const w = new CombatWorld({ weapon });
@@ -179,7 +180,7 @@ test('accelerated combos land every hit once with original AR at 120Hz', () => {
       }
       const hits = w.events.filter(e => e.type === 'hit');
       assert.equal(hits.length, source.sequence?.length || 1, id);
-      const expectedAR = WEAPONS[weapon].ar * (source.twoHanded ? 1.4 : 1) * (a.twoHand ? 1.08 : 1);
+      const expectedAR = WEAPONS[weapon].ar * (source.twoHanded ? 1.4 : 1) * (a.twoHand ? 1.08 : 1) * (weapon === 'blackKnightSword' && id === 'blackKnight.combo' ? 0.5 : 1);
       for (const hit of hits) {
         assert.equal(hit.damage, Math.round(damage(expectedAR, target.defense)), id);
       }
