@@ -1,27 +1,55 @@
-import { smooth, clamp, angleDelta, facing } from '../core/math.js';
+import {
+  smooth,
+  clamp,
+  angleDelta,
+  facing
+} from '../core/math.js';
 import { KNIGHT_ENEMIES } from '../data/knights.js';
+const PLAYER_TRACKING_WINDUP_RATIO = 0.65;
+const PLAYER_TURN_SPEED = 1.7;
+const KNIGHT_TRACKING_SECONDS = 0.24;
+const KNIGHT_TRACKING_WINDUP_RATIO = 0.4;
+const KNIGHT_TURN_SPEED = 0.8;
+const LUNGE_LEAD_SECONDS = 0.09;
+const LUNGE_DURATION_SECONDS = 0.25;
 
-// Forecast and simulation must turn before applying the same tick's root motion.
-export function attackAngle(attacker,target,time,dt,drill,lock){
-  if(attacker.player&&lock&&time<attacker.data.windup*.65)return attacker.angle+clamp(angleDelta(attacker.angle,facing(attacker,lock)),-dt*1.7,dt*1.7);
-  return KNIGHT_ENEMIES[attacker.type]&&!drill&&time<Math.min(.24,attacker.data.windup*.4)
-    ?attacker.angle+clamp(angleDelta(attacker.angle,facing(attacker,target)),-dt*.8,dt*.8):attacker.angle;
+function turnTowardTarget(attacker, target, deltaTime, turnSpeed) {
+  const maximumTurn = deltaTime * turnSpeed;
+  return attacker.angle + clamp(angleDelta(attacker.angle, facing(attacker, target)), -maximumTurn, maximumTurn);
 }
 
-// One timeline supplies root motion, contact tests, animation, and parry prediction.
-export function attackFrame(data,time) {
-  return data.windows?.findLast(w=>time>=(w.poseStart||0)) || data.windows?.[0] || data;
+export function attackAngle(attacker, target, time, deltaTime, drill, lockTarget) {
+  if (attacker.player && lockTarget && time < attacker.data.windup * PLAYER_TRACKING_WINDUP_RATIO) {
+    return turnTowardTarget(attacker, lockTarget, deltaTime, PLAYER_TURN_SPEED);
+  }
+  const trackingEnd = Math.min(KNIGHT_TRACKING_SECONDS, attacker.data.windup * KNIGHT_TRACKING_WINDUP_RATIO);
+  if (KNIGHT_ENEMIES[attacker.type] && !drill && time < trackingEnd) {
+    return turnTowardTarget(attacker, target, deltaTime, KNIGHT_TURN_SPEED);
+  }
+  return attacker.angle;
 }
-// The visible blade and the contact forecast use the identical horizontal sweep.
-// Keep legacy actors' trajectories unchanged.
-export function attackSweep(data,time){
-  const progress=clamp((time-data.windup)/data.active,0,1);
-  return (data.combo===0?1:-1)*((data.trajectory?.start??1.15)-(data.trajectory?.interpolation==='smooth'?smooth(progress):progress)*(data.spin?Math.PI*2:data.trajectory?.travel??2.3));
+
+export function attackFrame(attack, time) {
+  return attack.windows?.findLast(window => time >= (window.poseStart || 0)) || attack.windows?.[0] || attack;
 }
-export function attackRoot(data,time) {
-  const windows=data.windows||[data];
-  return (data.approach||0)*smooth(time/data.windup)+windows.reduce((sum,w)=>{
-    const rate=w.playbackRate||1;
-    return sum+w.lunge*smooth((time-(w.windup-.09/rate))/(.25/rate));
-  },0);
+
+export function attackSweep(attack, time) {
+  const progress = clamp((time - attack.windup) / attack.active, 0, 1);
+  const interpolatedProgress = attack.trajectory?.interpolation === 'smooth' ? smooth(progress) : progress;
+  const direction = attack.combo === 0 ? 1 : -1;
+  const startAngle = attack.trajectory?.start ?? 1.15;
+  const travelAngle = attack.spin ? Math.PI * 2 : attack.trajectory?.travel ?? 2.3;
+  return direction * (startAngle - interpolatedProgress * travelAngle);
+}
+
+export function attackRoot(attack, time) {
+  const approachDistance = (attack.approach || 0) * smooth(time / attack.windup);
+  const windows = attack.windows || [attack];
+  const lungeDistance = windows.reduce((total, window) => {
+    const playbackRate = window.playbackRate || 1;
+    const lungeStart = window.windup - LUNGE_LEAD_SECONDS / playbackRate;
+    const lungeDuration = LUNGE_DURATION_SECONDS / playbackRate;
+    return total + window.lunge * smooth((time - lungeStart) / lungeDuration);
+  }, 0);
+  return approachDistance + lungeDistance;
 }

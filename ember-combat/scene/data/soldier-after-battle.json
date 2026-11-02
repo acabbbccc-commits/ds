@@ -1,0 +1,21 @@
+{
+  "id": "soldier-after-battle",
+  "title": "戦いのあとで",
+  "description": "剣を下ろした二人が、篝火へ向かう道で交わす言葉。",
+  "environment": "courtyard",
+  "camera": {
+    "position": [-0.7, 2.85, 7.5],
+    "target": [0, 1.05, 0],
+    "fov": 44
+  },
+  "characters": {
+    "player": { "name": "プレイヤー", "model": "player", "position": [-1.3, 0, 0.25], "lookAt": "soldier" },
+    "soldier": { "name": "亡者兵士", "model": "hollowSoldier", "position": [1.3, 0, -0.15], "lookAt": "player" }
+  },
+  "dialogue": [
+    { "speaker": "player", "text": "ようやく静かになったな。もう剣を構えなくてもいい。" },
+    { "speaker": "soldier", "text": "ああ……この静けさは、ずいぶん久しぶりだ。" },
+    { "speaker": "player", "text": "少し休もう。あの篝火なら、まだ暖かいはずだ。" },
+    { "speaker": "soldier", "text": "先に行ってくれ。火の明かりを目印に、私も追いつく。" }
+  ]
+}

@@ -1,12 +1,23 @@
-export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-export const lerp = (a, b, t) => a + (b - a) * t;
-export const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
-export const angleDelta = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
-export const facing = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
-export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-export const forward = angle => ({ x: Math.sin(angle), z: Math.cos(angle) });
-export function segmentDistance(p, a, b) {
-  const dx = b.x - a.x, dz = b.z - a.z;
-  const t = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-  return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t);
+export const clamp = (value, minimum, maximum) => Math.max(minimum, Math.min(maximum, value));
+export const lerp = (start, end, progress) => start + (end - start) * progress;
+
+export function smooth(progress) {
+  const clampedProgress = clamp(progress, 0, 1);
+  return clampedProgress * clampedProgress * (3 - 2 * clampedProgress);
+}
+export const angleDelta = (fromAngle, toAngle) => Math.atan2(Math.sin(toAngle - fromAngle), Math.cos(toAngle - fromAngle));
+export const facing = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
+export const distance = (first, second) => Math.hypot(first.x - second.x, first.z - second.z);
+export const forward = angle => ({
+  x: Math.sin(angle),
+  z: Math.cos(angle)
+});
+
+export function segmentDistance(point, start, end) {
+  const segmentX = end.x - start.x;
+  const segmentZ = end.z - start.z;
+  const lengthSquared = segmentX * segmentX + segmentZ * segmentZ;
+  const projection = ((point.x - start.x) * segmentX + (point.z - start.z) * segmentZ) / (lengthSquared || 1);
+  const progress = clamp(projection, 0, 1);
+  return Math.hypot(point.x - start.x - segmentX * progress, point.z - start.z - segmentZ * progress);
 }

@@ -1,0 +1,21 @@
+{
+  "id": "soldier-crossroads",
+  "title": "城門での出会い",
+  "description": "道を探すプレイヤーと、城門を守り続ける亡者兵士。",
+  "environment": "courtyard",
+  "camera": {
+    "position": [0.6, 3.1, 7.8],
+    "target": [0, 1.05, 0],
+    "fov": 42
+  },
+  "characters": {
+    "player": { "name": "プレイヤー", "model": "player", "position": [-1.35, 0, 0], "lookAt": "soldier" },
+    "soldier": { "name": "亡者兵士", "model": "hollowSoldier", "position": [1.35, 0, 0], "lookAt": "player" }
+  },
+  "dialogue": [
+    { "speaker": "player", "text": "この先へ進みたい。門を通してくれないか？" },
+    { "speaker": "soldier", "text": "門はとうに開いている。だが、帰ってきた者は見ていない。" },
+    { "speaker": "player", "text": "それでも行くよ。君は、ここで誰を待っている？" },
+    { "speaker": "soldier", "text": "……忘れてしまった。お前は、自分の行き先を忘れるな。" }
+  ]
+}

@@ -1,34 +1,53 @@
-import {test} from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
-import {CombatWorld} from '../src/combat/world.js';
-import {Rig} from '../src/render/rig.js';
-import {WEAPONS,SHIELDS} from '../src/data/weapons.js';
-import {attackFrame} from '../src/combat/attack-motion.js';
-const baseline=JSON.parse(await readFile(new URL('../qa/equipment-motion/baseline-comparison.json',import.meta.url),'utf8'));
-test('58 enemy actions preserve timings, powers and poses except recorded grip and floor corrections',()=>{
-  assert.equal(baseline.rows.length,58);
-  for(const row of baseline.rows){
-    const w=new CombatWorld({encounter:row.type}),a=w.enemies[0];a.id=row.actorId;
-    if(row.type==='blackKnight')w.startBlackKnightAttack(a,row.id);else w.startKnightAttack(a,row.id);
-    assert.equal(SHIELDS[a.shield].cut,row.beforeShield.cut);assert.equal(SHIELDS[a.shield].stability,row.beforeShield.stability);
-    for(const [key,value] of Object.entries(row.before))assert.equal(a.data[key],value,`${row.type}/${row.id}: ${key}`);
-    const rig=new Rig(a);
-    for(const pose of row.poses){a.time=pose.time;rig.update(0,pose.time);
-      for(const [key,expected] of Object.entries(pose.before))for(const field of ['position','quaternion']){
-        const delta=Math.max(...rig[key][field].toArray().map((value,i)=>Math.abs(value-expected[field][i])));
-        if(delta>1e-6&&a.twoHand&&(['rArm','rElbow','lArm','lElbow','weapon'].includes(key)&&field==='quaternion'||key==='shield')){
-          // User approved bilateral grip corrections on 2026-10-28. Torso,
-          // legs, knees, clocks and attack powers still match the baseline.
-          rig.root.updateMatrixWorld(true);
-          const grip=rig.weapon.localToWorld(new THREE.Vector3(...WEAPONS[a.weapon].grip.offhand));
-          assert.ok(rig.lHand.getWorldPosition(new THREE.Vector3()).distanceTo(grip)<1e-6);
-          assert.equal(rig.shield.parent,rig.shieldBack);
-        }else if(delta>1e-6&&key==='weapon'&&field==='quaternion'&&['overhead','underhand'].includes(attackFrame(a.data,a.time).motion)){
-          rig.root.updateMatrixWorld(true);const tip=rig.weapon.localToWorld(new THREE.Vector3(0,0,WEAPONS[a.weapon].length));assert.ok(tip.y>=a.y+.02,'normalized-scale floor correction must keep the blade above ground');
-        }else assert.ok(delta<=1e-6,`${row.type}/${row.id}/${pose.phase}: ${key}.${field} changed by ${delta}`);
+import { CombatWorld } from '../src/combat/world.js';
+import { Rig } from '../src/render/rig.js';
+import {
+  WEAPONS,
+  SHIELDS
+} from '../src/data/weapons.js';
+import { attackFrame } from '../src/combat/attack-motion.js';
+const baseline = JSON.parse(await readFile(new URL('../qa/equipment-motion/baseline-comparison.json', import.meta.url), 'utf8'));
+test('58 enemy actions preserve timings, powers and poses except recorded grip and floor corrections', () => {
+  assert.equal(baseline.rows.length, 58);
+  for (const row of baseline.rows) {
+    const w = new CombatWorld({ encounter: row.type });
+    const a = w.enemies[0];
+    a.id = row.actorId;
+    if (row.type === 'blackKnight') {
+      w.startBlackKnightAttack(a, row.id);
+    } else {
+      w.startKnightAttack(a, row.id);
+    }
+    assert.equal(SHIELDS[a.shield].cut, row.beforeShield.cut);
+    assert.equal(SHIELDS[a.shield].stability, row.beforeShield.stability);
+    for (const [key, value] of Object.entries(row.before)) {
+      assert.equal(a.data[key], value, `${ row.type }/${ row.id }: ${ key }`);
+    }
+    const rig = new Rig(a);
+    for (const pose of row.poses) {
+      a.time = pose.time;
+      rig.update(0, pose.time);
+      for (const [key, expected] of Object.entries(pose.before)) {
+        for (const field of ['position', 'quaternion']) {
+          const delta = Math.max(...rig[key][field].toArray().map((value, i) => Math.abs(value - expected[field][i])));
+          if (delta > 0.000001 && a.twoHand && (['rArm', 'rElbow', 'lArm', 'lElbow', 'weapon'].includes(key) && field === 'quaternion' || key === 'shield')) {
+            rig.root.updateMatrixWorld(true);
+            const grip = rig.weapon.localToWorld(new THREE.Vector3(...WEAPONS[a.weapon].grip.offhand));
+            assert.ok(rig.lHand.getWorldPosition(new THREE.Vector3()).distanceTo(grip) < 0.000001);
+            assert.equal(rig.shield.parent, rig.shieldBack);
+          } else if (delta > 0.000001 && key === 'weapon' && field === 'quaternion' && ['overhead', 'underhand'].includes(attackFrame(a.data, a.time).motion)) {
+            rig.root.updateMatrixWorld(true);
+            const tip = rig.weapon.localToWorld(new THREE.Vector3(0, 0, WEAPONS[a.weapon].length));
+            assert.ok(tip.y >= a.y + 0.02, 'normalized-scale floor correction must keep the blade above ground');
+          } else {
+            assert.ok(delta <= 0.000001, `${ row.type }/${ row.id }/${ pose.phase }: ${ key }.${ field } changed by ${ delta }`);
+          }
+        }
       }
-    }rig.dispose();
+    }
+    rig.dispose();
   }
 });

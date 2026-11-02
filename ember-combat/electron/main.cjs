@@ -1,7 +1,6 @@
-const { app, BrowserWindow, dialog, Menu } = require('electron');
+const {app, BrowserWindow, dialog, Menu} = require('electron');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
-
+const {pathToFileURL} = require('node:url');
 const entryPath = path.join(__dirname, '..', 'dist', 'index.html');
 const entryUrl = pathToFileURL(entryPath).href;
 
@@ -17,14 +16,15 @@ function createWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: true,
-    },
+      sandbox: true
+    }
   });
-
   window.once('ready-to-show', () => window.show());
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => {
-    if (url !== entryUrl) event.preventDefault();
+    if (url !== entryUrl) {
+      event.preventDefault();
+    }
   });
   window.webContents.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && input.key === 'F11' && !input.isAutoRepeat) {
@@ -32,24 +32,26 @@ function createWindow() {
       window.setFullScreen(!window.isFullScreen());
     }
   });
-
   window.loadFile(entryPath).catch(error => {
-    // Chromium cancels the original load when the page is reloaded while starting.
-    if (error.code === 'ERR_ABORTED') return;
+    if (error.code === 'ERR_ABORTED') {
+      return;
+    }
     dialog.showErrorBox('EMBERを起動できませんでした', error.message);
     app.exit(1);
   });
 }
-
 app.whenReady().then(() => {
   app.setAppUserModelId('com.embercombat.study');
   Menu.setApplicationMenu(null);
   createWindow();
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow();
+    }
   });
 });
-
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
 });

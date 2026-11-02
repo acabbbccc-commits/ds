@@ -1,9 +1,12 @@
 import * as THREE from 'three';
-import { angleDelta, clamp, facing, lerp, smooth } from '../core/math.js';
+import {
+  angleDelta,
+  clamp,
+  facing,
+  lerp,
+  smooth
+} from '../core/math.js';
 
-// Reference: ds1_combat.mp4, 04:22–04:31 and 07:54–07:56.
-// Close lock-on frames the player low in the foreground and looks down into
-// the space between the fighters, rather than looking level over the shoulder.
 export class CombatCamera {
   constructor(camera) {
     this.camera = camera;
@@ -12,66 +15,63 @@ export class CombatCamera {
     this.aim = new THREE.Vector3();
     this.reset();
   }
-
   reset(world) {
     this.yaw = Math.PI;
-    this.pitch = .32;
+    this.pitch = 0.32;
     this.distance = 4.6;
-    const p = world?.player || { x: 0, y: 0, z: 4 };
-    this.focus.set(p.x, p.y + 1.15, p.z);
-    this.camera.position.set(p.x, p.y + 1.55 + Math.sin(this.pitch) * this.distance, p.z + this.distance);
+    const player = world?.player || {
+      x: 0,
+      y: 0,
+      z: 4
+    };
+    this.focus.set(player.x, player.y + 1.15, player.z);
+    this.camera.position.set(player.x, player.y + 1.55 + Math.sin(this.pitch) * this.distance, player.z + this.distance);
     this.camera.lookAt(this.focus);
   }
-
-  update(dt, clock, world, input, title = false, shake = 0) {
-    const p = world.player;
-    const critical = p.state === 'critical';
-    const locked = title ? null : (world.lock || (critical ? p.data?.target : null));
+  update(deltaTime, clock, world, input, title = false, shake = 0) {
+    const player = world.player;
+    const critical = player.state === 'critical';
+    const locked = title ? null : world.lock || (critical ? player.data?.target : null);
     let distance = 4.6;
-    this.aim.set(p.x, p.y + 1.15, p.z);
-
+    this.aim.set(player.x, player.y + 1.15, player.z);
     if (title) {
-      this.yaw = Math.PI + .30 + Math.sin(clock * .09) * .12;
-      this.pitch = .27;
+      this.yaw = Math.PI + 0.3 + Math.sin(clock * 0.09) * 0.12;
+      this.pitch = 0.27;
       distance = 7.1;
       this.aim.x -= 1.15;
-      this.aim.y = .95;
+      this.aim.y = 0.95;
     } else if (locked) {
-      const gap = Math.hypot(locked.x - p.x, locked.z - p.z);
-      const close = 1 - smooth((gap - 1.2) / 3.8);
-      // At contact, tiny position changes must not flip the camera by 180°.
-      if (gap > .35) this.yaw += angleDelta(this.yaw, facing(p, locked)) * (1 - Math.exp(-dt * 6));
-      this.pitch = lerp(this.pitch, lerp(.30, .65, close), 1 - Math.exp(-dt * 4));
-      distance = lerp(5.6, 4.0, close);
-      // Aim between the actors; cap the lead so distant targets don't push
-      // the player out of frame. Include their relative elevation on ramps.
-      const lead = clamp(gap * .5, .9, 2.2);
-      const bearing = gap > .35 ? facing(p, locked) : this.yaw;
-      this.aim.x += Math.sin(bearing) * lead;
-      this.aim.z += Math.cos(bearing) * lead;
-      this.aim.y = p.y + lerp(1.15, 1.4, close);
-      this.aim.y += clamp(locked.y - p.y, -2, 3) * .4;
+      const targetDistance = Math.hypot(locked.x - player.x, locked.z - player.z);
+      const proximityBlend = 1 - smooth((targetDistance - 1.2) / 3.8);
+      if (targetDistance > 0.35) {
+        this.yaw += angleDelta(this.yaw, facing(player, locked)) * (1 - Math.exp(-deltaTime * 6));
+      }
+      this.pitch = lerp(this.pitch, lerp(0.3, 0.65, proximityBlend), 1 - Math.exp(-deltaTime * 4));
+      distance = lerp(5.6, 4, proximityBlend);
+      const lookAheadDistance = clamp(targetDistance * 0.5, 0.9, 2.2);
+      const bearing = targetDistance > 0.35 ? facing(player, locked) : this.yaw;
+      this.aim.x += Math.sin(bearing) * lookAheadDistance;
+      this.aim.z += Math.cos(bearing) * lookAheadDistance;
+      this.aim.y = player.y + lerp(1.15, 1.4, proximityBlend);
+      this.aim.y += clamp(locked.y - player.y, -2, 3) * 0.4;
     } else {
-      this.yaw -= (input?.camera?.x || 0) * dt * 2.2;
-      this.pitch = clamp(this.pitch + (input?.camera?.y || 0) * dt, .05, .85);
+      this.yaw -= (input?.camera?.x || 0) * deltaTime * 2.2;
+      this.pitch = clamp(this.pitch + (input?.camera?.y || 0) * deltaTime, 0.05, 0.85);
     }
-
-    if (critical) distance = 3.8;
-    const follow = 1 - Math.exp(-dt * 7);
-    this.distance = lerp(this.distance, distance, follow);
-    this.desired.set(
-      p.x - Math.sin(this.yaw) * this.distance,
-      p.y + 1.55 + Math.sin(this.pitch) * this.distance,
-      p.z - Math.cos(this.yaw) * this.distance,
-    );
+    if (critical) {
+      distance = 3.8;
+    }
+    const followBlend = 1 - Math.exp(-deltaTime * 7);
+    this.distance = lerp(this.distance, distance, followBlend);
+    this.desired.set(player.x - Math.sin(this.yaw) * this.distance, player.y + 1.55 + Math.sin(this.pitch) * this.distance, player.z - Math.cos(this.yaw) * this.distance);
     this.desired.x = clamp(this.desired.x, -11.6, 11.6);
     this.desired.z = clamp(this.desired.z, -11.6, 11.6);
-    this.desired.y = Math.max(this.desired.y, world.ground(this.desired.x, this.desired.z) + .65);
-    this.camera.position.lerp(this.desired, follow);
-    this.focus.lerp(this.aim, follow);
+    this.desired.y = Math.max(this.desired.y, world.ground(this.desired.x, this.desired.z) + 0.65);
+    this.camera.position.lerp(this.desired, followBlend);
+    this.focus.lerp(this.aim, followBlend);
     this.aim.copy(this.focus);
-    this.aim.x += (Math.random() - .5) * shake;
-    this.aim.y += (Math.random() - .5) * shake;
+    this.aim.x += (Math.random() - 0.5) * shake;
+    this.aim.y += (Math.random() - 0.5) * shake;
     this.camera.lookAt(this.aim);
     this.camera.updateMatrixWorld();
   }

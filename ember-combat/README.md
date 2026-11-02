@@ -31,6 +31,10 @@ npm test
 npm run build
 ```
 
+`npm test` で装備カタログ、戦闘・入力・成長、固定時間刻みの入力保持、Patch2の段階別ST支払い・スタン・無料パリィと致命・UIの着脱、ボスの弾道判定とモデル変換、会話シーン、配布用バンドルの生成をコードテストで確認できます。ブラウザやElectronの起動は不要です。
+
+実行前に自作JavaScript/CSSの構文とコメント残存を検査します。`npm run check:source` でこの検査だけを実行できます。URL、文字列、正規表現、テストデータ内のコメント風の文字列は保持します。状態異常と回復、回復・消耗品・キック・致命の発動時刻、セーブ復元時の不正値、粒子の寿命とリソース解放もNodeテストで検証します。
+
 編集用HTMLは `game.html` です。`npm run build` が `dist/` とルート `index.html`・`assets/` を更新します。配布用JavaScriptはthree.jsを含む通常のスクリプトにまとめ、HTML解析後に実行するため、`file://` でも起動できます。ビルド後はブラウザを再読み込みしてください。静的サーバーで `game.html` にアクセスすると `index.html` へ移動します。
 
 ## Windows用exe
@@ -161,4 +165,4 @@ HP・外見・攻撃の特徴はネット資料を照合。モデルと動作時
 
 攻撃開始は `world.startMove(actor, moveId)`、装備交換は `world.equip(actor, changes)`。武器→技→各段のモーションが解決できない場合は、日本語の診断パネルを出して戦闘を停止します。`npm test` とビルド前にも全カタログを検証します。
 
-`npm run qa:equipment` は隔離Chromiumで装備・技・パリィを検証します。`qa:equipment:static` と `qa:equipment:inputs` で分割実行もできます。実装作業は完了し、残りの最終QAはユーザーの手動テストへ引き継ぎました。[実装とID対応](docs/equipment-motion-implementation-results.md)、[QA結果](qa/equipment-motion/RESULTS.md)、[手動テスト手順](qa/equipment-motion/MANUAL-TEST.md)を参照してください。
+装備と技の整合性、入力・パリィ境界、着脱・セーブ復元の回帰は `npm test` で検証します。`npm run qa:equipment` は隔離Chromiumでの画面記録用で、`qa:equipment:static` と `qa:equipment:inputs` に分割できます。過去の資料照合記録は[実装とID対応](docs/equipment-motion-implementation-results.md)、[QA結果](qa/equipment-motion/RESULTS.md)、[実操作手順](qa/equipment-motion/MANUAL-TEST.md)を参照してください。

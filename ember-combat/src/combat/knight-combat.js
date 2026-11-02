@@ -1,61 +1,173 @@
-import { KNIGHT_ENEMIES, KNIGHT_ATTACKS, knightAttack } from '../data/knights.js';
-import { clamp, angleDelta, distance, facing, forward, segmentDistance } from '../core/math.js';
+import {
+  KNIGHT_ENEMIES,
+  KNIGHT_ATTACKS,
+  knightAttack
+} from '../data/knights.js';
+import {
+  clamp,
+  angleDelta,
+  distance,
+  facing,
+  forward,
+  segmentDistance
+} from '../core/math.js';
 
-export function startKnightAttack(world,a,id){
-  return world.startKnightAttack(a,id);
+export function startKnightAttack(world, knight, id) {
+  return world.startKnightAttack(knight, id);
 }
 
-export function knightAI(world,a,dt){
-  const spec=KNIGHT_ENEMIES[a.type],drill=world.enemyDrill;
-  if(drill?.mode==='repeat'){
-    a.speed=0;if(!world.available(a))return;
-    if(!KNIGHT_ATTACKS[a.type][drill.attack]){a.guard=drill.attack==='@guard';a.state=a.guard?'guard':'idle';return;}
-    a.brain-=dt;if(a.brain<=0){
-      // A repeat resets the demonstrator only; the player retains full combat controls.
-      a.x=0;a.z=0;a.y=world.ground(0,0);a.angle=0;
-      startKnightAttack(world,a,drill.attack);a.brain=1.0;
-    }return;
+export function knightAI(world, knight, deltaTime) {
+  const knightDefinition = KNIGHT_ENEMIES[knight.type];
+  const drill = world.enemyDrill;
+  if (drill?.mode === 'repeat') {
+    knight.speed = 0;
+    if (!world.available(knight)) {
+      return;
+    }
+    if (!KNIGHT_ATTACKS[knight.type][drill.attack]) {
+      knight.guard = drill.attack === '@guard';
+      knight.state = knight.guard ? 'guard' : 'idle';
+      return;
+    }
+    knight.brain -= deltaTime;
+    if (knight.brain <= 0) {
+      knight.x = 0;
+      knight.z = 0;
+      knight.y = world.ground(0, 0);
+      knight.angle = 0;
+      startKnightAttack(world, knight, drill.attack);
+      knight.brain = 1;
+    }
+    return;
   }
-  if(!world.available(a)||world.player.hp<=0)return;
-  const reachScale=spec.legacyScale;
-  const d=distance(a,world.player)*reachScale,turn=angleDelta(a.angle,facing(a,world.player));
-  a.angle+=clamp(turn,-dt*(spec.family==='heavy'?1.3:2.5),dt*(spec.family==='heavy'?1.3:2.5));
-  a.brain-=dt;a.speed=0;a.guard=false;if(d>23)return;
-  if(a.ranged){
-    if(d<3.7){startKnightAttack(world,a,'switchMelee');a.brain=.5;return;}
-    if(a.brain<=0&&Math.abs(turn)<.18){startKnightAttack(world,a,a.type==='silverGreatbow'?'greatShot':'shot');a.brain=1.2;return;}
-  }else{
-    if(a.brain<=0&&Math.abs(turn)<.45){
+  if (!world.available(knight) || world.player.hp <= 0) {
+    return;
+  }
+  const reachScale = knightDefinition.legacyScale;
+  const scaledPlayerDistance = distance(knight, world.player) * reachScale;
+  const turn = angleDelta(knight.angle, facing(knight, world.player));
+  knight.angle += clamp(turn, -deltaTime * (knightDefinition.family === 'heavy' ? 1.3 : 2.5), deltaTime * (knightDefinition.family === 'heavy' ? 1.3 : 2.5));
+  knight.brain -= deltaTime;
+  knight.speed = 0;
+  knight.guard = false;
+  if (scaledPlayerDistance > 23) {
+    return;
+  }
+  if (knight.ranged) {
+    if (scaledPlayerDistance < 3.7) {
+      startKnightAttack(world, knight, 'switchMelee');
+      knight.brain = 0.5;
+      return;
+    }
+    if (knight.brain <= 0 && Math.abs(turn) < 0.18) {
+      startKnightAttack(world, knight, knight.type === 'silverGreatbow' ? 'greatShot' : 'shot');
+      knight.brain = 1.2;
+      return;
+    }
+  } else {
+    if (knight.brain <= 0 && Math.abs(turn) < 0.45) {
       let pool;
-      if(spec.family==='heavy')pool=d>3.8&&d<7?['charge']:d<3.3?['swing','doubleSwing','slam','bash']:[];
-      else if(a.type==='balderRapier')pool=d<2.8?['quickThrust','doubleThrust','parryStance']:[];
-      else if(a.type==='silverSpear')pool=d>4&&d<8?['lunge']:d<4?['triplePoke','spin','spinThrust','slowSpin','shieldPierce',...(d<1.8?['bash']:[])]:[];
-      else if(spec.family==='silver')pool=d>3.7&&d<8?['runningSlash']:d<3?['thrust','rightSlash','tripleSlash','bashThrust','shieldPierce',...(d<1.7?['bash']:[])]:[];
-      else pool=d<2.8?['thrust','doubleThrust','heavySlash','doubleSlash','tripleSlash',...(d<1.65?['bash']:[])]:[];
-      if(pool.length){const id=pool[(a.attackCycle||0)%pool.length];a.attackCycle=(a.attackCycle||0)+1;startKnightAttack(world,a,id);a.brain=.75;return;}
+      if (knightDefinition.family === 'heavy') {
+        pool = scaledPlayerDistance > 3.8 && scaledPlayerDistance < 7 ? ['charge'] : scaledPlayerDistance < 3.3 ? ['swing', 'doubleSwing', 'slam', 'bash'] : [];
+      } else if (knight.type === 'balderRapier') {
+        pool = scaledPlayerDistance < 2.8 ? ['quickThrust', 'doubleThrust', 'parryStance'] : [];
+      } else if (knight.type === 'silverSpear') {
+        pool = scaledPlayerDistance > 4 && scaledPlayerDistance < 8 ? ['lunge'] : scaledPlayerDistance < 4 ? [
+          'triplePoke',
+          'spin',
+          'spinThrust',
+          'slowSpin',
+          'shieldPierce',
+          ...scaledPlayerDistance < 1.8 ? ['bash'] : []
+        ] : [];
+      } else if (knightDefinition.family === 'silver') {
+        pool = scaledPlayerDistance > 3.7 && scaledPlayerDistance < 8 ? ['runningSlash'] : scaledPlayerDistance < 3 ? [
+          'thrust',
+          'rightSlash',
+          'tripleSlash',
+          'bashThrust',
+          'shieldPierce',
+          ...scaledPlayerDistance < 1.7 ? ['bash'] : []
+        ] : [];
+      } else {
+        pool = scaledPlayerDistance < 2.8 ? [
+          'thrust',
+          'doubleThrust',
+          'heavySlash',
+          'doubleSlash',
+          'tripleSlash',
+          ...scaledPlayerDistance < 1.65 ? ['bash'] : []
+        ] : [];
+      }
+      if (pool.length) {
+        const id = pool[(knight.attackCycle || 0) % pool.length];
+        knight.attackCycle = (knight.attackCycle || 0) + 1;
+        startKnightAttack(world, knight, id);
+        knight.brain = 0.75;
+        return;
+      }
     }
-    const hold=a.type==='silverSpear'?2.7:spec.family==='heavy'?2.0:1.65;
-    if(d>hold){const f=forward(a.angle);a.speed=spec.family==='heavy'?.85:d>6?2.0:1.25;a.x+=f.x*a.speed*dt;a.z+=f.z*a.speed*dt;}
-    a.guard=a.hasShield&&a.stamina>20&&d<4&&Math.sin(world.clock*.9+a.id)>.2;
-  }
-  a.state=a.guard?'guard':'idle';
-}
-export function launchProjectile(world,a,data){
-  const f=forward(a.angle),height=data.projectile==='greatArrow'?1.55:1.22;
-  const projectile={id:world.nextProjectileId++,owner:a,kind:data.projectile,x:a.x+f.x*.65,z:a.z+f.z*.65,y:a.y+height,
-    angle:a.angle,vx:f.x*data.projectileSpeed,vz:f.z*data.projectileSpeed,age:0,life:3,data:{...data,hit:new Set()},length:data.projectile==='greatArrow'?1.65:.55};
-  world.projectiles.push(projectile);world.emit('projectileFired',a,{projectile:projectile.kind});
-}
-export function updateProjectiles(world,dt){
-  for(const b of world.projectiles){
-    const last={x:b.x,z:b.z};b.x+=b.vx*dt;b.z+=b.vz*dt;b.age+=dt;
-    const p=world.player;
-    if(p.hp>0&&!b.data.hit.has(p.id)&&segmentDistance(p,last,b)<.38&&b.y>p.y+.12&&b.y<p.y+1.95){
-      // The point of impact determines the shield-facing check even if the shooter has moved.
-      const from={...b.owner,x:last.x,z:last.z,angle:b.angle};
-      world.hit(from,p,b.data);b.data.hit.add(p.id);b.age=b.life;
+    const hold = knight.type === 'silverSpear' ? 2.7 : knightDefinition.family === 'heavy' ? 2 : 1.65;
+    if (scaledPlayerDistance > hold) {
+      const direction = forward(knight.angle);
+      knight.speed = knightDefinition.family === 'heavy' ? 0.85 : scaledPlayerDistance > 6 ? 2 : 1.25;
+      knight.x += direction.x * knight.speed * deltaTime;
+      knight.z += direction.z * knight.speed * deltaTime;
     }
-    if(world.ground(b.x,b.z)>b.y)b.age=b.life;
+    knight.guard = knight.hasShield && knight.stamina > 20 && scaledPlayerDistance < 4 && Math.sin(world.clock * 0.9 + knight.id) > 0.2;
   }
-  world.projectiles=world.projectiles.filter(b=>b.age<b.life&&Math.abs(b.x)<13&&Math.abs(b.z)<13);
+  knight.state = knight.guard ? 'guard' : 'idle';
+}
+
+export function launchProjectile(world, knight, data) {
+  const direction = forward(knight.angle);
+  const height = data.projectile === 'greatArrow' ? 1.55 : 1.22;
+  const projectile = {
+    id: world.nextProjectileId++,
+    owner: knight,
+    kind: data.projectile,
+    x: knight.x + direction.x * 0.65,
+    z: knight.z + direction.z * 0.65,
+    y: knight.y + height,
+    angle: knight.angle,
+    vx: direction.x * data.projectileSpeed,
+    vz: direction.z * data.projectileSpeed,
+    age: 0,
+    life: 3,
+    data: {
+      ...data,
+      hit: new Set()
+    },
+    length: data.projectile === 'greatArrow' ? 1.65 : 0.55
+  };
+  world.projectiles.push(projectile);
+  world.emit('projectileFired', knight, { projectile: projectile.kind });
+}
+
+export function updateProjectiles(world, deltaTime) {
+  for (const movingProjectile of world.projectiles) {
+    const last = {
+      x: movingProjectile.x,
+      z: movingProjectile.z
+    };
+    movingProjectile.x += movingProjectile.vx * deltaTime;
+    movingProjectile.z += movingProjectile.vz * deltaTime;
+    movingProjectile.age += deltaTime;
+    const player = world.player;
+    if (player.hp > 0 && !movingProjectile.data.hit.has(player.id) && segmentDistance(player, last, movingProjectile) < 0.38 && movingProjectile.y > player.y + 0.12 && movingProjectile.y < player.y + 1.95) {
+      const from = {
+        ...movingProjectile.owner,
+        x: last.x,
+        z: last.z,
+        angle: movingProjectile.angle
+      };
+      world.hit(from, player, movingProjectile.data);
+      movingProjectile.data.hit.add(player.id);
+      movingProjectile.age = movingProjectile.life;
+    }
+    if (world.ground(movingProjectile.x, movingProjectile.z) > movingProjectile.y) {
+      movingProjectile.age = movingProjectile.life;
+    }
+  }
+  world.projectiles = world.projectiles.filter(movingProjectile => movingProjectile.age < movingProjectile.life && Math.abs(movingProjectile.x) < 13 && Math.abs(movingProjectile.z) < 13);
 }

@@ -1,9 +1,15 @@
 import { distance } from '../core/math.js';
 
-// Shared by the live simulation and the incoming-contact forecast.
-export function separateActors(a,b) {
-  const d=distance(a,b);
-  if(d>=.7||d<=.001||Math.abs(a.y-b.y)>=.6)return;
-  const push=(.7-d)*.5,x=(a.x-b.x)/d,z=(a.z-b.z)/d;
-  a.x+=x*push;a.z+=z*push;b.x-=x*push;b.z-=z*push;
+export function separateActors(firstActor, secondActor) {
+  const separationDistance = distance(firstActor, secondActor);
+  if (separationDistance >= 0.7 || separationDistance <= 0.001 || Math.abs(firstActor.y - secondActor.y) >= 0.6) {
+    return;
+  }
+  const pushDistance = (0.7 - separationDistance) * 0.5;
+  const x = (firstActor.x - secondActor.x) / separationDistance;
+  const z = (firstActor.z - secondActor.z) / separationDistance;
+  firstActor.x += x * pushDistance;
+  firstActor.z += z * pushDistance;
+  secondActor.x -= x * pushDistance;
+  secondActor.z -= z * pushDistance;
 }

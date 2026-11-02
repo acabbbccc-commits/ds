@@ -1,0 +1,45 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {
+  BOSS_PATTERNS,
+  createWitchModel,
+  sweptDistance
+} from '../boss.js';
+test('a fast projectile crossing a stationary player is detected between its endpoints', () => {
+  assert.equal(sweptDistance(0, 0, -10, 0, 10, 0), 0);
+  assert.equal(sweptDistance(0, 2, -10, 0, 10, 0), 2);
+  assert.equal(sweptDistance(-12, 0, -10, 0, 10, 0), 2);
+  assert.equal(sweptDistance(3, 4, 0, 0, 0, 0), 5);
+});
+test('boss attack patterns have unique IDs and valid timing for the pattern selector', () => {
+  assert.equal(new Set(BOSS_PATTERNS.map(pattern => pattern.id)).size, BOSS_PATTERNS.length);
+  for (const pattern of BOSS_PATTERNS) {
+    assert.ok(pattern.windup > 0);
+    const duration = pattern.duration ?? pattern.windup + pattern.active + pattern.recovery;
+    assert.ok(duration > pattern.windup);
+    assert.ok(pattern.ar > 0);
+    assert.equal(typeof pattern.parryable, 'boolean');
+    assert.equal(Object.isFrozen(pattern), true);
+  }
+});
+test('the witch model animates finite transforms through casting, parry, victim and death states', () => {
+  const model = createWitchModel({ THREE });
+  for (const state of ['idle', 'attack', 'parried', 'victim', 'dead']) {
+    for (const time of [0, 0.5, 2]) {
+      model.userData.update(time, {
+        state,
+        time,
+        data: { windup: 1 }
+      }, { stage: state === 'attack' ? 'cast' : 'idle' });
+      model.updateMatrixWorld(true);
+      model.traverse(object => assert.ok(object.matrixWorld.elements.every(Number.isFinite), `${ state }/${ time }/${ object.type }`));
+    }
+  }
+  model.traverse(object => {
+    object.geometry?.dispose();
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      material?.dispose();
+    }
+  });
+});

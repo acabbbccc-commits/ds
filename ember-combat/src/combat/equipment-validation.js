@@ -1,69 +1,251 @@
-import {WEAPONS,SHIELDS,ENEMY_LOADOUTS} from '../data/weapons.js';
-import {ARMOR_SETS} from '../data/equipment.js';
-import {MOVES,ENEMY_ACTIONS} from '../data/moves.js';
-import {MOTIONS} from '../render/motion-registry.js';
-import {MODEL_REGISTRY} from '../render/equipment-models.js';
-import {attackFrame} from './attack-motion.js';
-import {EquipmentError,EquipmentValidationError} from './equipment-errors.js';
+import {
+  WEAPONS,
+  SHIELDS,
+  ENEMY_LOADOUTS
+} from '../data/weapons.js';
+import { ARMOR_SETS } from '../data/equipment.js';
+import {
+  MOVES,
+  ENEMY_ACTIONS
+} from '../data/moves.js';
+import { MOTIONS } from '../render/motion-registry.js';
+import { MODEL_REGISTRY } from '../render/equipment-models.js';
+import { attackFrame } from './attack-motion.js';
+import {
+  EquipmentError,
+  EquipmentValidationError
+} from './equipment-errors.js';
 
-const own=(catalog,id)=>Object.hasOwn(catalog,id)?catalog[id]:undefined;
-const context=(weaponId,moveId,options={})=>({weaponId,moveId,weapon:own(options.weapons||WEAPONS,weaponId),move:own(options.moves||MOVES,moveId),...options});
-function fail(code,c,field,motionId,stage){throw new EquipmentError(code,{...c,field,motionId,stage});}
-export function validateMove(moveId,options={}){
-  const c=context(options.weaponId,moveId,options),move=c.move;
-  if(!move)fail('MOVE_NOT_FOUND',c,'moveIds');
-  const registry=options.motions||MOTIONS;
-  const check=(d,stage)=>{
-    if(typeof d.motionId!=='string'||!d.motionId.trim())fail('MOVE_MOTION_MISSING',c,stage?'sequence.motionId':'motionId',d.motionId,stage);
-    if(typeof own(registry,d.motionId)!=='function')fail('MOTION_NOT_REGISTERED',c,'MOTIONS',d.motionId,stage);
+function readOwnCatalogEntry(catalog, entryId) {
+  return Object.hasOwn(catalog, entryId) ? catalog[entryId] : undefined;
+}
+
+function createValidationContext(weaponId, moveId, options = {}) {
+  return {
+    weaponId,
+    moveId,
+    weapon: readOwnCatalogEntry(options.weapons || WEAPONS, weaponId),
+    move: readOwnCatalogEntry(options.moves || MOVES, moveId),
+    ...options
   };
-  check(move);move.sequence?.forEach((stage,i)=>check(stage,i+1));return move;
 }
-export function validateWeapon(weaponId,options={}){
-  const c=context(weaponId,undefined,options),weapon=c.weapon;
-  if(!weapon)fail('WEAPON_NOT_FOUND',c,'weapon');
-  if(typeof own(MODEL_REGISTRY.weapon,weapon.modelId)!=='function')fail('EQUIPMENT_NOT_FOUND',c,'modelId',weapon.modelId);
-  if(!Array.isArray(weapon.moveIds)||!weapon.moveIds.length)fail('WEAPON_MOVESET_MISSING',c,'moveIds');
-  for(const hand of weapon.hands||[])if(!weapon.requiredMoves?.[hand]||!weapon.moveIds.includes(weapon.requiredMoves[hand]))fail('WEAPON_REQUIRED_MOVE_MISSING',c,`requiredMoves.${hand}`);
-  if(!weapon.hands?.length)fail('WEAPON_REQUIRED_MOVE_MISSING',c,'hands');
-  for(const id of weapon.moveIds)validateMove(id,{...options,weaponId});return weapon;
+
+function throwEquipmentError(code, context, field, motionId, stage) {
+  throw new EquipmentError(code, {
+    ...context,
+    field,
+    motionId,
+    stage
+  });
 }
-export function validateActorEquipment(actor,options={}){
-  validateWeapon(actor.weapon,{...options,actor});
-  for(const [id,catalog,field] of [[actor.shield,SHIELDS,'shield'],[actor.armorSet||'knight',ARMOR_SETS,'armorSet']])if(!catalog[id])throw new EquipmentError('EQUIPMENT_NOT_FOUND',{...options,actor,weaponId:actor.weapon,field,source:field==='shield'?'src/data/weapons.js':'src/data/equipment.js'});
-  for(const [entry,kind] of [[SHIELDS[actor.shield],'shield'],[ARMOR_SETS[actor.armorSet||'knight'],'armor']])if(typeof own(MODEL_REGISTRY[kind],entry.modelId)!=='function')throw new EquipmentError('EQUIPMENT_NOT_FOUND',{...options,actor,weaponId:actor.weapon,field:`${kind}.modelId`,motionId:entry.modelId});
-  return true;
+
+function validateMotionReference(definition, context, motionRegistry, missingField, stage) {
+  if (typeof definition.motionId !== 'string' || !definition.motionId.trim()) {
+    throwEquipmentError('MOVE_MOTION_MISSING', context, missingField, definition.motionId, stage);
+  }
+  if (typeof readOwnCatalogEntry(motionRegistry, definition.motionId) !== 'function') {
+    throwEquipmentError('MOTION_NOT_REGISTERED', context, 'MOTIONS', definition.motionId, stage);
+  }
 }
-export function validateAllowedMove(actor,moveId,options={}){
-  const w=validateWeapon(actor.weapon,{...options,actor}),move=validateMove(moveId,{...options,actor,weaponId:actor.weapon});
-  const exclusive=!actor.player&&Object.values(ENEMY_ACTIONS[actor.type]||{}).includes(moveId)&&move.weaponId===actor.weapon;
-  if(!w.moveIds.includes(moveId)&&!exclusive)fail('MOVE_NOT_ALLOWED_FOR_WEAPON',context(actor.weapon,moveId,{...options,actor}),'moveIds');
+
+export function validateMove(moveId, options = {}) {
+  const context = createValidationContext(options.weaponId, moveId, options);
+  const move = context.move;
+  if (!move) {
+    throwEquipmentError('MOVE_NOT_FOUND', context, 'moveIds');
+  }
+  const motionRegistry = options.motions || MOTIONS;
+  validateMotionReference(move, context, motionRegistry, 'motionId');
+  move.sequence?.forEach((stage, index) => {
+    validateMotionReference(stage, context, motionRegistry, 'sequence.motionId', index + 1);
+  });
   return move;
 }
-export function validateExecution(actor,options={}){
-  if(!actor.data.moveId)throw new EquipmentError('MOVE_NOT_FOUND',{...options,actor,weaponId:actor.weapon,field:'data.moveId'});
-  validateAllowedMove(actor,actor.data.moveId,options);
-  // Validate the actual execution as well as the catalog; an unexpectedly damaged
-  // later stage must stop before contact, even when the catalog remains intact.
-  const d=actor.data;
-  for(const [i,stage] of [d,...(d.windows||[])].entries()){
-    const c=context(actor.weapon,d.moveId,{...options,actor});
-    if(typeof stage.motionId!=='string'||!stage.motionId.trim())fail('MOVE_MOTION_MISSING',c,'data.motionId',stage.motionId,i||undefined);
-    if(typeof own(options.motions||MOTIONS,stage.motionId)!=='function')fail('MOTION_NOT_REGISTERED',c,'MOTIONS',stage.motionId,i||undefined);
-  }return true;
+
+export function validateWeapon(weaponId, options = {}) {
+  const context = createValidationContext(weaponId, undefined, options);
+  const weapon = context.weapon;
+  if (!weapon) {
+    throwEquipmentError('WEAPON_NOT_FOUND', context, 'weapon');
+  }
+  if (typeof readOwnCatalogEntry(MODEL_REGISTRY.weapon, weapon.modelId) !== 'function') {
+    throwEquipmentError('EQUIPMENT_NOT_FOUND', context, 'modelId', weapon.modelId);
+  }
+  if (!Array.isArray(weapon.moveIds) || !weapon.moveIds.length) {
+    throwEquipmentError('WEAPON_MOVESET_MISSING', context, 'moveIds');
+  }
+  for (const hand of weapon.hands || []) {
+    if (!weapon.requiredMoves?.[hand] || !weapon.moveIds.includes(weapon.requiredMoves[hand])) {
+      throwEquipmentError('WEAPON_REQUIRED_MOVE_MISSING', context, `requiredMoves.${ hand }`);
+    }
+  }
+  if (!weapon.hands?.length) {
+    throwEquipmentError('WEAPON_REQUIRED_MOVE_MISSING', context, 'hands');
+  }
+  for (const moveId of weapon.moveIds) {
+    validateMove(moveId, {
+      ...options,
+      weaponId
+    });
+  }
+  return weapon;
 }
-export function resolveMotion(data,time,options={}){
-  const d=attackFrame(data,time),fn=own(options.motions||MOTIONS,d.motionId);
-  if(typeof fn!=='function')throw new EquipmentError(d.motionId?'MOTION_NOT_REGISTERED':'MOVE_MOTION_MISSING',{...options,moveId:data.moveId,motionId:d.motionId,weaponId:options.actor?.weapon,field:'data.motionId'});
-  return fn;
+
+export function validateActorEquipment(actor, options = {}) {
+  validateWeapon(actor.weapon, {
+    ...options,
+    actor
+  });
+  const equipmentSlots = [
+    {
+      id: actor.shield,
+      catalog: SHIELDS,
+      field: 'shield',
+      modelKind: 'shield',
+      source: 'src/data/weapons.js'
+    },
+    {
+      id: actor.armorSet || 'knight',
+      catalog: ARMOR_SETS,
+      field: 'armorSet',
+      modelKind: 'armor',
+      source: 'src/data/equipment.js'
+    }
+  ];
+  for (const slot of equipmentSlots) {
+    if (!slot.catalog[slot.id]) {
+      throw new EquipmentError('EQUIPMENT_NOT_FOUND', {
+        ...options,
+        actor,
+        weaponId: actor.weapon,
+        field: slot.field,
+        source: slot.source
+      });
+    }
+  }
+  for (const slot of equipmentSlots) {
+    const definition = slot.catalog[slot.id];
+    if (typeof readOwnCatalogEntry(MODEL_REGISTRY[slot.modelKind], definition.modelId) !== 'function') {
+      throw new EquipmentError('EQUIPMENT_NOT_FOUND', {
+        ...options,
+        actor,
+        weaponId: actor.weapon,
+        field: `${ slot.modelKind }.modelId`,
+        motionId: definition.modelId
+      });
+    }
+  }
+  return true;
 }
-export function validateCatalog(options={}){
-  const errors=[];
-  for(const id of Object.keys(options.weapons||WEAPONS))try{validateWeapon(id,{phase:'initialize',...options});}catch(e){errors.push(e);}
-  for(const id of Object.keys(options.moves||MOVES))try{validateMove(id,{phase:'initialize',...options});}catch(e){errors.push(e);}
-  for(const [type,loadout] of Object.entries(ENEMY_LOADOUTS))try{validateActorEquipment({type,...loadout,armorSet:loadout.armor},{phase:'initialize',...options});}catch(e){errors.push(e);}
-  for(const shield of Object.keys(SHIELDS))try{validateActorEquipment({weapon:'sword',shield,armorSet:'knight'},{phase:'initialize',...options});}catch(e){errors.push(e);}
-  for(const armorSet of Object.keys(ARMOR_SETS))try{validateActorEquipment({weapon:'sword',shield:'kite',armorSet},{phase:'initialize',...options});}catch(e){errors.push(e);}
-  if(errors.length)throw new EquipmentValidationError(errors);
-  return {weapons:Object.keys(options.weapons||WEAPONS).length,moves:Object.keys(options.moves||MOVES).length,stages:Object.values(options.moves||MOVES).reduce((n,m)=>n+(m.sequence?.length||1),0),motions:Object.keys(options.motions||MOTIONS).length};
+
+export function validateAllowedMove(actor, moveId, options = {}) {
+  const weapon = validateWeapon(actor.weapon, {
+    ...options,
+    actor
+  });
+  const move = validateMove(moveId, {
+    ...options,
+    actor,
+    weaponId: actor.weapon
+  });
+  const isEnemyExclusiveMove = !actor.player && Object.values(ENEMY_ACTIONS[actor.type] || {}).includes(moveId) && move.weaponId === actor.weapon;
+  if (!weapon.moveIds.includes(moveId) && !isEnemyExclusiveMove) {
+    throwEquipmentError('MOVE_NOT_ALLOWED_FOR_WEAPON', createValidationContext(actor.weapon, moveId, {
+      ...options,
+      actor
+    }), 'moveIds');
+  }
+  return move;
+}
+
+export function validateExecution(actor, options = {}) {
+  if (!actor.data.moveId) {
+    throw new EquipmentError('MOVE_NOT_FOUND', {
+      ...options,
+      actor,
+      weaponId: actor.weapon,
+      field: 'data.moveId'
+    });
+  }
+  validateAllowedMove(actor, actor.data.moveId, options);
+  const execution = actor.data;
+  const motionRegistry = options.motions || MOTIONS;
+  for (const [index, stage] of [
+      execution,
+      ...execution.windows || []
+    ].entries()) {
+    const context = createValidationContext(actor.weapon, execution.moveId, {
+      ...options,
+      actor
+    });
+    validateMotionReference(stage, context, motionRegistry, 'data.motionId', index || undefined);
+  }
+  return true;
+}
+
+export function resolveMotion(data, time, options = {}) {
+  const contactWindow = attackFrame(data, time);
+  const motionFunction = readOwnCatalogEntry(options.motions || MOTIONS, contactWindow.motionId);
+  if (typeof motionFunction !== 'function') {
+    throw new EquipmentError(contactWindow.motionId ? 'MOTION_NOT_REGISTERED' : 'MOVE_MOTION_MISSING', {
+      ...options,
+      moveId: data.moveId,
+      motionId: contactWindow.motionId,
+      weaponId: options.actor?.weapon,
+      field: 'data.motionId'
+    });
+  }
+  return motionFunction;
+}
+
+function collectValidationErrors(errors, entries, validateEntry) {
+  for (const entry of entries) {
+    try {
+      validateEntry(entry);
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+}
+
+export function validateCatalog(options = {}) {
+  const errors = [];
+  const initializationOptions = {
+    phase: 'initialize',
+    ...options
+  };
+  const weapons = options.weapons || WEAPONS;
+  const moves = options.moves || MOVES;
+  collectValidationErrors(errors, Object.keys(weapons), weaponId => validateWeapon(weaponId, initializationOptions));
+  collectValidationErrors(errors, Object.keys(moves), moveId => validateMove(moveId, initializationOptions));
+  collectValidationErrors(errors, Object.entries(ENEMY_LOADOUTS), ([type, loadout]) => {
+    validateActorEquipment({
+      type,
+      ...loadout,
+      armorSet: loadout.armor
+    }, initializationOptions);
+  });
+  collectValidationErrors(errors, Object.keys(SHIELDS), shield => {
+    validateActorEquipment({
+      weapon: 'sword',
+      shield,
+      armorSet: 'knight'
+    }, initializationOptions);
+  });
+  collectValidationErrors(errors, Object.keys(ARMOR_SETS), armorSet => {
+    validateActorEquipment({
+      weapon: 'sword',
+      shield: 'kite',
+      armorSet
+    }, initializationOptions);
+  });
+  if (errors.length) {
+    throw new EquipmentValidationError(errors);
+  }
+  return {
+    weapons: Object.keys(weapons).length,
+    moves: Object.keys(moves).length,
+    stages: Object.values(moves).reduce((stageCount, move) => stageCount + (move.sequence?.length || 1), 0),
+    motions: Object.keys(options.motions || MOTIONS).length
+  };
 }

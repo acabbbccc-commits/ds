@@ -1,0 +1,315 @@
+#cutscene-choices {
+  margin: 18px 0;
+  padding: 14px 0;
+  border-top: 1px solid #b8c8bd38;
+  border-bottom: 1px solid #b8c8bd38;
+}
+
+#cutscene-choices > p {
+  margin: 0 0 10px;
+  color: #d9c39c;
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+
+#cutscene-choices > button {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  padding: 12px 10px;
+  margin-top: 6px;
+  text-align: left;
+  border: 1px solid #a1b6aa45;
+  background: #27404480;
+}
+
+#cutscene-choices > button:hover, #cutscene-choices > button:focus-visible {
+  background: #435955bf;
+  border-color: #dbbd87;
+}
+
+.cutscene-choice-number {
+  font: 22px Georgia, serif;
+  color: #d9b580;
+}
+
+#cutscene-choices strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .5px;
+}
+
+#cutscene-choices small {
+  display: block;
+  font-size: 9px;
+  line-height: 1.8;
+  color: #b0bbb0;
+  margin-top: 4px;
+}
+
+body.cutscene-active #atmosphere, body.cutscene-active #topbar, body.cutscene-active #title-screen, body.cutscene-active #hud, body.cutscene-active #result, body.cutscene-active #debug-panel, body.cutscene-active #black-knight-panel, body.cutscene-active #enemy-preview, body.cutscene-active #equipment-lab {
+  display: none !important;
+}
+
+#cutscene-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  background: linear-gradient(#0a161b73, transparent 24%, transparent 72%, #0a161bc9);
+  color: #f3eddf;
+  font-family: 'Noto Sans JP', sans-serif;
+}
+
+#cutscene-overlay[hidden] {
+  display: none;
+}
+
+.cutscene-heading {
+  position: absolute;
+  inset: 0 0 auto;
+  min-height: 100px;
+  padding: 28px 40px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  border-top: 8px solid #0c171b;
+}
+
+.cutscene-heading > div > span {
+  font: 9px Arial, sans-serif;
+  letter-spacing: 3px;
+  color: #c1b18f;
+}
+
+.cutscene-heading h2 {
+  margin: 9px 0 0;
+  font-size: 21px;
+  font-weight: 400;
+  letter-spacing: 3px;
+}
+
+#cutscene-exit {
+  pointer-events: auto;
+  border: 1px solid #c1ccc25c;
+  padding: 11px 15px;
+  color: #d1d8ce;
+  background: #17272aa6;
+  font-size: 11px;
+}
+
+.cutscene-speech {
+  position: absolute;
+  width: min(350px, calc(100vw - 32px));
+  padding: 19px 23px 20px;
+  transform: translate(-50%, -100%);
+  background: #f2ecdf;
+  color: #253131;
+  border: 1px solid #e4c48b;
+  border-radius: 9px;
+  box-shadow: 0 10px 35px #06101266;
+}
+
+.cutscene-speech > strong {
+  display: block;
+  color: #736144;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1px;
+}
+
+.cutscene-speech > p {
+  margin: 9px 0 0;
+  font-size: 15px;
+  line-height: 1.85;
+  letter-spacing: .4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: min(28vh, 220px);
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
+.cutscene-speech-tail {
+  position: absolute;
+  top: calc(100% - 1px);
+  left: var(--tail-x, 50%);
+  width: 19px;
+  height: 19px;
+  background: #f2ecdf;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border-right: 1px solid #e4c48b;
+  border-bottom: 1px solid #e4c48b;
+}
+
+#cutscene-nameplates > span {
+  position: absolute;
+  transform: translateX(-50%);
+  padding: 7px 13px;
+  border: 1px solid #b3c4bd33;
+  background: #15272cb3;
+  color: #b0bfb8;
+  white-space: nowrap;
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+#cutscene-nameplates > .speaking {
+  color: #f0d49c;
+  border-color: #d2b07380;
+}
+
+.cutscene-footer {
+  position: absolute;
+  inset: auto 0 0;
+  min-height: 98px;
+  border-bottom: 8px solid #0c171b;
+  padding: 22px 40px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+}
+
+.cutscene-footer > div:first-child {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.cutscene-footer-label {
+  font: 9px Arial, sans-serif;
+  color: #afbdb7;
+  letter-spacing: 2px;
+}
+
+#cutscene-count {
+  font: 18px Georgia, serif;
+  color: #e9d3ad;
+  white-space: nowrap;
+}
+
+#cutscene-dots {
+  display: flex;
+  gap: 8px;
+}
+
+#cutscene-dots > i {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #84978e66;
+}
+
+#cutscene-dots > .current {
+  background: #e5c18b;
+  box-shadow: 0 0 7px #e5c18b66;
+}
+
+.cutscene-actions {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.cutscene-actions > small {
+  font-size: 10px;
+  line-height: 1.9;
+  color: #c1ccc4;
+  text-align: right;
+}
+
+#cutscene-next {
+  pointer-events: auto;
+  min-width: 165px;
+  padding: 15px 19px;
+  background: #daba88;
+  color: #243032;
+  border: 1px solid #e5ca9e;
+  font-size: 12px;
+  letter-spacing: 1px;
+}
+
+#cutscene-next:hover {
+  background: #ebcfa2;
+}
+
+#cutscene-overlay button:focus-visible {
+  outline: 2px solid #f0d5a0;
+  outline-offset: 4px;
+}
+
+@media (max-width: 600px) {
+  .cutscene-heading {
+    padding: 19px 18px;
+  }
+  .cutscene-heading > div > span {
+    font-size: 7px;
+    letter-spacing: 1.4px;
+  }
+  .cutscene-heading h2 {
+    font-size: 17px;
+    letter-spacing: 1px;
+  }
+  #cutscene-exit {
+    font-size: 9px;
+    padding: 10px 8px;
+  }
+  .cutscene-speech {
+    padding: 15px 18px;
+  }
+  .cutscene-speech > p {
+    font-size: 14px;
+  }
+  .cutscene-footer {
+    padding: 18px;
+    align-items: flex-end;
+  }
+  .cutscene-footer > div:first-child {
+    gap: 10px;
+    max-width: 115px;
+  }
+  #cutscene-dots {
+    flex-basis: 100%;
+  }
+  .cutscene-actions {
+    flex-direction: column;
+    gap: 10px;
+    align-items: flex-end;
+  }
+  .cutscene-actions > small {
+    font-size: 9px;
+  }
+  #cutscene-next {
+    min-width: 154px;
+    font-size: 11px;
+    padding: 13px 15px;
+  }
+}
+
+@media (max-height: 550px) {
+  .cutscene-heading {
+    padding: 10px 20px;
+    min-height: 75px;
+  }
+  .cutscene-heading h2 {
+    font-size: 17px;
+    margin-top: 5px;
+  }
+  .cutscene-footer {
+    padding: 10px 20px;
+    min-height: 72px;
+  }
+  .cutscene-speech {
+    padding: 12px 17px;
+  }
+  .cutscene-speech > p {
+    font-size: 13px;
+    line-height: 1.65;
+  }
+}

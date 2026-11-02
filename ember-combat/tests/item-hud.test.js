@@ -1,30 +1,70 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HUD } from '../src/ui/hud.js';
-import { ITEMS, WEAPONS, SHIELDS } from '../src/data/combat.js';
+import {
+  ITEMS,
+  WEAPONS,
+  SHIELDS
+} from '../src/data/combat.js';
 import { CombatWorld } from '../src/combat/world.js';
-
 test('HUD follows consumables and weapons through selection, pending changes and reset', () => {
   const nodes = new Map();
   const node = () => ({
-    style: {}, dataset: {}, attributes: {}, innerHTML: '',
-    classList: { toggle() {} },
-    parentElement: { classList: { toggle() {} } },
-    setAttribute(key, value) { this.attributes[key] = value; },
-    querySelector() { return node(); },
-    append() {}, replaceChildren() {},
+    style: {},
+    dataset: {},
+    attributes: {},
+    innerHTML: '',
+    classList: {
+      toggle() {
+      }
+    },
+    parentElement: {
+      classList: {
+        toggle() {
+        }
+      }
+    },
+    setAttribute(key, value) {
+      this.attributes[key] = value;
+    },
+    querySelector() {
+      return node();
+    },
+    append() {
+    },
+    replaceChildren() {
+    }
   });
   const original = globalThis.document;
   globalThis.document = {
-    getElementById(id) { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); },
-    createElement: node, createElementNS: node,
+    getElementById(id) {
+      if (!nodes.has(id)) {
+        nodes.set(id, node());
+      }
+      return nodes.get(id);
+    },
+    createElement: node,
+    createElementNS: node
   };
   try {
     const world = new CombatWorld();
     world.enemies = [];
     const hud = new HUD({ parryGauge: false });
-    const draw = () => hud.update(1 / 60, world, { project: () => ({ x: 0, y: 0, visible: true }) }, false);
-    const select = action => world.controls({ pressed: { [action]: true }, held: {}, move: { x: 0, y: 0 } }, 0, 0);
+    const draw = () => hud.update(1 / 60, world, {
+      project: () => ({
+        x: 0,
+        y: 0,
+        visible: true
+      })
+    }, false);
+    const select = action => world.controls({
+      pressed: { [action]: true },
+      held: {},
+      move: {
+        x: 0,
+        y: 0
+      }
+    }, 0, 0);
     const artwork = new Set();
     for (const item of ITEMS) {
       draw();
@@ -45,7 +85,6 @@ test('HUD follows consumables and weapons through selection, pending changes and
     draw();
     assert.equal(nodes.get('consumable-icon').dataset.item, 'defense');
     assert.equal(nodes.get('flasks').textContent, 0);
-
     const weaponArtwork = new Set();
     for (const [id, weapon] of Object.entries(WEAPONS)) {
       draw();
@@ -65,7 +104,10 @@ test('HUD follows consumables and weapons through selection, pending changes and
     draw();
     assert.equal(nodes.get('weapon-icon').dataset.weapon, 'sword', 'pending switch keeps the equipped artwork');
     world.player.state = 'idle';
-    world.controls({ pressed: {}, held: {} }, 0, 0);
+    world.controls({
+      pressed: {},
+      held: {}
+    }, 0, 0);
     draw();
     assert.equal(nodes.get('weapon-icon').dataset.weapon, 'axe');
     const shieldArtwork = new Set();
@@ -83,9 +125,15 @@ test('HUD follows consumables and weapons through selection, pending changes and
     draw();
     assert.equal(nodes.get('shield-icon').dataset.shield, 'kite');
     world.player.state = 'attack';
-    select('shieldNext');draw();
+    select('shieldNext');
+    draw();
     assert.equal(nodes.get('shield-icon').dataset.shield, 'kite');
-    world.player.state = 'idle';world.controls({ pressed: {}, held: {} }, 0, 0);draw();
+    world.player.state = 'idle';
+    world.controls({
+      pressed: {},
+      held: {}
+    }, 0, 0);
+    draw();
     assert.equal(nodes.get('shield-icon').dataset.shield, 'cracked');
     world.reset();
     hud.reset(world);
