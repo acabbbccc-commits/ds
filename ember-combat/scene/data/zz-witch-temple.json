@@ -1,0 +1,98 @@
+{
+  "id": "witch-temple",
+  "order": 4,
+  "title": "カットシーン4：神殿へ",
+  "description": "膝をつく魔女が明かす、娘と生贄の真実。",
+  "environment": "courtyard",
+  "camera": {
+    "position": [
+      -0.7,
+      2.85,
+      7.5
+    ],
+    "target": [
+      0,
+      0.95,
+      0
+    ],
+    "fov": 44
+  },
+  "characters": {
+    "player": {
+      "name": "プレイヤー",
+      "model": "player",
+      "position": [
+        -1.3,
+        0,
+        0.25
+      ],
+      "lookAt": "witch"
+    },
+    "witch": {
+      "name": "魔女",
+      "model": "witch",
+      "pose": "kneeling",
+      "position": [
+        1.3,
+        0,
+        -0.15
+      ],
+      "lookAt": "player"
+    }
+  },
+  "dialogue": [
+    {
+      "speaker": "player",
+      "text": "娘を返せ"
+    },
+    {
+      "speaker": "witch",
+      "text": "お前はまだ自分の娘がただの生贄だと思ってるのか?"
+    },
+    {
+      "speaker": "player",
+      "text": "どういうことだ?"
+    },
+    {
+      "speaker": "witch",
+      "text": "あの方こそ次代の我らの主"
+    },
+    {
+      "speaker": "player",
+      "text": "娘は生贄じゃないのか?"
+    },
+    {
+      "speaker": "witch",
+      "text": "お前らの血と骨こそが贄なのだ"
+    },
+    {
+      "speaker": "player",
+      "text": "娘はどこにいる?"
+    },
+    {
+      "speaker": "witch",
+      "text": "神殿で待っているぞ"
+    },
+    {
+      "speaker": "player",
+      "text": "いま助けに行くぞ",
+      "before": {
+        "character": "witch",
+        "type": "standWarp",
+        "duration": 3.2,
+        "label": "魔女が立ち上がり、姿を消す…"
+      }
+    }
+  ],
+  "ending": {
+    "character": "player",
+    "type": "exit",
+    "duration": 3.2,
+    "destination": [
+      -12,
+      0,
+      0.25
+    ],
+    "label": "プレイヤーが立ち去る…"
+  }
+}

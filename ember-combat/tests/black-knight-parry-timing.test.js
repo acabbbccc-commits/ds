@@ -4,7 +4,6 @@ import { CombatWorld } from '../src/combat/world.js';
 import { BLACK_KNIGHT_ATTACKS } from '../src/data/black-knight.js';
 import { attackFrame } from '../src/combat/attack-motion.js';
 import { incomingParryCue } from '../src/combat/parry-timing.js';
-import { installParryRiposteAssist } from '../src/patches/parry-riposte-assist.js';
 import { facing } from '../src/core/math.js';
 const STEP = 1 / 120;
 const empty = {
@@ -17,13 +16,10 @@ const empty = {
   released: {}
 };
 
-function fixture(id, {range = id === 'running' ? 5.3 : 0.85, offset = 0, face = 0, x = 0, z = 0, angle = 0, locked = true, contact = 0, assist = false} = {}) {
+function fixture(id, {range = id === 'running' ? 5.3 : 0.85, offset = 0, face = 0, x = 0, z = 0, angle = 0, locked = true, contact = 0} = {}) {
   const w = new CombatWorld({ mode: 'blackKnight' });
   const p = w.player;
   const e = w.enemies[0];
-  if (assist) {
-    installParryRiposteAssist(w);
-  }
   w.aiFrozen = true;
   Object.assign(e, {
     x,
@@ -91,10 +87,9 @@ function assertReadyParries(id, options, times) {
 for (const id of Object.keys(BLACK_KNIGHT_ATTACKS)) {
   const contacts = id === 'combo' ? 4 : 1;
   for (let contact = 0; contact < contacts; contact++) {
-    test(`${ id } contact ${ contact + 1 }: every orange tick really parries, including with the live assist installed`, () => {
+    test(`${ id } contact ${ contact + 1 }: every orange tick really parries, with native riposte enabled`, () => {
       const options = {
-        contact,
-        assist: true
+        contact
       };
       const times = readyTicks(id, options);
       assert.ok(times.length >= 35, `${ id }/${ contact }: must retain a full valid parry window`);

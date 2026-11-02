@@ -1,7 +1,6 @@
 import { CombatWorld } from '../../src/combat/world.js';
 import { WAVE_DIFFICULTIES } from '../../src/data/waves.js';
 import { createCombatInformation } from '../../src/ui/combat-information.js';
-import { installParryRiposteAssist } from '../../src/patches/parry-riposte-assist.js';
 
 class Element {
   constructor(doc, tag) {
@@ -71,9 +70,8 @@ class Element {
   }
 }
 
-export function createCombatFixture({assist = false} = {}) {
+export function createCombatFixture() {
   const world = new CombatWorld({ weapon: 'blackKnightSword' });
-  const remove = assist ? installParryRiposteAssist(world) : () => {};
   const doc = {
     activeElement: null,
     createElement(tag) {
@@ -106,5 +104,5 @@ export function createCombatFixture({assist = false} = {}) {
   const normalButtons = [...waveButtons];
   const presentation = createCombatInformation(doc);
   waveButtons.push(presentation.dpsButton);
-  return { world, doc, waveButtons, normalButtons, waveStarts: normalButtons, presentation, remove };
+  return { world, doc, waveButtons, normalButtons, waveStarts: normalButtons, presentation };
 }

@@ -13,7 +13,6 @@ import {
   CombatWorld,
   WAVE_COUNTS
 } from './combat/world.js';
-import { installParryRiposteAssist } from './patches/parry-riposte-assist.js';
 import { createCombatInformation } from './ui/combat-information.js';
 import { createAttackStaminaBudget } from './combat/stamina-rules.js';
 import { MOVES } from './data/moves.js';
@@ -96,7 +95,6 @@ try {
 const input = new Input();
 const sound = new Sound();
 const hud = new HUD(settings);
-const removeParryRiposteAssist = installParryRiposteAssist(world);
 const debug = new DebugPanel();
 input.bindCombatMouse($('game'), () => mode === 'play' && !dialog);
 addEventListener('error', event => {
@@ -674,7 +672,6 @@ if (import.meta.env.DEV) {
     enemyPreview,
     progression,
     progressionMenu,
-    removeParryRiposteAssist,
     get mode() {
       return mode;
     },

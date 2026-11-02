@@ -1,0 +1,96 @@
+{
+  "id": "black-knight-world",
+  "order": 5,
+  "title": "カットシーン5：娘こそ世界",
+  "description": "膝をつく黒騎士の警告を受け、娘を救うために立ち去る。",
+  "environment": "courtyard",
+  "camera": {
+    "position": [
+      -0.7,
+      2.85,
+      7.5
+    ],
+    "target": [
+      0,
+      0.95,
+      0
+    ],
+    "fov": 44
+  },
+  "characters": {
+    "player": {
+      "name": "プレイヤー",
+      "model": "player",
+      "position": [
+        -1.3,
+        0,
+        0.25
+      ],
+      "lookAt": "knight"
+    },
+    "knight": {
+      "name": "黒騎士",
+      "model": "blackKnight",
+      "pose": "kneeling",
+      "position": [
+        1.3,
+        0,
+        -0.15
+      ],
+      "lookAt": "player"
+    }
+  },
+  "dialogue": [
+    {
+      "speaker": "knight",
+      "text": "お前が娘が救えば世界が終わる"
+    },
+    {
+      "speaker": "player",
+      "text": "俺にとっては娘こそ世界だ"
+    },
+    {
+      "speaker": "knight",
+      "text": "救っても娘もお前も全員死ぬだけだ"
+    },
+    {
+      "speaker": "player",
+      "text": "そうやってお前らは何人も見殺しにしてきたのか"
+    },
+    {
+      "speaker": "knight",
+      "text": "そうだ...俺達が弱いばかりにな..."
+    },
+    {
+      "speaker": "player",
+      "text": "なら俺が倒してやる"
+    },
+    {
+      "speaker": "knight",
+      "text": "あの娘は争いの神だぞ"
+    },
+    {
+      "speaker": "player",
+      "text": "それでも俺の娘だ"
+    },
+    {
+      "speaker": "knight",
+      "text": "お前は娘を殺せない。そして世界は終わる"
+    },
+    {
+      "speaker": "player",
+      "text": "まだ間に合うはずだ"
+    }
+  ],
+  "ending": {
+    "character": "player",
+    "type": "exit",
+    "duration": 3.2,
+    "destination": [
+      -12,
+      0,
+      0.25
+    ],
+    "label": "プレイヤーが立ち去る…"
+  }
+}

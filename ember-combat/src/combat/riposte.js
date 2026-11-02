@@ -1,4 +1,3 @@
-import { installMethodLayer } from '../core/method-layers.js';
 import {
   angleDelta,
   clamp,
@@ -8,8 +7,6 @@ import {
   lerp,
   smooth
 } from '../core/math.js';
-export const PARRY_RIPOSTE_ASSIST_ENABLED = true;
-const installed = new WeakMap();
 const ARENA_HALF_EXTENT = 11.5;
 const RIPOSTE_LANE_CLEARANCE = 1.25;
 const isInsideArena = p => Math.abs(p.x) <= ARENA_HALF_EXTENT && Math.abs(p.z) <= ARENA_HALF_EXTENT;
@@ -37,31 +34,18 @@ function projectOntoPath(p, from, to, fallback) {
   };
 }
 
-export function installParryRiposteAssist(world, {
-  enabled = PARRY_RIPOSTE_ASSIST_ENABLED
-} = {}) {
-  if (installed.has(world)) {
-    return installed.get(world);
+export class RiposteState {
+  constructor(world) {
+    Object.defineProperty(this, 'world', { value: world });
+    this.active = null;
+    this.sequence = 0;
   }
-  if (!enabled) {
-    return () => {
-    };
+  mostRecentlyParriedTarget() {
+    const world = this.world;
+    return world.live().filter(e => e.canRiposte !== false && e.state === 'parried' && e.time < e.duration && e.data.parriedBy === world.player.id).sort((a, b) => (b.data.riposteOrder || 0) - (a.data.riposteOrder || 0))[0];
   }
-  const removers = [];
-  const originals = {};
-  const order = new WeakMap();
-  let sequence = 0;
-  let active = null;
-  function replaceWorldMethod(name, implementation) {
-    removers.push(installMethodLayer(world, name, next => {
-      originals[name] = next;
-      return implementation;
-    }));
-  }
-  function mostRecentlyParriedTarget() {
-    return world.live().filter(e => e.canRiposte !== false && e.state === 'parried' && e.time < e.duration && e.data.parriedBy === world.player.id).sort((a, b) => (order.get(b) || 0) - (order.get(a) || 0))[0];
-  }
-  function restoreLockAfterRiposte(session) {
+  restoreLockAfterRiposte(session) {
+    const world = this.world;
     if (session.lockFinished || session.player.hp <= 0) {
       return;
     }
@@ -76,7 +60,8 @@ export function installParryRiposteAssist(world, {
       }
     }
   }
-  function moveBystandersOutOfRipostePath(session, deltaTime) {
+  moveBystandersOutOfRipostePath(session, deltaTime) {
+    const world = this.world;
     const targetForward = forward(session.target.angle);
     const fallback = {
       x: -targetForward.z,
@@ -142,53 +127,34 @@ export function installParryRiposteAssist(world, {
       enemy.angle = facing(enemy, session.player);
     }
   }
-  replaceWorldMethod('setState', function (a, state, duration, data) {
-    const previous = a.state;
-    const result = originals.setState.call(this, a, state, duration, data);
-    if (state === 'parried' && a.data.parriedBy === this.player.id) {
-      order.set(a, ++sequence);
+  stateChanged(a, state, previous) {
+    const world = this.world;
+    if (state === 'parried' && a.data.parriedBy === world.player.id) {
+      a.data.riposteOrder = ++this.sequence;
     }
-    if (active && a === active.player && previous === 'critical' && state !== 'critical') {
+    if (this.active && a === this.active.player && previous === 'critical' && state !== 'critical') {
       if (state === 'idle' && a.hp > 0) {
-        restoreLockAfterRiposte(active);
+        this.restoreLockAfterRiposte(this.active);
       }
     }
-    return result;
-  });
-  replaceWorldMethod('queue', function (action, dir) {
-    const target = ['light', 'kick', 'running'].includes(action) && mostRecentlyParriedTarget();
-    if (target) {
-      action = 'light';
+  }
+  queueTarget(action) {
+    return ['light', 'kick', 'running'].includes(action) && this.mostRecentlyParriedTarget();
+  }
+  refreshBuffer() {
+    const world = this.world;
+    if (world.player.state === 'parry' && world.buffer?.riposteTarget !== undefined && this.mostRecentlyParriedTarget()?.id === world.buffer.riposteTarget) {
+      world.buffer.at = world.clock;
     }
-    const result = originals.queue.call(this, action, dir);
-    if (target && this.buffer?.action === 'light') {
-      this.buffer.riposteTarget = target.id;
-    }
-    return result;
-  });
-  replaceWorldMethod('controls', function (...args) {
-    if (this.player.state === 'parry' && this.buffer?.riposteTarget !== undefined && mostRecentlyParriedTarget()?.id === this.buffer.riposteTarget) {
-      this.buffer.at = this.clock;
-    }
-    return originals.controls.apply(this, args);
-  });
-  replaceWorldMethod('startAttack', function (a, kind = 'light') {
-    const target = a === this.player && kind === 'light' && this.available(a) && mostRecentlyParriedTarget();
-    if (!target) {
-      return originals.startAttack.call(this, a, kind);
-    }
-    if (!this.staminaState.allowsCritical(a, target, 'riposte')) {
-      return false;
-    }
-    this.startCritical(a, target, 'riposte');
-    return true;
-  });
-  replaceWorldMethod('startCritical', function (a, target, kind) {
-    if (!this.staminaState.allowsCritical(a, target, kind) || kind === 'riposte' && target.canRiposte === false) {
-      return false;
-    }
-    if (a !== this.player || kind !== 'riposte' || target.state !== 'parried' || target.data.parriedBy !== a.id || target.time >= target.duration) {
-      return originals.startCritical.call(this, a, target, kind);
+  }
+  attackTarget(a, kind) {
+    const world = this.world;
+    return a === world.player && kind === 'light' && world.available(a) && this.mostRecentlyParriedTarget();
+  }
+  prepareCritical(a, target, kind) {
+    const world = this.world;
+    if (a !== world.player || kind !== 'riposte' || target.state !== 'parried' || target.data.parriedBy !== a.id || target.time >= target.duration) {
+      return null;
     }
     const from = capturePosition(a);
     let dir = forward(target.angle);
@@ -206,9 +172,12 @@ export function installParryRiposteAssist(world, {
       x: target.x + dir.x * 1.05,
       z: target.z + dir.z * 1.05
     };
-    const height = Math.max(this.ground(to.x, to.z), this.ground(target.x, target.z));
-    if (originals.startCritical.call(this, a, target, kind) === false) return false;
-    active = {
+    const height = Math.max(world.ground(to.x, to.z), world.ground(target.x, target.z));
+    return { from, to, height };
+  }
+  beginCritical(a, target, { from, to, height }) {
+    const world = this.world;
+    this.active = {
       player: a,
       target,
       from,
@@ -220,32 +189,24 @@ export function installParryRiposteAssist(world, {
       yielding: new Map(),
       lockFinished: false
     };
-    active.targetTravelRemaining = active.approach;
+    this.active.targetTravelRemaining = this.active.approach;
     Object.assign(a, from, {
       vy: 0,
       speed: 0
     });
     target.y = height;
     target.vy = 0;
-    this.lock = target;
-    this.emit('lock', target);
-    this.emit('riposteApproach', a, { target: target.id });
-    moveBystandersOutOfRipostePath(active, 0);
-    return true;
-  });
-  replaceWorldMethod('ai', function (a, deltaTime) {
-    if (active?.yielding.has(a)) {
-      return;
-    }
-    return originals.ai.call(this, a, deltaTime);
-  });
-  replaceWorldMethod('updateActor', function (a, deltaTime) {
-    const session = active;
-    if (!session || a !== session.player && a !== session.target) {
-      return originals.updateActor.call(this, a, deltaTime);
-    }
+    world.lock = target;
+    world.emit('lock', target);
+    world.emit('riposteApproach', a, { target: target.id });
+    this.moveBystandersOutOfRipostePath(this.active, 0);
+  }
+  beforeActorUpdate(a, deltaTime) {
+    const world = this.world;
+    const session = this.active;
+    if (!session || a !== session.player && a !== session.target) return;
     if (a === session.player && a.state === 'critical' && session.target.hp <= 0 && !a.data.hit) {
-      this.setState(a, 'idle');
+      world.setState(a, 'idle');
     }
     let motionDt = deltaTime;
     if (a === session.player && a.state === 'critical') {
@@ -258,55 +219,31 @@ export function installParryRiposteAssist(world, {
       motionDt -= travelDt;
     }
     a.time -= deltaTime - motionDt;
-    const result = originals.updateActor.call(this, a, deltaTime);
+  }
+  afterActorUpdate(a) {
+    const world = this.world;
+    const session = this.active;
+    if (!session || a !== session.player && a !== session.target) return;
     if (a === session.player && a.state === 'critical') {
       const interpolation = smooth(session.elapsed / session.approach);
       a.x = lerp(session.from.x, session.to.x, interpolation);
       a.z = lerp(session.from.z, session.to.z, interpolation);
-      a.y = Math.max(this.ground(a.x, a.z), lerp(session.from.y, session.height, interpolation));
+      a.y = Math.max(world.ground(a.x, a.z), lerp(session.from.y, session.height, interpolation));
       a.angle = session.from.angle + angleDelta(session.from.angle, session.angle) * interpolation;
       a.vy = 0;
     } else if (a === session.target && a.state === 'victim') {
       a.y = session.height;
       a.vy = 0;
     }
-    return result;
-  });
-  replaceWorldMethod('step', function (...args) {
-    const result = originals.step.apply(this, args);
-    if (result !== false && active) {
-      if (active.player !== this.player || active.player.hp <= 0 || active.player.state !== 'critical' && active.target.state !== 'victim') {
-        active = null;
-      } else {
-        moveBystandersOutOfRipostePath(active, args[0]);
-      }
-    }
-    return result;
-  });
-  replaceWorldMethod('reset', function (...args) {
-    active = null;
-    return originals.reset.apply(this, args);
-  });
-  function uninstall() {
-    if (installed.get(world) !== uninstall) {
-      return;
-    }
-    if (active?.player.state === 'critical') {
-      Object.assign(active.player, active.to, {
-        y: active.height,
-        angle: active.angle,
-        vy: 0
-      });
-    }
-    if (active) {
-      for (const enemy of active.yielding.keys()) {
-        enemy.speed = 0;
-      }
-    }
-    active = null;
-    for (const remove of removers.reverse()) remove();
-    installed.delete(world);
   }
-  installed.set(world, uninstall);
-  return uninstall;
+  afterStep(result, deltaTime) {
+    const world = this.world;
+    if (result !== false && this.active) {
+      if (this.active.player !== world.player || this.active.player.hp <= 0 || this.active.player.state !== 'critical' && this.active.target.state !== 'victim') {
+        this.active = null;
+      } else {
+        this.moveBystandersOutOfRipostePath(this.active, deltaTime);
+      }
+    }
+  }
 }

@@ -1,3 +1,4 @@
+import { RiposteState } from '../src/combat/riposte.js';
 import { StaminaState } from '../src/combat/stamina-rules.js';
 import { CombatWorld } from '../src/combat/world.js';
 import { KNIGHT_ATTACKS } from '../src/data/knights.js';
@@ -52,6 +53,7 @@ export function auditParries({
           if (cue?.phase === 'ready' && cue.canInput) {
             const clone = Object.assign(Object.create(CombatWorld.prototype), structuredClone(w));
             clone.staminaState = Object.assign(new StaminaState(clone), clone.staminaState);
+            clone.riposteState = Object.assign(new RiposteState(clone), clone.riposteState);
             clone.drainEvents();
             const hp = clone.player.hp;
             clone.step(dt, {

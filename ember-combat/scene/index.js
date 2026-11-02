@@ -14,6 +14,8 @@ export function installCutscenes({renderer, input, onEnter, onLeave}) {
   let source = 'title';
   let clock = 0;
   let armed = false;
+  let transition = null;
+  let endingShown = false;
   const choices = document.createElement('section');
   choices.id = 'cutscene-choices';
   choices.setAttribute('aria-label', 'カットシーンを選ぶ');
@@ -49,6 +51,10 @@ export function installCutscenes({renderer, input, onEnter, onLeave}) {
     <div id="cutscene-nameplates" aria-hidden="true"></div>
     <footer class="cutscene-footer"><div><span class="cutscene-footer-label">DIALOGUE</span><span id="cutscene-count"></span><div id="cutscene-dots" aria-hidden="true"></div></div><div class="cutscene-actions"><small>Enter / Space · A / × で進む<br>Esc · B / ○ で終了</small><button id="cutscene-next" type="button"></button></div></footer>`;
   document.body.append(overlay);
+  const blackout = document.createElement('div');
+  blackout.id = 'cutscene-blackout';
+  blackout.hidden = true;
+  overlay.append(blackout);
   const $ = selector => overlay.querySelector(selector);
   const speech = $('.cutscene-speech');
   const next = $('#cutscene-next');
@@ -82,6 +88,9 @@ export function installCutscenes({renderer, input, onEnter, onLeave}) {
     source = options.source === 'battle' ? 'battle' : 'title';
     clock = 0;
     armed = false;
+    transition = null;
+    endingShown = false;
+    blackout.hidden = true;
     onEnter({
       source,
       id
@@ -107,6 +116,9 @@ export function installCutscenes({renderer, input, onEnter, onLeave}) {
     if (!player.active && overlay.hidden) {
       return;
     }
+    transition = null;
+    blackout.hidden = true;
+    next.disabled = false;
     const returnSource = source;
     player.stop();
     overlay.hidden = true;
@@ -117,12 +129,27 @@ export function installCutscenes({renderer, input, onEnter, onLeave}) {
       reason
     });
   }
+  function beginAction(action, ending = false) {
+    stage.startAction(action, clock);
+    transition = { until: clock + action.duration, ending };
+    next.disabled = true;
+    next.textContent = action.label || (ending ? '黒騎士が倒れる…' : 'プレイヤーが立ち去る…');
+    speech.style.visibility = 'hidden';
+  }
   function advance() {
-    if (!player.active) {
+    if (!player.active || transition) {
       return;
     }
-    if (player.advance()) {
+    if (endingShown) {
       finish('completed');
+      return;
+    }
+    if (player.index === player.scene.dialogue.length - 1 && player.scene.ending) {
+      beginAction(player.scene.ending, true);
+    } else if (player.advance()) {
+      finish('completed');
+    } else if (player.line.before) {
+      beginAction(player.line.before);
     } else {
       showLine();
       render();
@@ -133,6 +160,7 @@ export function installCutscenes({renderer, input, onEnter, onLeave}) {
       return;
     }
     stage.render(clock, player.line.speaker);
+    blackout.hidden = !stage.blackout;
     const anchor = stage.project(player.line.speaker, 2.25);
     const bubbleWidth = speech.getBoundingClientRect().width;
     const bubbleHeight = speech.getBoundingClientRect().height;
@@ -141,7 +169,7 @@ export function installCutscenes({renderer, input, onEnter, onLeave}) {
     speech.style.left = `${ center }px`;
     speech.style.top = `${ Math.max(108 + bubbleHeight, anchor.y) }px`;
     speech.style.setProperty('--tail-x', `${ Math.max(20, Math.min(bubbleWidth - 20, anchor.x - center + bubbleWidth / 2)) }px`);
-    speech.style.visibility = anchor.visible ? 'visible' : 'hidden';
+    speech.style.visibility = !transition && !endingShown && anchor.visible ? 'visible' : 'hidden';
     for (const plate of $('#cutscene-nameplates').children) {
       const foot = stage.project(plate.dataset.character, -0.16);
       plate.style.left = `${ foot.x }px`;
@@ -193,6 +221,22 @@ export function installCutscenes({renderer, input, onEnter, onLeave}) {
         return;
       }
       clock += deltaTime;
+      if (transition && clock >= transition.until) {
+        if (transition.ending && !player.scene.ending.hold) {
+          finish('completed');
+          return;
+        }
+        if (transition.ending) {
+          endingShown = true;
+          const action = player.scene.ending;
+          const plate = [...$('#cutscene-nameplates').children].find(plate => plate.dataset.character === action.character);
+          if (plate) plate.textContent = action.name;
+        }
+        transition = null;
+        next.disabled = false;
+        if (endingShown) next.textContent = '会話を終える　↵';
+        else showLine();
+      }
       if (!armed) {
         armed = !frame.held.confirm && !frame.held.dodge && !frame.held.menu;
       } else if (frame.pressed.menu || frame.pressed.dodge) {

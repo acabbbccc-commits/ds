@@ -1,0 +1,100 @@
+{
+  "id": "black-knight-daughter",
+  "order": 3,
+  "title": "カットシーン3：娘を救うために",
+  "description": "膝をつく黒騎士が明かす、争いの魔女と娘の行方。",
+  "environment": "courtyard",
+  "camera": {
+    "position": [
+      -0.7,
+      2.85,
+      7.5
+    ],
+    "target": [
+      0,
+      0.95,
+      0
+    ],
+    "fov": 44
+  },
+  "characters": {
+    "player": {
+      "name": "プレイヤー",
+      "model": "player",
+      "position": [
+        -1.3,
+        0,
+        0.25
+      ],
+      "lookAt": "knight"
+    },
+    "knight": {
+      "name": "黒騎士",
+      "model": "blackKnight",
+      "pose": "kneeling",
+      "position": [
+        1.3,
+        0,
+        -0.15
+      ],
+      "lookAt": "player"
+    }
+  },
+  "dialogue": [
+    {
+      "speaker": "player",
+      "text": "娘はどこだ?"
+    },
+    {
+      "speaker": "knight",
+      "text": "お前の娘は\"争いの魔女\"へ捧げる生贄になる"
+    },
+    {
+      "speaker": "player",
+      "text": "王宮か"
+    },
+    {
+      "speaker": "knight",
+      "text": "止めれば魔女は怒り我々を殺すだろう"
+    },
+    {
+      "speaker": "player",
+      "text": "国が滅ぼうが俺は娘を救う"
+    },
+    {
+      "speaker": "knight",
+      "text": "思いとどまってくれ"
+    },
+    {
+      "speaker": "player",
+      "text": "それなら俺が魔女を倒してやる"
+    },
+    {
+      "speaker": "knight",
+      "text": "できるなら俺達がやっているさ"
+    },
+    {
+      "speaker": "player",
+      "text": "議論する暇はない"
+    },
+    {
+      "speaker": "knight",
+      "text": "国が隠した竜の落し子か...英雄よ、頼んだぞ",
+      "before": {
+        "character": "player",
+        "type": "exit",
+        "duration": 3.2,
+        "destination": [
+          -8,
+          0,
+          0.25
+        ]
+      }
+    }
+  ],
+  "ending": {
+    "character": "knight",
+    "type": "collapse",
+    "duration": 2.2
+  }
+}

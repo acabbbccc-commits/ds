@@ -2,14 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { installBoss } from '../boss.js';
-import { installParryRiposteAssist } from '../src/patches/parry-riposte-assist.js';
 import { createCombatFixture } from './helpers/combat.js';
 
-test('the real boss starts through the standard wave button and survives assistance removal', async context => {
+test('the real boss starts through the standard wave button and restores native riposte on exit', async context => {
   const {world, doc, normalButtons} = createCombatFixture();
   const baseStep = world.step;
-  const removeAssist = installParryRiposteAssist(world);
-  context.after(removeAssist);
   const createElement = doc.createElement.bind(doc);
   doc.createElement = tag => {
     const element = createElement(tag);
@@ -59,7 +56,6 @@ test('the real boss starts through the standard wave button and survives assista
   assert.equal(world.player.maxStamina, 140);
   assert.equal(boss.snapshot().active, true);
   const bossStep = world.step;
-  removeAssist();
   assert.equal(world.step, bossStep);
   world.player.stamina = 28;
   world.hitstop = 10;

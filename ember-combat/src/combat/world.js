@@ -1,3 +1,4 @@
+import { RiposteState } from './riposte.js';
 import {
   actor,
   createPlayerForEncounter,
@@ -106,6 +107,7 @@ export class CombatWorld {
     this.resultRestored = false;
     this.player = createPlayerForEncounter(options, this.progression);
     this.staminaState = new StaminaState(this);
+    this.riposteState = new RiposteState(this);
     this.blackKnightMode = options.mode === 'blackKnight';
     this.knightDrill = null;
     this.knightCatalogMode = options.mode === 'knight';
@@ -280,6 +282,7 @@ export class CombatWorld {
         this.emit('motionStarted', combatant, { motion: state === 'attack' ? data.kind : state === 'critical' ? data.kind : state });
       }
     }
+    this.riposteState.stateChanged(combatant, state, previous);
   }
   spend(combatant, cost) {
     if (this.staminaState.blocked(combatant, 'spend')) return false;
@@ -347,6 +350,8 @@ export class CombatWorld {
     return weaponAttack(combatant.weapon, combatant.player ? combatant.weaponLevels?.[combatant.weapon] || 1 : 1);
   }
   startAttack(combatant, kind = 'light') {
+    const riposteTarget = this.riposteState.attackTarget(combatant, kind);
+    if (riposteTarget) return this.startCritical(combatant, riposteTarget, 'riposte') !== false;
     this.staminaState.observe();
     if (this.staminaState.isStunned(combatant) && !(kind === 'light' && this.staminaState.riposteOpening())) {
       this.staminaState.blocked(combatant, 'attack');
@@ -559,6 +564,7 @@ export class CombatWorld {
     if (kind === 'riposte' && target.canRiposte === false) {
       return false;
     }
+    const approach = this.riposteState.prepareCritical(combatant, target, kind);
     const targetForward = forward(target.angle);
     combatant.angle = kind === 'backstab' ? target.angle : target.angle + Math.PI;
     const placementSign = kind === 'backstab' ? -1 : 1;
@@ -575,6 +581,7 @@ export class CombatWorld {
     });
     this.emit('criticalStart', combatant, { kind });
     this.say(kind === 'riposte' ? '致命の一撃' : 'バックスタブ');
+    if (approach) this.riposteState.beginCritical(combatant, target, approach);
     return true;
   }
   startRoll(combatant, rollDirection) {
@@ -699,6 +706,7 @@ export class CombatWorld {
     if (this.finished) {
       return;
     }
+    this.riposteState.refreshBuffer();
     input = this.staminaState.prepareControls(input);
     const combatant = this.player;
     const position = { x: combatant.x, z: combatant.z };
@@ -932,6 +940,8 @@ export class CombatWorld {
     if (this.staminaState.isStunned() && combatant.state !== 'critical') Object.assign(combatant, position);
   }
   queue(action, dir) {
+    const riposteTarget = this.riposteState.queueTarget(action);
+    if (riposteTarget) action = 'light';
     this.staminaState.observe();
     if (this.staminaState.isStunned() && action !== 'parry' && !(action === 'light' && this.staminaState.riposteOpening())) {
       this.staminaState.blocked(this.player, action);
@@ -948,12 +958,14 @@ export class CombatWorld {
       dir: { ...dir },
       at: this.clock
     };
+    if (riposteTarget) this.buffer.riposteTarget = riposteTarget.id;
     this.emit('inputQueued', this.player, {
       action,
       state: this.player.state
     });
   }
   ai(combatant, deltaTime) {
+    if (this.riposteState.active?.yielding.has(combatant)) return;
     if (this.finished) {
       combatant.speed = 0;
       return;
@@ -1276,6 +1288,7 @@ export class CombatWorld {
     }
   }
   updateActor(combatant, deltaTime) {
+    this.riposteState.beforeActorUpdate(combatant, deltaTime);
     this.staminaState.beforeActorUpdate(combatant, deltaTime);
     advanceActorStatus(this, combatant, deltaTime);
     advanceActorAction(this, combatant, deltaTime);
@@ -1283,6 +1296,7 @@ export class CombatWorld {
       this.emit('land', combatant, { weight: 'medium' });
     }
     this.staminaState.afterActorUpdate(combatant);
+    this.riposteState.afterActorUpdate(combatant);
   }
   ground(x, z) {
     return 0;
@@ -1298,6 +1312,7 @@ export class CombatWorld {
       const result = this.simulateStep(deltaTime, ...args);
       if (!stamina.playerUpdated) stamina.recover(this.player, stamina.recoveryTime);
       stamina.observe();
+      this.riposteState.afterStep(result, deltaTime);
       return result;
     } finally {
       stamina.insideStep = false;

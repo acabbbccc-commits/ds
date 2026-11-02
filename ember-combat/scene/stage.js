@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MagicEffects } from '../boss.js';
 import {
   createCharacter,
   disposeGroup
@@ -29,6 +30,7 @@ export class CutsceneStage {
     rim.position.set(4, 5, -4);
     this.scene.add(rim);
     this.buildCourtyard();
+    this.effects = new MagicEffects(THREE, this.scene);
   }
   buildCourtyard() {
     const stone = new THREE.MeshStandardMaterial({
@@ -99,9 +101,13 @@ export class CutsceneStage {
     this.scene.add(this.fire);
   }
   load(definition) {
+    this.effects.clear();
+    this.lastClock = 0;
     disposeGroup(this.castGroup);
     this.cast.clear();
     this.definition = definition;
+    this.action = null;
+    this.blackout = false;
     for (const [id, character] of Object.entries(definition.characters)) {
       const rig = createCharacter(character, definition.characters[character.lookAt]);
       this.cast.set(id, rig);
@@ -109,7 +115,31 @@ export class CutsceneStage {
     }
     this.camera.fov = definition.camera.fov;
   }
+  startAction(action, clock) {
+    const rig = this.cast.get(action.character);
+    this.action = { ...action, start: clock, origin: rig.root.position.clone(), rotation: rig.root.rotation.y };
+    if (action.type === 'exit') {
+      rig.root.rotation.y = Math.atan2(action.destination[0] - rig.root.position.x, action.destination[2] - rig.root.position.z);
+    }
+  }
+  get actionDuration() {
+    return this.action?.duration ?? 0;
+  }
   render(clock, speaker) {
+    const replacement = this.action?.type === 'collapseReplace' ? this.action : null;
+    const elapsed = replacement ? Math.max(0, clock - replacement.start) : 0;
+    this.blackout = !!replacement && elapsed >= replacement.fallDuration
+      && elapsed < replacement.fallDuration + replacement.blackoutDuration;
+    if (replacement && elapsed >= replacement.fallDuration && !replacement.replaced) {
+      const previous = this.cast.get(replacement.character);
+      this.castGroup.remove(previous.root);
+      disposeGroup(previous.root);
+      const definition = { ...this.definition.characters[replacement.character], model: replacement.model, name: replacement.name, pose: 'standing' };
+      const rig = createCharacter(definition, this.definition.characters[definition.lookAt]);
+      this.cast.set(replacement.character, rig);
+      this.castGroup.add(rig.root);
+      replacement.replaced = true;
+    }
     const width = this.renderer.domElement.clientWidth || innerWidth;
     const height = this.renderer.domElement.clientHeight || innerHeight;
     const aspect = width / height;
@@ -122,8 +152,36 @@ export class CutsceneStage {
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
     for (const [id, character] of this.cast) {
-      character.update(clock, id === speaker);
+      const action = this.action?.character === id ? this.action : null;
+      const progress = action ? THREE.MathUtils.clamp((clock - action.start) / action.duration, 0, 1) : 0;
+      character.update(clock, id === speaker, {
+        walking: action?.type === 'exit' && progress < 1,
+        standing: action?.type === 'standWarp' ? THREE.MathUtils.smoothstep(progress, 0, 0.42) : 0
+      });
+      if (action?.type === 'standWarp') {
+        if (progress >= 0.42 && !action.charged) {
+          action.charged = true;
+          this.effects.portal(character.root.position.x, character.root.position.z, 0xc49dff, 1.2);
+        }
+        if (progress >= 0.65 && !action.warped) {
+          action.warped = true;
+          this.effects.portal(character.root.position.x, character.root.position.z, 0xc49dff, 1.2);
+        }
+        character.root.visible = progress < 0.65;
+      }
+      if (action?.type === 'exit') {
+        character.root.position.lerpVectors(action.origin, new THREE.Vector3(...action.destination), progress);
+        character.root.visible = progress < 1;
+      } else if (action?.type === 'collapse' || (action?.type === 'collapseReplace' && !action.replaced)) {
+        const fall = action.type === 'collapseReplace'
+          ? THREE.MathUtils.smoothstep(clock - action.start, 0, action.fallDuration * 0.8)
+          : THREE.MathUtils.smoothstep(progress, 0, 0.7);
+        character.root.rotation.z = -Math.PI / 2 * fall;
+        character.root.position.y = 0.3 * fall;
+      }
     }
+    this.effects.update(Math.max(0, clock - this.lastClock));
+    this.lastClock = clock;
     this.fire.intensity = 9 + Math.sin(clock * 9) * 0.65;
     this.renderer.setScissorTest(false);
     this.renderer.setViewport(0, 0, width, height);
@@ -136,7 +194,7 @@ export class CutsceneStage {
     return {
       x: (point.x + 1) * innerWidth / 2,
       y: (1 - point.y) * innerHeight / 2,
-      visible: point.z > -1 && point.z < 1
+      visible: character.root.visible && point.z > -1 && point.z < 1
     };
   }
 }

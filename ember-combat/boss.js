@@ -190,34 +190,34 @@ function disposeTree(root) {
   materials.forEach(material => material.dispose());
 }
 
-export function createWitchModel({THREE}) {
+export function createWitchModel({THREE, palette = {}}) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
   const cloth = new THREE.MeshStandardMaterial({
-    color: 2365235,
+    color: palette.cloth ?? 2365235,
     roughness: 0.8,
     metalness: 0.12
   });
   const velvet = new THREE.MeshStandardMaterial({
-    color: 5846621,
+    color: palette.velvet ?? 5846621,
     roughness: 0.75
   });
   const gold = new THREE.MeshStandardMaterial({
-    color: 13215593,
+    color: palette.gold ?? 13215593,
     metalness: 0.8,
     roughness: 0.3
   });
   const skin = new THREE.MeshStandardMaterial({
-    color: 12694732,
+    color: palette.skin ?? 12694732,
     roughness: 0.8
   });
   const hair = new THREE.MeshStandardMaterial({
-    color: 14275049,
+    color: palette.hair ?? 14275049,
     roughness: 0.75
   });
   const magic = new THREE.MeshBasicMaterial({
-    color: 12884991,
+    color: palette.magic ?? 12884991,
     toneMapped: false
   });
   const mesh = (parent, geometry, material, x, y, z, scale) => {
@@ -310,10 +310,32 @@ export function createWitchModel({THREE}) {
     gem.rotation.y = clock * 2.5;
     crown.rotation.z = Math.sin(clock * 2) * 0.2;
   };
+  const kneelingLegs = new THREE.Group();
+  kneelingLegs.visible = false;
+  root.add(kneelingLegs);
+  for (const side of [-1, 1]) {
+    mesh(kneelingLegs, new THREE.SphereGeometry(0.17, 10, 8), velvet, side * 0.22, 0.19, 0.48, [1, 1, 1.25]);
+    mesh(kneelingLegs, new THREE.CylinderGeometry(0.12, 0.14, 0.56, 10), cloth, side * 0.22, 0.13, 0.2).rotation.x = Math.PI / 2;
+    mesh(kneelingLegs, new THREE.SphereGeometry(0.14, 10, 8), cloth, side * 0.22, 0.1, -0.13, [1, 0.65, 1.6]);
+  }
+  root.userData.updateCutscene = (clock, speaking, kneel) => {
+    root.userData.update(clock, {state: 'idle', time: 0}, {stage: 'idle'});
+    body.position.y = -0.55 * kneel + Math.sin(clock * 2.1) * 0.009;
+    body.rotation.x = 0.16 * kneel;
+    body.rotation.z = 0;
+    robe.position.y = 0.55 * kneel;
+    robe.scale.set(1 - 0.2 * kneel, 1 - 0.45 * kneel, 1 - 0.2 * kneel);
+    kneelingLegs.visible = kneel > 0;
+    kneelingLegs.scale.y = kneel;
+    staff.position.y = 0.25 + 0.55 * kneel;
+    head.rotation.x = speaking ? Math.sin(clock * 3.2) * 0.035 : 0;
+    arms[1].rotation.x = -0.1 - 0.35 * kneel - (speaking ? Math.sin(clock * 2.8) * 0.07 : 0);
+    orbit.position.y = -0.45 * kneel;
+  };
   return root;
 }
 
-class MagicEffects {
+export class MagicEffects {
   constructor(THREE, scene) {
     this.T = THREE;
     this.root = new THREE.Group();
@@ -1507,11 +1529,13 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
   }
   return api;
 }
-async function browserBoot() {
-  for (let tries = 0; tries < 300 && !window.__ember; tries++) {
+export async function browserBoot(host = window) {
+  for (let tries = 0; tries < 300; tries++) {
+    if (host.__emberBossHostLoading || host.__emberBoss) return;
+    if (host.__ember) return installBoss(host.__ember);
     await new Promise(resolve => setTimeout(resolve, 50));
   }
-  await installBoss();
+  throw new Error('ゲーム本体の起動が完了しませんでした。ページを再読み込みしてください。');
 }
 async function launchServer() {
   const {fileURLToPath} = await import('node:url');
@@ -1547,17 +1571,7 @@ async function launchServer() {
         transformIndexHtml: {
           order: 'pre',
           handler(html) {
-            return {
-              html: html.replace(/<script>if\(location\.pathname\.endsWith\('\/game\.html'\).*?<\/script>/, ''),
-              tags: [{
-                  tag: 'script',
-                  attrs: {
-                    type: 'module',
-                    src: '/boss.js'
-                  },
-                  injectTo: 'body'
-                }]
-            };
+            return html.replace(/<script>if\(location\.pathname\.endsWith\('\/game\.html'\).*?<\/script>/, '');
           }
         }
       }]

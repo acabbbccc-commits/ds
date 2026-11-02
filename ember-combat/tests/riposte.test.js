@@ -10,7 +10,6 @@ import {
   facing,
   segmentDistance
 } from '../src/core/math.js';
-import { installParryRiposteAssist } from '../src/patches/parry-riposte-assist.js';
 const DT = 1 / 120;
 const empty = {
   move: {
@@ -64,13 +63,11 @@ function fixture(options = {}) {
     });
   }
   w.aiFrozen = true;
-  const remove = installParryRiposteAssist(w);
   return {
     w,
     p,
     target,
-    other,
-    remove
+    other
   };
 }
 
@@ -381,74 +378,28 @@ test('reset clears approach and yielding reservations', () => {
   assert.equal(target.state, 'victim', 'old actors are no longer updated');
   assert.ok(!w.events.some(e => e.type === 'riposteYield'));
 });
-test('install is idempotent, uninstall restores exact methods, and reinstall works', () => {
-  const w = new CombatWorld();
-  const methods = [
-    'startAttack',
-    'startCritical',
-    'setState',
-    'queue',
-    'controls',
-    'ai',
-    'updateActor',
-    'step',
-    'reset'
-  ];
-  const before = methods.map(name => w[name]);
-  const remove = installParryRiposteAssist(w);
-  assert.equal(installParryRiposteAssist(w), remove);
-  remove();
-  remove();
-  assert.deepEqual(methods.map(name => w[name]), before);
-  for (const name of methods) {
-    assert.equal(Object.hasOwn(w, name), false);
+test('riposte is built into every world without installing own method replacements', () => {
+  const world = new CombatWorld();
+  for (const name of ['startAttack', 'startCritical', 'setState', 'queue', 'controls', 'ai', 'updateActor', 'step', 'reset']) {
+    assert.equal(Object.hasOwn(world, name), false);
   }
-  const detachAgain = installParryRiposteAssist(w);
-  const reinstalledAttack = w.startAttack;
-  remove();
-  assert.equal(w.startAttack, reinstalledAttack);
-  assert.notEqual(w.startAttack, before[0]);
-  detachAgain();
+  assert.equal(typeof world.riposteState.mostRecentlyParriedTarget, 'function');
 });
-test('disabled, detached and unpatched worlds keep the original range restriction', () => {
-  for (const variant of ['disabled', 'detached', 'original']) {
-    const w = new CombatWorld({ encounter: 'hollow' });
-    const p = w.player;
-    const target = w.enemies[0];
-    Object.assign(p, {
-      x: 0,
-      z: 0,
-      angle: 0
-    });
-    Object.assign(target, {
-      x: 0,
-      z: 3,
-      angle: Math.PI
-    });
-    if (variant === 'disabled') {
-      installParryRiposteAssist(w, { enabled: false });
-    }
-    if (variant === 'detached') {
-      installParryRiposteAssist(w)();
-    }
-    parry(w, target);
-    ready(w);
-    press(w);
-    assert.equal(p.state, 'attack', variant);
-  }
-});
-test('uninstall during approach aligns safely and lets the original critical finish', () => {
-  const {w, p, target, remove} = fixture();
+
+test('a reset during approach discards the old session and cannot damage the new encounter', () => {
+  const {w, p, target} = fixture();
   parry(w, target);
   ready(w);
   press(w);
-  remove();
-  assert.ok(Math.abs(distance(p, target) - 1.05) < 1e-9);
+  assert.ok(w.riposteState.active);
+  w.reset();
+  assert.equal(w.riposteState.active, null);
+  assert.notEqual(w.player, p);
   advance(w, 3);
-  assert.equal(p.state, 'idle');
-  assert.equal(w.events.filter(e => e.type === 'hit' && e.critical).length, 1);
+  assert.ok(!w.events.some(e => e.type === 'hit' && e.critical));
 });
-test('ordinary attacks and backstabs retain original behavior with the patch installed', () => {
+
+test('ordinary attacks and backstabs retain original behavior with the native riposte rules', () => {
   const {w, p, target} = fixture();
   w.enemies = [target];
   press(w);

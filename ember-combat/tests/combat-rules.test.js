@@ -14,7 +14,6 @@ import {
   LEGACY_WEAPON_IDS
 } from '../src/data/weapons.js';
 import { WAVE_DIFFICULTIES } from '../src/data/waves.js';
-import { installParryRiposteAssist } from '../src/patches/parry-riposte-assist.js';
 import {
   keyboardMenuInput,
   moveMenuFocus

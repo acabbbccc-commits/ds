@@ -1,0 +1,30 @@
+{
+  "id": "witch-sacrifice",
+  "order": 6,
+  "title": "カットシーン6：最後の贄",
+  "description": "娘の居場所を問い詰めるプレイヤー。倒れた魔女が、暗転の後に別の姿で立つ。",
+  "environment": "courtyard",
+  "camera": { "position": [-0.7, 3.1, 8.5], "target": [0, 1.3, 0], "fov": 44 },
+  "characters": {
+    "player": { "name": "プレイヤー", "model": "player", "position": [-1.5, 0, 0.25], "lookAt": "witch" },
+    "witch": { "name": "魔女", "model": "witch", "pose": "kneeling", "position": [1.5, 0, -0.15], "lookAt": "player" }
+  },
+  "dialogue": [
+    { "speaker": "player", "text": "娘はどこだ" },
+    { "speaker": "witch", "text": "お前が倒した兵士たちが..." },
+    { "speaker": "player", "text": "..." },
+    { "speaker": "witch", "text": "そして私が最後の贄だ..." },
+    { "speaker": "player", "text": "!!" }
+  ],
+  "ending": {
+    "character": "witch",
+    "type": "collapseReplace",
+    "duration": 3.5,
+    "fallDuration": 1.5,
+    "blackoutDuration": 1,
+    "model": "witch2",
+    "name": "魔女2",
+    "hold": true,
+    "label": "魔女が倒れる…"
+  }
+}

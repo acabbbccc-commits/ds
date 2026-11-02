@@ -18,7 +18,6 @@ const emptyInput = {
 
 function testWave(context, options = {}) {
   const fixture = createCombatFixture(options);
-  context.after(fixture.remove);
   fixture.waveStarts[0].click();
   fixture.world.aiFrozen = true;
   return fixture;
@@ -135,49 +134,47 @@ test('stun expires during hitstop and recovers immediately without an extra dela
   assert.equal(events.filter(event => event.type === 'stunStarted').length, 1);
   assert.equal(events.filter(event => event.type === 'stunEnded').length, 1);
 });
-for (const assist of [false, true]) {
-  test(`a stun parry reserves a free riposte with assistance ${assist ? 'enabled' : 'disabled'}`, context => {
-    const {world} = testWave(context, { assist });
-    const player = world.player;
-    const target = actor('hollow', 0, 1, {
-      angle: Math.PI,
-      hp: 9999,
-      maxHp: 9999
-    });
-    Object.assign(player, {
-      x: 0,
-      z: 0,
-      angle: 0,
-      stamina: 0
-    });
-    world.enemies = [target];
-    assert.equal(world.startParry(player), true);
-    world.updateActor(player, PARRY.start + STEP);
-    assert.equal(world.hit(target, player, {
-      ar: 95,
-      poise: 20,
-      kind: 'light',
-      bleed: 0
-    }), true);
-    assert.equal(target.state, 'parried');
-    world.hitstop = 0;
-    world.controls({
-      ...emptyInput,
-      pressed: { light: true }
-    }, STEP, 0);
-    for (let tick = 0; tick < 120 && player.state !== 'critical'; tick++) {
-      world.step(STEP, emptyInput, 0);
-    }
-    assert.equal(player.state, 'critical');
-    assert.equal(player.data.kind, 'riposte');
-    assert.equal(player.data.target, target);
-    assert.equal(target.state, 'victim');
-    assert.equal(player.stamina, 0);
+test('native stun parry reserves a free riposte', context => {
+  const {world} = testWave(context);
+  const player = world.player;
+  const target = actor('hollow', 0, 1, {
+    angle: Math.PI,
+    hp: 9999,
+    maxHp: 9999
   });
-}
+  Object.assign(player, {
+    x: 0,
+    z: 0,
+    angle: 0,
+    stamina: 0
+  });
+  world.enemies = [target];
+  assert.equal(world.startParry(player), true);
+  world.updateActor(player, PARRY.start + STEP);
+  assert.equal(world.hit(target, player, {
+    ar: 95,
+    poise: 20,
+    kind: 'light',
+    bleed: 0
+  }), true);
+  assert.equal(target.state, 'parried');
+  world.hitstop = 0;
+  world.controls({
+    ...emptyInput,
+    pressed: { light: true }
+  }, STEP, 0);
+  for (let tick = 0; tick < 120 && player.state !== 'critical'; tick++) {
+    world.step(STEP, emptyInput, 0);
+  }
+  assert.equal(player.state, 'critical');
+  assert.equal(player.data.kind, 'riposte');
+  assert.equal(player.data.target, target);
+  assert.equal(target.state, 'victim');
+  assert.equal(player.stamina, 0);
+});
 
-test('endurance and the favor ring apply once and removing assistance preserves the official maximum', context => {
-  const {world, remove} = testWave(context, { assist: true });
+test('endurance and the favor ring apply once and reset preserves the official maximum', context => {
+  const {world} = testWave(context);
   const progression = new Progression();
   progression.data.attributes.endurance = 2;
   progression.data.ring = 'favor';
@@ -189,7 +186,7 @@ test('endurance and the favor ring apply once and removing assistance preserves 
   assert.equal(world.player.maxStamina, 180);
   world.equip(world.player, { weapon: 'sword' });
   assert.equal(world.player.maxStamina, 180);
-  remove();
+  world.reset();
   assert.equal(world.player.maxStamina, 180);
 });
 test('the real parry gauge forecasts at zero stamina without changing actual stamina', context => {

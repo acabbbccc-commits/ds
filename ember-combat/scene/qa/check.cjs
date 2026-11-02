@@ -2,6 +2,11 @@ const {app, BrowserWindow} = require('electron');
 const {mkdir, writeFile, rename} = require('node:fs/promises');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on('error', error => {
+    if (error.code !== 'EPIPE') throw error;
+  });
+}
 const root = path.resolve(__dirname, '../..');
 const output = path.join(__dirname, 'artifacts');
 const errors = [];
@@ -100,9 +105,9 @@ async function run() {
   win.webContents.session.webRequest.onBeforeRequest({ urls: ['https://fonts.googleapis.com/*', 'https://fonts.gstatic.com/*'] }, (_details, callback) => callback({ cancel: true }));
   await win.loadFile(path.join(buildDir, 'index.html'));
   await settle();
-  await check('file:// title has two independently selectable scenes', async () => {
+  await check('file:// title has six independently selectable scenes', async () => {
     assert.equal(await js('location.protocol'), 'file:');
-    assert.equal(await js('document.querySelectorAll("[data-cutscene-id]").length'), 2);
+    assert.equal(await js('document.querySelectorAll("[data-cutscene-id]").length'), 6);
     await shot('title');
     await key('Down');
     assert.equal(await js('document.activeElement.dataset.cutsceneId'), 'soldier-after-battle');
@@ -163,6 +168,43 @@ async function run() {
     assert.equal(await js('window.emberCutscenes.state.index'), 0);
     await key('Escape');
   });
+  await check('scene 4 kneels, stands and warps before the final line, then player exits', async () => {
+    await click('[data-cutscene-id="witch-temple"]');
+    assert.equal(await js('window.emberCutscenes.state.total'), 9);
+    await assertFraming();
+    await shot('witch-kneeling');
+    for (let i = 0; i < 7; i++) await click('#cutscene-next');
+    assert.equal(await js('document.querySelector("#cutscene-text").textContent'), '神殿で待っているぞ');
+    await click('#cutscene-next');
+    assert.equal(await js('document.querySelector("#cutscene-next").disabled'), true);
+    await delay(1550);
+    await shot('witch-standing-magic');
+    await until('!document.querySelector("#cutscene-next").disabled');
+    assert.equal(await js('document.querySelector("#cutscene-text").textContent'), 'いま助けに行くぞ');
+    assert.equal(await js(`document.querySelector('#cutscene-nameplates [data-character="witch"]').style.visibility`), 'hidden');
+    await shot('witch-gone');
+    await click('#cutscene-next');
+    await delay(1500);
+    await shot('player-leaving-temple');
+    await until('!window.emberCutscenes.active');
+    assert.equal(await js('window.__ember.mode'), 'title');
+    await click('[data-cutscene-id="witch-temple"]');
+    assert.equal(await js('window.emberCutscenes.state.index'), 0);
+    await key('Escape');
+  });
+  await check('scene 5 dialogue ends with player departure and returns to title', async () => {
+    await click('[data-cutscene-id="black-knight-world"]');
+    assert.equal(await js('window.emberCutscenes.state.total'), 10);
+    await shot('scene5-kneeling');
+    for (let i = 0; i < 9; i++) await click('#cutscene-next');
+    assert.equal(await js('document.querySelector("#cutscene-text").textContent'), 'まだ間に合うはずだ');
+    await click('#cutscene-next');
+    assert.equal(await js('document.querySelector("#cutscene-next").disabled'), true);
+    await delay(1600);
+    await shot('scene5-player-leaving');
+    await until('!window.emberCutscenes.active');
+    assert.equal(await js('window.__ember.mode'), 'title');
+  });
   await check('standard gamepad navigation and held confirm cannot skip the first line', async () => {
     await delay(350);
     await js(`(()=>{
@@ -194,7 +236,14 @@ async function run() {
     await js('qaPad.buttons[1]={pressed:false,value:0};navigator.getGamepads=()=>[];void 0');
     await settle();
   });
+  await check('default victory goes directly to result without a cutscene', async () => {
+    await battle('victory');
+    await until('window.__ember.mode==="result"');
+    assert.equal(await js('window.emberCutscenes.active'), false);
+    await click('#result-home');
+  });
   await check('victory plays the configured ID once then restores the normal result', async () => {
+    await js('window.emberCutscenes.setAfterBattle("victory","soldier-after-battle")');
     await battle('victory');
     await until('window.emberCutscenes.active');
     assert.equal(await js('window.emberCutscenes.state.id'), 'soldier-after-battle');
@@ -242,11 +291,60 @@ async function run() {
     assert.equal(await js('(()=>{try{emberCutscenes.setAfterBattle("victory","missing");return false;}catch{return true;}})()'), true);
     assert.equal(await js('emberCutscenes.afterBattle.victory'), null);
   });
+  await check('scene 3 plays departure and collapse, blocks repeated confirmation, and resets on replay', async () => {
+    await click('[data-cutscene-id="black-knight-daughter"]');
+    assert.equal(await js('document.getElementById("cutscene-text").textContent'), '娘はどこだ?');
+    await shot('scene3-kneeling');
+    for (let i = 0; i < 8; i++) await key('Return');
+    assert.equal(await js('emberCutscenes.state.index'), 8);
+    await key('Return');
+    assert.equal(await js('document.getElementById("cutscene-next").disabled'), true);
+    await key('Return');
+    assert.equal(await js('emberCutscenes.state.index'), 9);
+    await until('!document.getElementById("cutscene-next").disabled');
+    assert.equal(await js('document.getElementById("cutscene-text").textContent'), '国が隠した竜の落し子か...英雄よ、頼んだぞ');
+    assert.equal(await js('document.querySelector("[data-character=player]").style.visibility'), 'hidden');
+    await shot('scene3-departed');
+    await key('Return');
+    assert.equal(await js('emberCutscenes.active'), true);
+    await delay(1100);
+    await shot('scene3-collapse');
+    await until('!emberCutscenes.active');
+    assert.equal(await js('__ember.mode'), 'title');
+    await click('[data-cutscene-id="black-knight-daughter"]');
+    assert.equal(await js('emberCutscenes.state.index'), 0);
+    assert.equal(await js('document.querySelector("[data-character=player]").style.visibility'), 'visible');
+    await key('Escape');
+  });
+  await check('scene 6 falls, blacks out, reveals witch2, and resets on replay', async () => {
+    await click('[data-cutscene-id="witch-sacrifice"]');
+    assert.equal(await js('window.emberCutscenes.state.total'), 5);
+    await shot('scene6-kneeling');
+    for (let i = 0; i < 4; i++) await click('#cutscene-next');
+    assert.equal(await js('document.querySelector("#cutscene-text").textContent'), '!!');
+    await click('#cutscene-next');
+    await delay(1200);
+    await shot('scene6-fallen');
+    await until('!document.querySelector("#cutscene-blackout").hidden');
+    await shot('scene6-blackout');
+    await until('document.querySelector("#cutscene-blackout").hidden');
+    await until('!document.querySelector("#cutscene-next").disabled');
+    assert.equal(await js('window.emberCutscenes.active'), true);
+    assert.equal(await js('document.querySelector(\'#cutscene-nameplates [data-character="witch"]\').textContent'), '魔女2');
+    assert.equal(await js('document.querySelector(".cutscene-speech").style.visibility'), 'hidden');
+    await shot('scene6-witch2-standing');
+    await click('#cutscene-next');
+    assert.equal(await js('window.emberCutscenes.active'), false);
+    await click('[data-cutscene-id="witch-sacrifice"]');
+    assert.equal(await js('window.emberCutscenes.state.index'), 0);
+    assert.equal(await js('document.querySelector(\'#cutscene-nameplates [data-character="witch"]\').textContent'), '魔女');
+    await click('#cutscene-exit');
+  });
   await check('production static export contains the public scene API and bundled JSON', async () => {
     await win.loadFile(path.join(root, 'dist', 'index.html'));
     await settle();
     assert.equal(await js('typeof window.emberCutscenes.play'), 'function');
-    assert.equal(await js('window.emberCutscenes.list.length'), 2);
+    assert.equal(await js('window.emberCutscenes.list.length'), 6);
     await click('[data-cutscene-id="soldier-crossroads"]');
     assert.equal(await js('document.getElementById("cutscene-text").textContent'), 'この先へ進みたい。門を通してくれないか？');
     await key('Return');

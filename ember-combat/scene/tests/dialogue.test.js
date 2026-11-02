@@ -12,12 +12,14 @@ import {
 const data = new URL('../data/', import.meta.url);
 const scenes = readdirSync(data).filter(name => name.endsWith('.json')).map(name => JSON.parse(readFileSync(new URL(name, data), 'utf8')));
 const battle = JSON.parse(readFileSync(new URL('../after-battle.json', import.meta.url), 'utf8'));
-test('all authored scenes have two alternating exchanges and resolvable battle IDs', () => {
+test('all authored scenes validate and have resolvable battle IDs', () => {
   const player = new DialoguePlayer(scenes);
-  assert.equal(player.list.length, 2);
+  assert.equal(player.list.length, 6);
   for (const scene of scenes) {
     assert.equal(validateScene(scene), scene);
-    assert.deepEqual(scene.dialogue.map(line => line.speaker), ['player', 'soldier', 'player', 'soldier']);
+    if (scene.id.startsWith('soldier-')) {
+      assert.deepEqual(scene.dialogue.map(line => line.speaker), ['player', 'soldier', 'player', 'soldier']);
+    }
   }
   assert.deepEqual(validateBattleScenes(player, battle), battle);
 });
@@ -125,4 +127,28 @@ test('the dialogue format supports another cast member and arbitrary future line
   assert.equal(player.line.speaker, 'traveller');
   assert.equal(player.active, true);
   assert.equal(player.advance(), true);
+});
+
+test('scene 3 faces the kneeling knight, exits before the final speech, then collapses', () => {
+  const scene = scenes.find(scene => scene.id === 'black-knight-daughter');
+  assert.equal(scene.order, 3);
+  assert.equal(scene.characters.knight.model, 'blackKnight');
+  assert.equal(scene.characters.knight.pose, 'kneeling');
+  assert.equal(scene.characters.player.lookAt, 'knight');
+  assert.equal(scene.characters.knight.lookAt, 'player');
+  assert.equal(scene.dialogue.length, 10);
+  assert.equal(scene.dialogue[8].text, '議論する暇はない');
+  assert.equal(scene.dialogue[9].before.type, 'exit');
+  assert.equal(scene.dialogue[9].before.character, 'player');
+  assert.equal(scene.ending.type, 'collapse');
+  assert.equal(scene.ending.character, 'knight');
+  for (const change of [
+    scene => { scene.ending.character = 'missing'; },
+    scene => { scene.ending.duration = -1; },
+    scene => { scene.dialogue[9].before.destination = [0]; }
+  ]) {
+    const invalid = structuredClone(scene);
+    change(invalid);
+    assert.throws(() => validateScene(invalid), /演出/);
+  }
 });

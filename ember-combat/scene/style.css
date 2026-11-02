@@ -67,6 +67,17 @@ body.cutscene-active #atmosphere, body.cutscene-active #topbar, body.cutscene-ac
   display: none;
 }
 
+#cutscene-blackout {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #000;
+}
+
+#cutscene-blackout[hidden] {
+  display: none;
+}
+
 .cutscene-heading {
   position: absolute;
   inset: 0 0 auto;

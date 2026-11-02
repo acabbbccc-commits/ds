@@ -1,4 +1,4 @@
-export const CHARACTER_MODELS = Object.freeze(['player', 'hollowSoldier']);
+export const CHARACTER_MODELS = Object.freeze(['player', 'hollowSoldier', 'blackKnight', 'witch', 'witch2']);
 const vector = value => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
 const nonempty = value => typeof value === 'string' && value.trim().length > 0;
 
@@ -54,6 +54,19 @@ export function validateScene(scene) {
     }
     if (!nonempty(line.text)) {
       fail(`dialogue[${ index }]のtextが空です`);
+    }
+  }
+  for (const action of [...scene.dialogue.map(line => line.before), scene.ending].filter(Boolean)) {
+    if (!Object.hasOwn(scene.characters, action.character) || !['exit', 'collapse', 'standWarp', 'collapseReplace'].includes(action.type)
+      || !Number.isFinite(action.duration) || action.duration <= 0
+      || (action.type === 'exit' && !vector(action.destination))) {
+      fail('演出のcharacter・type・duration・destinationが不正です');
+    }
+    if (action.type === 'collapseReplace' && (!CHARACTER_MODELS.includes(action.model)
+      || !nonempty(action.name) || !Number.isFinite(action.fallDuration) || action.fallDuration <= 0
+      || !Number.isFinite(action.blackoutDuration) || action.blackoutDuration <= 0
+      || action.duration <= action.fallDuration + action.blackoutDuration)) {
+      fail('置換演出のmodel・name・fallDuration・blackoutDurationが不正です');
     }
   }
   return scene;

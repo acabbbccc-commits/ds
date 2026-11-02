@@ -9,7 +9,6 @@ import {
 import { damage } from '../src/data/combat.js';
 import { Rig } from '../src/render/rig.js';
 import { incomingParryCue } from '../src/combat/parry-timing.js';
-import { installParryRiposteAssist } from '../src/patches/parry-riposte-assist.js';
 const STEP = 1 / 120;
 const empty = {
   move: {
@@ -280,16 +279,13 @@ test('all shields remain upright in their grip, and the greatbow spans a differe
   assert.equal(rig.weapon.parent, rig.lHand);
   rig.dispose();
 });
-test('heavy knights can be parried, but both ordinary and assisted inputs use normal follow-ups', () => {
-  for (const assisted of [false, true]) {
+test('heavy knights can be parried, but light and running inputs use normal follow-ups', () => {
+  for (const kind of ['light', 'running']) {
     const {w, e, p} = fixture('heavyMace', 'swing');
-    if (assisted) {
-      installParryRiposteAssist(w);
-    }
     w.setState(e, 'parried', 1.2, { parriedBy: p.id });
     w.setState(p, 'idle');
     p.z = 1.2;
-    assert.equal(w.startAttack(p, 'light'), true);
+    assert.equal(w.startAttack(p, kind), true);
     assert.equal(p.state, 'attack');
     assert.notEqual(e.state, 'victim');
     assert.equal(w.startCritical(p, e, 'riposte'), false);

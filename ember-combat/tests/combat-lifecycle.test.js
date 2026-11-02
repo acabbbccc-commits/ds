@@ -5,7 +5,6 @@ import { Progression } from '../src/core/progression.js';
 import { equipmentStats } from '../src/data/equipment.js';
 import { PARRY } from '../src/data/combat.js';
 import { installMethodLayer } from '../src/core/method-layers.js';
-import { installParryRiposteAssist } from '../src/patches/parry-riposte-assist.js';
 
 const STEP = 1 / 120;
 function advance(world, seconds) {
@@ -17,39 +16,27 @@ function fixture() {
   world.aiFrozen = true;
   return world;
 }
-for (const detachAt of [0, 1]) {
-  test(`removing assistance at ${detachAt}s preserves the stun deadline and immediate recovery`, () => {
-    const world = fixture();
-    const remove = installParryRiposteAssist(world);
-    world.player.stamina = 28;
-    if (detachAt === 0) remove();
-    world.spend(world.player, 0);
-    if (detachAt) {
-      advance(world, detachAt);
-      const before = world.player.stunRemaining;
-      remove();
-      assert.equal(world.player.stunRemaining, before);
-    }
-    advance(world, 4 - detachAt);
-    assert.equal(world.player.stunRemaining, 0);
-    assert.ok(Math.abs(world.player.stamina - 73) < 1e-8);
-    assert.equal(world.events.filter(event => event.type === 'stunStarted').length, 1);
-    assert.equal(world.events.filter(event => event.type === 'stunEnded').length, 1);
-    assert.equal(world.startMove(world.player, 'blackKnight.combo'), true);
-    assert.equal(world.player.state, 'attack');
-  });
-}
-test('assistance removal preserves a later boss-style step layer and never resurrects assistance', () => {
+test('native riposte and stun run without method replacements and recover immediately', () => {
+  const world = fixture();
+  assert.equal(Object.hasOwn(world, 'step'), false);
+  world.player.stamina = 28;
+  world.spend(world.player, 0);
+  advance(world, 4);
+  assert.equal(world.player.stunRemaining, 0);
+  assert.ok(Math.abs(world.player.stamina - 73) < 1e-8);
+  assert.equal(world.events.filter(event => event.type === 'stunStarted').length, 1);
+  assert.equal(world.events.filter(event => event.type === 'stunEnded').length, 1);
+  assert.equal(world.startMove(world.player, 'blackKnight.combo'), true);
+});
+test('removing a boss-style step layer restores the native combat implementation', () => {
   const world = fixture();
   const original = world.step;
-  const removeAssist = installParryRiposteAssist(world);
   let bossUpdates = 0;
   const removeBoss = installMethodLayer(world, 'step', next => function (...args) {
     bossUpdates++;
     return next.apply(this, args);
   });
   const bossStep = world.step;
-  removeAssist();
   assert.equal(world.step, bossStep);
   world.player.stamina = 28;
   world.hitstop = 10;
@@ -60,12 +47,7 @@ test('assistance removal preserves a later boss-style step layer and never resur
   removeBoss();
   assert.equal(world.step, original);
   assert.equal(Object.hasOwn(world, 'step'), false);
-  const removeAgain = installParryRiposteAssist(world);
-  const newStep = world.step;
-  removeAssist();
-  assert.equal(world.step, newStep);
-  removeAgain();
-  assert.equal(world.step, original);
+
 });
 test('removing the upper method layer first preserves the lower layer and exact own descriptors', () => {
   const target = {};
@@ -81,9 +63,8 @@ test('removing the upper method layer first preserves the lower layer and exact 
   upper();
   assert.deepEqual(Object.getOwnPropertyDescriptor(target, 'method'), descriptor);
 });
-test('removing assistance during a stunned riposte completes one critical and keeps the stun clock', () => {
+test('native stunned riposte completes one critical and keeps the stun clock', () => {
   const world = fixture();
-  const remove = installParryRiposteAssist(world);
   const player = world.player;
   const target = actor('hollow', 0, 1, { angle: Math.PI, hp: 9999, maxHp: 9999 });
   Object.assign(player, { x: 0, z: 0, angle: 0, stamina: 0 });
@@ -96,7 +77,6 @@ test('removing assistance during a stunned riposte completes one critical and ke
   for (let tick = 0; tick < 120 && player.state !== 'critical'; tick++) world.step(STEP);
   assert.equal(player.state, 'critical');
   const remaining = player.stunRemaining;
-  remove();
   assert.equal(player.stunRemaining, remaining);
   advance(world, 4);
   assert.equal(player.state, 'idle');
