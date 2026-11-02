@@ -235,20 +235,6 @@ test('the real parry gauge forecasts at zero stamina without changing actual sta
   assert.equal(gauge.el.hidden, true);
   assert.equal(stunGauge.hidden, false);
 });
-test('the DPS report toggles without changing native combat rules', context => {
-  const {doc, waveButtons, world} = testWave(context);
-  const button = doc.getElementById('combat-dps-button');
-  const report = doc.getElementById('combat-dps-report');
-  assert.equal(waveButtons.length, 5);
-  assert.equal(report.hidden, true);
-  button.click();
-  assert.equal(report.hidden, false);
-  assert.equal(button.attributes['aria-expanded'], 'true');
-  button.click();
-  assert.equal(report.hidden, true);
-  assert.equal(world.player.maxStamina, 140);
-});
-
 test('stamina loss during stun never extends it and rearming requires crossing above 20%', context => {
   const {world} = testWave(context);
   world.enemies = [];

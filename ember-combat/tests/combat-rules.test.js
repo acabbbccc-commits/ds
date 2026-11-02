@@ -15,7 +15,6 @@ import {
 } from '../src/data/weapons.js';
 import { WAVE_DIFFICULTIES } from '../src/data/waves.js';
 import {
-  keyboardMenuInput,
   moveMenuFocus
 } from '../src/ui/menu-input.js';
 import { confirmTitle } from '../src/ui/title-input.js';
@@ -89,11 +88,10 @@ for (const [index, difficulty] of Object.keys(WAVE_DIFFICULTIES).entries()) {
     }
   });
 }
-test('official combat shares the four standard wave starts and DPS report with menu navigation', () => {
+test('official combat shares the four standard wave starts with menu navigation', () => {
   const {world, doc, waveButtons, waveStarts, normalButtons} = fixture();
-  assert.equal(waveButtons.length, 5);
+  assert.equal(waveButtons.length, 4);
   assert.deepEqual(waveButtons.slice(0, 4), normalButtons);
-  assert.match(doc.getElementById('combat-information-title').textContent, /戦闘ルール/);
   for (const button of waveStarts) {
     button.focus();
     confirmTitle('gamepad', button, waveButtons, () => assert.fail('must activate selected wave'));
@@ -101,9 +99,7 @@ test('official combat shares the four standard wave starts and DPS report with m
     assert.equal(perform(world).data.cost, MOVES['blackKnight.combo'].player.cost);
   }
   moveMenuFocus(waveButtons, waveButtons[3], 1);
-  assert.equal(doc.activeElement, doc.getElementById('combat-dps-button'));
-  keyboardMenuInput({code: 'Enter', preventDefault() {}, stopImmediatePropagation() {}}, waveButtons, doc.activeElement, () => {});
-  assert.equal(doc.getElementById('combat-dps-report').hidden, false);
+  assert.equal(doc.activeElement, waveButtons[0]);
 });
 test('official rules survive wave transitions, retry, title resets and standard starts', () => {
   const {world, waveStarts, normalButtons} = fixture();

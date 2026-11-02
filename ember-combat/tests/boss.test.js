@@ -3,9 +3,24 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
   BOSS_PATTERNS,
+  createErisAttackSchedule,
   createWitchModel,
   sweptDistance
 } from '../boss.js';
+test('Eris prefixes each ranged pair with constellation or prism and keeps two ranged pairs per melee pair', () => {
+  for (const random of [() => 0, () => .999, Math.random]) {
+    const schedule = createErisAttackSchedule(random);
+    let previous = -1;
+    for (let cycle = 0; cycle < 30; cycle++) {
+      for (const pool of [[3, 6], [0, 1, 2, 4, 5], [0, 1, 2, 4, 5], [3, 6], [0, 1, 2, 4, 5], [0, 1, 2, 4, 5], [7, 8, 9], [7, 8, 9]]) {
+        const attack = schedule.next();
+        assert.ok(pool.includes(attack.index));
+        assert.notEqual(attack.index, previous);
+        previous = attack.index;
+      }
+    }
+  }
+});
 test('a fast projectile crossing a stationary player is detected between its endpoints', () => {
   assert.equal(sweptDistance(0, 0, -10, 0, 10, 0), 0);
   assert.equal(sweptDistance(0, 2, -10, 0, 10, 0), 2);

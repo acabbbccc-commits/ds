@@ -1,8 +1,27 @@
 #cutscene-choices {
-  margin: 18px 0;
-  padding: 14px 0;
-  border-top: 1px solid #b8c8bd38;
-  border-bottom: 1px solid #b8c8bd38;
+  position: absolute;
+  top: 0;
+  left: calc(100% + 56px);
+  width: min(510px, calc(90.9vw - 100% - 112px));
+  max-height: calc(80vh - clamp(85px, 12vh, 150px) - 110px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px;
+  border: 1px solid #a28b6266;
+  border-radius: 3px;
+  background: #101c19f2;
+  box-shadow: 0 14px 45px #0003;
+  scrollbar-color: #7e785c #15231e;
+}
+
+@media (max-width: 1100px), (max-height: 540px) {
+  #cutscene-choices {
+    position: static;
+    width: 100%;
+    max-height: none;
+    margin: 24px 0;
+    padding: 16px;
+  }
 }
 
 #cutscene-choices > p {

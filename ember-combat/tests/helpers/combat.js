@@ -1,6 +1,6 @@
 import { CombatWorld } from '../../src/combat/world.js';
 import { WAVE_DIFFICULTIES } from '../../src/data/waves.js';
-import { createCombatInformation } from '../../src/ui/combat-information.js';
+import { createStunGauge } from '../../src/ui/stun-gauge.js';
 
 class Element {
   constructor(doc, tag) {
@@ -102,7 +102,6 @@ export function createCombatFixture() {
     return button;
   });
   const normalButtons = [...waveButtons];
-  const presentation = createCombatInformation(doc);
-  waveButtons.push(presentation.dpsButton);
+  const presentation = createStunGauge(doc);
   return { world, doc, waveButtons, normalButtons, waveStarts: normalButtons, presentation };
 }

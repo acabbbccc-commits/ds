@@ -40,7 +40,7 @@ export function installCutscenes({renderer, input, onEnter, onLeave}) {
     choices.append(button);
     return button;
   });
-  document.querySelector('.start-buttons').after(choices);
+  document.querySelector('.hero-copy').append(choices);
   const overlay = document.createElement('section');
   overlay.id = 'cutscene-overlay';
   overlay.hidden = true;

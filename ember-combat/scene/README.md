@@ -95,6 +95,6 @@ node node_modules/electron/cli.js scene/qa/check.cjs
 
 カットシーン3は全10台詞。黒騎士は `pose: "kneeling"` で片膝をつきます。台詞の `before` に退場演出（`type: "exit"`、`character`、`destination`、`duration`）、シーンの `ending` に転倒演出（`type: "collapse"`、`character`、`duration`）を指定できます。最後の台詞の決定後に転倒し、演出終了後に戻ります。演出中の決定連打は無視し、Escで途中終了できます。
 
-カットシーン4「神殿へ」は `zz-witch-temple.json` に登録しています。星蝕の魔女セレーネの戦闘用3Dモデルと `MagicEffects.portal` を共用し、最後の台詞の前に `standWarp` で膝つきから立ち上がり、ワープ退場します。最後の決定後にプレイヤーが歩いて退場します。
+カットシーン4「神殿へ」は `zz-witch-temple.json` に登録しています。蝕みの魔女セレーネの戦闘用3Dモデルと `MagicEffects.portal` を共用し、最後の台詞の前に `standWarp` で膝つきから立ち上がり、ワープ退場します。最後の決定後にプレイヤーが歩いて退場します。
 
 カットシーン5「娘こそ世界」は `zzz-black-knight-world.json` に登録しています。黒騎士は膝をついたままプレイヤーと向き合います。全10台詞の最後の決定後、プレイヤーが歩いてステージから退場し、スタート画面へ戻ります。

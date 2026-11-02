@@ -13,7 +13,7 @@ import {
   CombatWorld,
   WAVE_COUNTS
 } from './combat/world.js';
-import { createCombatInformation } from './ui/combat-information.js';
+import { createStunGauge } from './ui/stun-gauge.js';
 import { createAttackStaminaBudget } from './combat/stamina-rules.js';
 import { MOVES } from './data/moves.js';
 import { Scene } from './render/scene.js';
@@ -357,8 +357,7 @@ $('loadout-button').onclick = () => {
   syncSettings();
   openDialog('loadout-dialog');
 };
-hud.combatInformation = createCombatInformation(document);
-waveButtons.push(hud.combatInformation.dpsButton);
+hud.stunGauge = createStunGauge(document);
 $('delete-save-button').onclick = () => {
   $('delete-save-error').hidden = true;
   openDialog('delete-save-dialog');

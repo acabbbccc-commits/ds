@@ -1,6 +1,6 @@
 import { installMethodLayer } from './src/core/method-layers.js';
 export const BOSS_CONFIG = Object.freeze({
-  name: '星蝕の魔女 セレーネ',
+  name: '蝕みの魔女 セレーネ',
   hp: 1500,
   defense: 85,
   souls: 12000,
@@ -8,6 +8,11 @@ export const BOSS_CONFIG = Object.freeze({
   warpDistance: 10,
   projectileLimit: 240,
   effectLimit: 220
+});
+export const ERIS_CONFIG = Object.freeze({
+  ...BOSS_CONFIG,
+  name: '争いの女神 エリス',
+  hp: 1500
 });
 export const BOSS_PATTERNS = Object.freeze([
   {
@@ -146,6 +151,31 @@ export function createBossAttackSchedule(random = Math.random) {
       const other = choose(melee ? 7 : 0, melee ? 3 : 7, first);
       pending.push({ index: other, followUp: true, chainNext: false });
       return { index: first, followUp: false, chainNext: true };
+    },
+    cancelCombo() { pending = []; }
+  };
+}
+export function createErisAttackSchedule(random = Math.random) {
+  let group = 0, pending = [], previous = -1;
+  const choose = indices => {
+    const candidates = indices.filter(index => index !== previous);
+    const index = candidates[Math.min(candidates.length - 1, Math.floor(random() * candidates.length))];
+    previous = index;
+    return index;
+  };
+  return {
+    next() {
+      if (!pending.length) {
+        const melee = group === 2;
+        group = melee ? 0 : group + 1;
+        if (!melee) pending.push({ index: choose([3, 6]), followUp: false, chainNext: true });
+        const pool = melee ? [7, 8, 9] : [0, 1, 2, 4, 5];
+        pending.push({ index: choose(pool), followUp: false, chainNext: true });
+        pending.push({ index: choose(pool), followUp: true, chainNext: false });
+      }
+      const attack = pending.shift();
+      previous = attack.index;
+      return attack;
     },
     cancelCombo() { pending = []; }
   };
@@ -592,6 +622,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
   const THREE = options.THREE || await import('three');
   const {actor} = await import('./src/combat/world.js');
   const {basicMoveId} = await import('./src/data/weapons.js');
+  const {createWitch2Model} = await import('./models/witch2.js');
   const {world, scene, hud} = app;
   const doc = options.document || document;
   const waveStartButton = doc.querySelector('[data-wave-difficulty="easy"]');
@@ -599,17 +630,19 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     throw new Error('The easy wave start button was not found.');
   }
   const originals = [];
-  let requested = false;
+  let requested = null;
+  let config = BOSS_CONFIG;
   let session = false;
   let boss = null;
   let state = null;
   let model = null;
   let arena = null;
   let weaponEffect = null;
-  let modelFactory = options.modelFactory || createWitchModel;
+  let modelFactory = options.modelFactory || null;
   let repeated = null;
   let projectiles = [];
   let hazards = [];
+  let persistentCasts = [];
   let lastPlayer = null;
   let serial = 0;
   const fx = new MagicEffects(THREE, scene.scene);
@@ -635,18 +668,27 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
   button.id = 'boss-mode-button';
   button.className = 'primary';
   button.append(element('span', '✧', 'boss-button-star'), element('span', 'ラスボスモード'));
-  button.lastChild.append(element('small', '星蝕の魔女 · HP 1,500'));
+  button.lastChild.append(element('small', '蝕みの魔女 · HP 1,500'));
+  const erisButton = element('button');
+  erisButton.type = 'button';
+  erisButton.id = 'boss2-mode-button';
+  erisButton.className = 'primary';
+  erisButton.append(element('span', '✧', 'boss-button-star'), element('span', 'ラスボス2モード'));
+  erisButton.lastChild.append(element('small', '争いの女神 エリス · HP 1,500'));
+  const erisIntro = element('p', '初期から蝕み。弾速2倍・近接速度と攻撃力2倍、HP50%以下で近接速度と攻撃力4倍。遠距離2連続の前に星座か虹光を展開し、弾発生時間4倍で他の攻撃中も継続。');
+  erisIntro.id = 'boss2-mode-description';
+  erisButton.setAttribute('aria-describedby', erisIntro.id);
   const intro = element('p', '魔法弾幕をローリング／ガードで突破。魔女が接近したらパリィと反撃。');
   intro.id = 'boss-mode-description';
   button.setAttribute('aria-describedby', intro.id);
   const launchPanel = element('section');
   launchPanel.id = 'boss-launch';
-  launchPanel.append(button, intro);
+  launchPanel.append(button, intro, erisButton, erisIntro);
   const details = element('details');
   const summary = element('summary', '10種の攻撃・操作とテスト方法');
   details.append(summary);
   details.append(element('p', 'WASD 移動 / Space＋方向で回避 / Q ガード / R パリィ / J・K 攻撃 / Tab ロック / Esc ポーズ。魔法射撃7種はパリィ不可。近接3種は全てパリィ可能。ガードは飛来方向へ盾を向けてください。'));
-  details.append(element('p', '戦闘ルール：最大ST140・対象武器のST調整・ST20%以下で3秒スタン。STを残して回避し、接近攻撃の後の長い隙かパリィ後の致命を狙ってください。通常はランダムな遠距離2回→近接1回。HP50%以下の星蝕では、異なる遠距離2種の連続攻撃を2セット→異なる近接2種で2連撃。同じ攻撃はセットの境界でも連続しません。連撃の間隔が短くなり、弾速も上がります。近接の1発目をパリィすると2発目を中断できます。'));
+  details.append(element('p', '戦闘ルール：最大ST140・対象武器のST調整・ST20%以下で3秒スタン。STを残して回避し、接近攻撃の後の長い隙かパリィ後の致命を狙ってください。通常はランダムな遠距離2回→近接1回。HP50%以下の蝕みでは、異なる遠距離2種の連続攻撃を2セット→異なる近接2種で2連撃。同じ攻撃はセットの境界でも連続しません。連撃の間隔が短くなり、弾速も上がります。近接の1発目をパリィすると2発目を中断できます。'));
   const list = element('ol');
   for (const pattern of BOSS_PATTERNS) {
     list.append(element('li', `${ pattern.name } — ${ pattern.description }`));
@@ -655,7 +697,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
   details.append(element('p', '個別テスト：ブラウザコンソールで __emberBoss.repeatPattern(0〜9)。解除は repeatPattern(null)。forcePattern(0〜9)で即時切替。'));
   launchPanel.append(details);
   doc.querySelector('.start-buttons').after(launchPanel);
-  const navigationNodes = [button, summary];
+  const navigationNodes = [button, erisButton, summary];
   app.enemyPreview?.buttons.push(...navigationNodes);
   const bossHud = element('section');
   bossHud.id = 'boss-hud';
@@ -686,8 +728,13 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     #boss-hud{position:absolute;bottom:81px;left:50%;transform:translateX(-50%);width:min(700px,70vw);color:#f0dff6;text-shadow:0 2px 5px #000;font-size:12px;pointer-events:none}#boss-hud[hidden]{display:none}.boss-hud-heading,.boss-hud-bottom{display:flex;justify-content:space-between;align-items:center;gap:12px}.boss-hud-heading strong{font-weight:500;letter-spacing:2px;font-size:17px}.boss-hud-heading>span{font-size:9px;letter-spacing:2px;color:#cea3e2}.boss-health{height:12px;margin:9px 0 7px;background:#090a12d9;border:1px solid #bb8cba77;padding:2px;box-shadow:0 3px 20px #0008}.boss-health i{display:block;height:100%;transform-origin:left;background:linear-gradient(90deg,#522667,#bd5494,#efb4d9);box-shadow:0 0 12px #de75e855}.boss-hud-bottom{font-size:10px;color:#d2bbde}.boss-hud-bottom>span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}#boss-hud[data-opening=true] .boss-health{border-color:#ffe7a2;box-shadow:0 0 17px #ffd37844}body.boss-battle .arena-caption{color:#d9b9e9}body.boss-battle #enemy-labels .enemy-health{display:none}
     @media(max-width:700px){#boss-hud{bottom:108px;width:90vw}.boss-hud-heading strong{font-size:14px}.boss-hud-bottom{font-size:9px}#boss-launch details{max-width:90vw}}
   `;
+  style.textContent = style.textContent.replaceAll('#boss-mode-button', ':is(#boss-mode-button,#boss2-mode-button)');
   doc.head.append(style);
   function clearThreats() {
+    for (const cast of persistentCasts) {
+      for (const portal of cast.portalPoints || []) portal.mesh?.removeFromParent();
+    }
+    persistentCasts = [];
     for (const projectile of projectiles) {
       projectile.mesh.removeFromParent();
     }
@@ -725,7 +772,8 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     }
   }
   function buildModel() {
-    const replacement = modelFactory({
+    const factory = modelFactory || (config === ERIS_CONFIG ? createWitch2Model : createWitchModel);
+    const replacement = factory({
       THREE,
       actor: boss
     });
@@ -734,7 +782,8 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     }
     disposeTree(model);
     model = replacement;
-    model.name = 'selene-replaceable-model';
+    model.name = config === ERIS_CONFIG ? 'eris-witch2-model' : 'selene-replaceable-model';
+    model.userData.displayName = config.name;
     scene.scene.add(model);
   }
   function makeArena() {
@@ -766,16 +815,16 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
   }
   function spawn() {
     boss = actor('hollow', 0, -5.8, {
-      hp: BOSS_CONFIG.hp,
-      maxHp: BOSS_CONFIG.hp,
-      defense: BOSS_CONFIG.defense,
+      hp: config.hp,
+      maxHp: config.hp,
+      defense: config.defense,
       poise: 9999,
       maxPoise: 9999,
       hasShield: false,
       canRiposte: true,
-      soulReward: BOSS_CONFIG.souls,
+      soulReward: config.souls,
       isFinalBoss: true,
-      bossName: BOSS_CONFIG.name,
+      bossName: config.name,
       brain: Infinity
     });
     world.enemies = [boss];
@@ -796,14 +845,14 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       duration: 1.7,
       pattern: null,
       cursor: 0,
-      schedule: createBossAttackSchedule(),
+      schedule: config === ERIS_CONFIG ? createErisAttackSchedule() : createBossAttackSchedule(),
       chainNext: false,
       followUp: false,
       fired: 0,
       warpCooldown: 0,
       warpUntil: 0,
       hurtUntil: 0,
-      phase: 1,
+      phase: config === ERIS_CONFIG ? 2 : 1,
       parried: false,
       history: [],
       phaseAnnounced: false
@@ -816,19 +865,25 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     makeArena();
     fx.portal(boss.x, boss.z, 12223487, 1.4);
     doc.body.classList.add('boss-battle');
-    world.say('星蝕の魔女 — 弾幕をしのぎ、接近を待て');
+    name.textContent = config.name;
+    health.setAttribute('aria-label', `${config.name} HP`);
+    health.setAttribute('aria-valuemax', String(config.hp));
+    world.say(`${config.name} — 弾幕をしのぎ、接近を待て`);
   }
-  button.onclick = () => {
-    requested = true;
+  function launch(mode) {
+    requested = mode;
     try {
       waveStartButton.click();
     } finally {
-      requested = false;
+      requested = null;
     }
-  };
+  }
+  button.onclick = () => launch('selene');
+  erisButton.onclick = () => launch('eris');
   wrap(world, 'reset', (original, settings = world.options) => {
-    const next = requested || session && app.mode !== 'title' && settings.mode === 'wave';
+    const next = !!requested || session && app.mode !== 'title' && settings.mode === 'wave';
     teardownBattle();
+    if (requested) config = requested === 'eris' ? ERIS_CONFIG : BOSS_CONFIG;
     session = next;
     const result = original(settings);
     if (session) {
@@ -877,7 +932,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       fx.burst(boss.x, 1.4, boss.z, target === boss ? 16766207 : 10055887, 32, 4);
       if (target === boss) {
         state.stage = 'defeated';
-        world.say('星蝕の魔女を撃破');
+        world.say(`${config.name}を撃破`);
       }
     }
     return result;
@@ -908,7 +963,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
   wrap(hud, 'syncEnemies', (original, ...args) => {
     const result = original(...args);
     if (session && boss) {
-      hud.enemyEls.get(boss.id)?.querySelector('span')?.replaceChildren(doc.createTextNode(BOSS_CONFIG.name));
+      hud.enemyEls.get(boss.id)?.querySelector('span')?.replaceChildren(doc.createTextNode(config.name));
     }
     return result;
   });
@@ -994,7 +1049,11 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     if (['critical', 'victim'].includes(world.player.state) || boss.state === 'victim') {
       return false;
     }
-    if (followUp && !BOSS_PATTERNS[index].parryable) {
+    if (config === ERIS_CONFIG) {
+      for (const portal of state.portalPoints || []) portal.mesh?.removeFromParent();
+      weaponEffect?.group.removeFromParent();
+      weaponEffect = null;
+    } else if (followUp && !BOSS_PATTERNS[index].parryable) {
       for (const portal of state.portalPoints || []) portal.mesh?.removeFromParent();
     } else {
       clearThreats();
@@ -1012,6 +1071,19 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
         : state.pattern.duration - state.pattern.windup + state.castWindup;
     state.aim = bearing(boss, world.player);
     state.portalPoints = null;
+    state.persistent = config === ERIS_CONFIG && (index === 3 || index === 6);
+    if (state.persistent) {
+      persistentCasts.push({
+        pattern: state.pattern,
+        time: 0,
+        castWindup: state.castWindup,
+        fired: 0,
+        extended: true,
+        duration: state.castWindup + RANGED_VOLLEY_SPANS[index] * 4 / 1.17,
+        portalPoints: null
+      });
+      state.duration = state.castWindup + .08;
+    }
     state.history.push(state.pattern.id);
     if (state.history.length > 50) {
       state.history.shift();
@@ -1031,7 +1103,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       fx.castGlyph(state.pattern, boss);
     }
     if (state.pattern.id === 'prism') {
-      createPrismPortals();
+      createPrismPortals(state.persistent ? persistentCasts.at(-1) : state);
     }
     world.emit('bossPattern', boss, {
       pattern: state.pattern.id,
@@ -1042,21 +1114,27 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     });
     return true;
   }
+  function attackMultiplier() {
+    return config === ERIS_CONFIG ? (boss.hp <= boss.maxHp * .5 ? 4 : 2) : 1;
+  }
   function startMelee() {
     const pattern = state.pattern;
-    const windup = state.followUp ? pattern.windup * .45 : pattern.windup;
-    const recovery = state.chainNext ? .12 : pattern.recovery;
+    const multiplier = attackMultiplier();
+    const windup = (state.followUp ? pattern.windup * .45 : pattern.windup) / multiplier;
+    const active = pattern.active / multiplier;
+    const recovery = (state.chainNext ? .12 : pattern.recovery) / multiplier;
     const kind = pattern.id === 'hammer' ? 'heavy' : 'light';
     world.setState(boss, 'idle');
     world.startMove(boss, basicMoveId('sword', kind, false, pattern.id === 'lance' ? 1 : 0));
     const motion = pattern.id === 'scythe' ? 'slash' : pattern.id === 'lance' ? 'thrust' : 'overhead';
     Object.assign(boss.data, {
       windup,
-      active: pattern.active,
+      active,
       recovery,
-      duration: windup + pattern.active + recovery,
+      duration: windup + active + recovery,
       range: 3.15,
-      ar: pattern.ar,
+      ar: pattern.ar * multiplier,
+      bossMotionSpeed: multiplier,
       poise: 75,
       staminaDamage: 95,
       lunge: 0,
@@ -1103,7 +1181,15 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       state.phase = 2;
       state.phaseAnnounced = true;
       fx.burst(boss.x, 1.5, boss.z, 16223975, 28, 3.7);
-      world.say('星蝕 — 魔法と近接攻撃が2連続に強化');
+      if (config === ERIS_CONFIG && boss.state === 'attack') {
+        const ratio = attackMultiplier() / boss.data.bossMotionSpeed;
+        for (const key of ['windup', 'active', 'recovery', 'duration']) boss.data[key] /= ratio;
+        boss.time /= ratio;
+        boss.duration = boss.data.duration;
+        boss.data.ar = state.pattern.ar * attackMultiplier();
+        boss.data.bossMotionSpeed = attackMultiplier();
+      }
+      world.say(config === ERIS_CONFIG ? '争いの女神 — 近接速度と全攻撃力がさらに2倍' : '蝕み — 魔法と近接攻撃が2連続に強化');
       world.emit('bossPhase', boss, { phase: 2 });
     }
     if (boss.state === 'parried' || boss.state === 'victim') {
@@ -1143,7 +1229,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
         warp();
       }
       boss.angle += delta(boss.angle, bearing(boss, world.player)) * Math.min(1, dt * 3);
-      emitPattern();
+      if (!state.persistent) emitPattern();
       if (state.time >= state.duration) {
         state.stage = 'breather';
         state.time = 0;
@@ -1182,7 +1268,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       x,
       z,
       angle,
-      speed: speed * (state.phase === 2 ? 1.16 : 1),
+      speed: speed * (state.phase === 2 ? 1.16 : 1) * (config === ERIS_CONFIG ? 2 : 1),
       radius,
       life: 5,
       pattern,
@@ -1199,16 +1285,16 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     fx.burst(origin.x, 1.3, origin.z, pattern.color, 6, 0.8);
     fx.ring(origin.x, 1.2, origin.z, pattern.color, 0.7, 0.4, false);
   }
-  function emitPattern() {
-    const pattern = state.pattern;
+  function emitPattern(cast = state) {
+    const pattern = cast.pattern;
     const speed = state.phase === 2 ? 1.17 : 1;
-    const t = (state.time - state.castWindup) * speed;
+    const t = (cast.time - cast.castWindup) * speed;
     if (t < 0) {
       return;
     }
     const due = (count, interval, callback) => {
-      while (state.fired < count && t >= state.fired * interval) {
-        callback(state.fired++);
+      while (cast.fired < count && t + 1e-9 >= cast.fired * interval) {
+        callback(cast.fired++);
       }
     };
     switch (pattern.id) {
@@ -1222,7 +1308,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       due(5, 0.34, i => fan(pattern, 7, 0.075, 10.3, bearing(boss, world.player) + (i % 2 ? 0.04 : -0.04)));
       break;
     case 'thunder':
-      due(4, 0.61, i => {
+      due(cast.extended ? 13 : 4, 0.61, i => {
         const player = world.player;
         const points = [{
             x: player.x,
@@ -1256,7 +1342,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       break;
     case 'spiral':
       due(30, 0.095, i => {
-        const angle = state.aim + i * 0.18;
+        const angle = cast.aim + i * 0.18;
         shoot(pattern, angle, 6.5);
         shoot(pattern, angle + Math.PI, 6.5);
         if (i % 5 === 0) {
@@ -1265,11 +1351,11 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       });
       break;
     case 'prism': {
-        if (!state.portalPoints) {
-          createPrismPortals();
+        if (!cast.portalPoints) {
+          createPrismPortals(cast);
         }
-        due(4, 0.48, i => {
-          for (const portal of state.portalPoints) {
+        due(cast.extended ? 13 : 4, 0.48, i => {
+          for (const portal of cast.portalPoints) {
             shoot(pattern, portal.angle + (i % 2 ? 0.075 : -0.075), 7.6, portal, portal.color, 0.18);
             fx.ring(portal.x, 1.1, portal.z, portal.color, 0.6, 0.4, false);
           }
@@ -1278,8 +1364,8 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       }
     }
   }
-  function createPrismPortals() {
-    state.portalPoints = Array.from({ length: 6 }, (_, i) => {
+  function createPrismPortals(cast = state) {
+    cast.portalPoints = Array.from({ length: 6 }, (_, i) => {
       const a = i * TAU / 6 + 0.25;
       const point = {
         x: Math.sin(a) * 10.4,
@@ -1314,7 +1400,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     const hp = player.hp;
     const stamina = player.stamina;
     world.hit(source, player, {
-      ar: pattern.ar,
+      ar: pattern.ar * attackMultiplier(),
       poise: 36,
       staminaDamage: 47,
       kind: 'magic',
@@ -1329,6 +1415,15 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     }
   }
   function updateThreats(dt, previousPlayer) {
+    for (let i = persistentCasts.length - 1; i >= 0; i--) {
+      const cast = persistentCasts[i];
+      cast.time += dt;
+      emitPattern(cast);
+      if (cast.time >= cast.duration) {
+        for (const portal of cast.portalPoints || []) portal.mesh?.removeFromParent();
+        persistentCasts.splice(i, 1);
+      }
+    }
     const player = world.player;
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const projectile = projectiles[i];
@@ -1392,9 +1487,11 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       const pattern = state.pattern;
       const time = boss.time;
       const windup = boss.data.windup;
-      const active = ease((time - windup) / pattern.active);
+      const activeDuration = boss.data.active;
+      const motionSpeed = boss.data.bossMotionSpeed || 1;
+      const active = ease((time - windup) / activeDuration);
       const prepare = ease(time / windup);
-      const remaining = time > windup + pattern.active ? 1 - ease((time - windup - pattern.active) / 0.45) : 1;
+      const remaining = time > windup + activeDuration ? 1 - ease((time - windup - activeDuration) / (0.45 / motionSpeed)) : 1;
       group.position.set(boss.x, 1.1, boss.z);
       group.rotation.set(0, boss.angle, 0);
       group.scale.setScalar(remaining);
@@ -1411,7 +1508,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       } else {
         core.scale.set(1.4 * prepare, 0.75 * prepare, 1 * prepare);
         core.position.set(0, 1.65 * (1 - active), 0.6 + active * 1.9);
-        core.rotation.z = time * 1.8;
+        core.rotation.z = time * motionSpeed * 1.8;
         glow.position.copy(core.position);
       }
       if (time >= windup && !state.meleeFlash) {
@@ -1428,16 +1525,18 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     fill.style.transform = `scaleX(${ Math.max(0, boss.hp / boss.maxHp) })`;
     hpNumber.textContent = `${ Math.ceil(boss.hp).toLocaleString() } / ${ boss.maxHp.toLocaleString() }`;
     health.setAttribute('aria-valuenow', String(Math.ceil(boss.hp)));
-    phase.textContent = state.phase === 2 ? 'PHASE II · 星蝕' : 'PHASE I';
+    phase.textContent = config === ERIS_CONFIG ? (state.phaseAnnounced ? '蝕み · 激化' : '蝕み') : state.phase === 2 ? 'PHASE II · 蝕み' : 'PHASE I';
     bossHud.dataset.opening = String(isOpening());
     cue.textContent = repeated !== null ? `反復 ${ repeated + 1 }/10 · ${ state.pattern?.name || '準備中' }` : boss.state === 'parried' ? 'パリィ成功 — J / RB で致命' : isOpening() ? '反撃のチャンス — 接近して攻撃' : state.stage === 'approach' || state.stage === 'melee' ? `${ state.pattern.name } — R / LT でパリィ可能` : state.pattern ? `${ state.pattern.name } — 回避 / ガード` : '弾幕をしのぎ、魔女の接近を待て';
   }
   const api = {
-    config: BOSS_CONFIG,
+    get config() { return config; },
     patterns: BOSS_PATTERNS,
     button,
-    start() {
-      button.click();
+    erisButton,
+    start(mode = 'selene') {
+      if (mode !== 'selene' && mode !== 'eris') throw new RangeError('Use selene or eris.');
+      (mode === 'eris' ? erisButton : button).click();
     },
     forcePattern(index) {
       if (!session || !boss || world.finished || app.mode !== 'play') {
@@ -1472,6 +1571,9 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     snapshot() {
       return {
         active: session,
+        name: boss?.bossName,
+        mode: config === ERIS_CONFIG ? 'eris' : 'selene',
+        attackMultiplier: boss ? attackMultiplier() : undefined,
         hp: boss?.hp,
         maxHp: boss?.maxHp,
         phase: state?.phase,
@@ -1484,6 +1586,9 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
         projectiles: projectiles.length,
         hazards: hazards.length,
         effects: fx.fleeting.length,
+        persistentCasts: persistentCasts.map(cast => ({
+          pattern: cast.pattern.id, time: cast.time, duration: cast.duration, fired: cast.fired
+        })),
         repeated,
         history: state?.history.slice(),
         stamina: {

@@ -30,8 +30,7 @@ export class HUD {
   }
   reset(world) {
     this.parryGauge.hide();
-    this.combatInformation?.setDpsOpen(false);
-    this.combatInformation?.update(world, false);
+    this.stunGauge?.update(world, false);
     this.hpTrail = 1;
     this.stTrail = 1;
     this.flash = 0;
@@ -90,7 +89,7 @@ export class HUD {
     this.updateWave(world);
     const preview = world.knightDrill?.mode === 'preview' || world.enemyDrill?.mode === 'preview';
     this.parryGauge.update(world, active && !preview);
-    this.combatInformation?.update(world, active && !preview, !this.parryGauge.el.hidden);
+    this.stunGauge?.update(world, active && !preview, !this.parryGauge.el.hidden);
     const player = world.player;
     const healthRatio = player.hp / player.maxHp;
     const staminaRatio = Math.max(0, player.stamina / player.maxStamina);
