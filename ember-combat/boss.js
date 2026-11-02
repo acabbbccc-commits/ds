@@ -123,7 +123,33 @@ export const BOSS_PATTERNS = Object.freeze([
     description: '接近 → 紫紅の重力槌を振り下ろす。パリィ可能'
   }
 ].map(pattern => Object.freeze(pattern)));
-const ORDER = [0, 1, 7, 2, 3, 8, 4, 5, 6, 9];
+export function createBossAttackSchedule(random = Math.random) {
+  let rangedGroups = 0, pending = [], previous = -1;
+  const pick = count => Math.min(count - 1, Math.floor(random() * count));
+  const choose = (start, count, excluded) => {
+    const candidates = Array.from({ length: count }, (_, i) => start + i).filter(index => index !== excluded);
+    return candidates[pick(candidates.length)];
+  };
+  return {
+    next(phase) {
+      if (pending.length) {
+        const attack = pending.shift();
+        previous = attack.index;
+        return attack;
+      }
+      const melee = rangedGroups === 2;
+      rangedGroups = melee ? 0 : rangedGroups + 1;
+      const first = choose(melee ? 7 : 0, melee ? 3 : 7, previous);
+      previous = first;
+      if (phase !== 2) return { index: first, followUp: false, chainNext: false };
+      const other = choose(melee ? 7 : 0, melee ? 3 : 7, first);
+      pending.push({ index: other, followUp: true, chainNext: false });
+      return { index: first, followUp: false, chainNext: true };
+    },
+    cancelCombo() { pending = []; }
+  };
+}
+const RANGED_VOLLEY_SPANS = [1.56, 1.46, 1.36, 1.83, 1.52, 2.755, 1.44];
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -606,7 +632,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
   const summary = element('summary', '10種の攻撃・操作とテスト方法');
   details.append(summary);
   details.append(element('p', 'WASD 移動 / Space＋方向で回避 / Q ガード / R パリィ / J・K 攻撃 / Tab ロック / Esc ポーズ。魔法射撃7種はパリィ不可。近接3種は全てパリィ可能。ガードは飛来方向へ盾を向けてください。'));
-  details.append(element('p', 'Patch2適用：最大ST140・対象武器のST調整・ST20%以下で3秒スタン。STを残して回避し、接近攻撃の後の長い隙かパリィ後の致命を狙ってください。HP50%以下で弾速と発射間隔が強化されます。'));
+  details.append(element('p', 'Patch2適用：最大ST140・対象武器のST調整・ST20%以下で3秒スタン。STを残して回避し、接近攻撃の後の長い隙かパリィ後の致命を狙ってください。通常はランダムな遠距離2回→近接1回。HP50%以下の星蝕では、異なる遠距離2種の連続攻撃を2セット→異なる近接2種で2連撃。同じ攻撃はセットの境界でも連続しません。連撃の間隔が短くなり、弾速も上がります。近接の1発目をパリィすると2発目を中断できます。'));
   const list = element('ol');
   for (const pattern of BOSS_PATTERNS) {
     list.append(element('li', `${ pattern.name } — ${ pattern.description }`));
@@ -756,6 +782,9 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       duration: 1.7,
       pattern: null,
       cursor: 0,
+      schedule: createBossAttackSchedule(),
+      chainNext: false,
+      followUp: false,
       fired: 0,
       warpCooldown: 0,
       warpUntil: 0,
@@ -892,7 +921,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     }
   }
   function isOpening() {
-    return !!boss && (['parried', 'victim'].includes(boss.state) || state.stage === 'opening' || state.stage === 'melee' && boss.time >= boss.data.windup + boss.data.active);
+    return !!boss && (['parried', 'victim'].includes(boss.state) || state.stage === 'opening' || state.stage === 'melee' && !state.chainNext && boss.time >= boss.data.windup + boss.data.active);
   }
   function warp(near = false) {
     const player = world.player;
@@ -944,20 +973,29 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       from
     });
   }
-  function beginPattern(index) {
+  function beginPattern(index, { followUp = false, chainNext = false } = {}) {
     if (!Number.isInteger(index) || index < 0 || index >= BOSS_PATTERNS.length) {
       throw new RangeError('Pattern index must be an integer from 0 to 9.');
     }
-    clearThreats();
     if (['critical', 'victim'].includes(world.player.state) || boss.state === 'victim') {
       return false;
     }
+    if (followUp && !BOSS_PATTERNS[index].parryable) {
+      for (const portal of state.portalPoints || []) portal.mesh?.removeFromParent();
+    } else {
+      clearThreats();
+    }
     world.setState(boss, 'idle');
     state.pattern = BOSS_PATTERNS[index];
+    state.chainNext = chainNext;
+    state.followUp = followUp;
+    state.castWindup = followUp ? .12 : state.pattern.windup;
     state.time = state.fired = 0;
     state.parried = false;
     state.stage = state.pattern.parryable ? 'approach' : 'cast';
-    state.duration = state.pattern.parryable ? 0.62 : state.pattern.duration;
+    state.duration = state.pattern.parryable ? (followUp ? .08 : .62)
+      : chainNext ? state.castWindup + RANGED_VOLLEY_SPANS[index] / 1.17 + .08
+        : state.pattern.duration - state.pattern.windup + state.castWindup;
     state.aim = bearing(boss, world.player);
     state.portalPoints = null;
     state.history.push(state.pattern.id);
@@ -965,7 +1003,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       state.history.shift();
     }
     if (state.pattern.parryable) {
-      warp(true);
+      if (!followUp) warp(true);
       world.say(`${ state.pattern.name } — 接近！ R / LTでパリィ`);
     } else {
       if (gap(boss, world.player) < 8 || gap(boss, world.player) > 16) {
@@ -984,21 +1022,25 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     world.emit('bossPattern', boss, {
       pattern: state.pattern.id,
       index,
+      followUp,
+      chainNext,
       parryable: state.pattern.parryable
     });
     return true;
   }
   function startMelee() {
     const pattern = state.pattern;
+    const windup = state.followUp ? pattern.windup * .45 : pattern.windup;
+    const recovery = state.chainNext ? .12 : pattern.recovery;
     const kind = pattern.id === 'hammer' ? 'heavy' : 'light';
     world.setState(boss, 'idle');
     world.startMove(boss, basicMoveId('sword', kind, false, pattern.id === 'lance' ? 1 : 0));
     const motion = pattern.id === 'scythe' ? 'slash' : pattern.id === 'lance' ? 'thrust' : 'overhead';
     Object.assign(boss.data, {
-      windup: pattern.windup,
+      windup,
       active: pattern.active,
-      recovery: pattern.recovery,
-      duration: pattern.windup + pattern.active + pattern.recovery,
+      recovery,
+      duration: windup + pattern.active + recovery,
       range: 3.15,
       ar: pattern.ar,
       poise: 75,
@@ -1028,6 +1070,8 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     state.meleeFlash = false;
   }
   function onParried() {
+    state.schedule.cancelCombo();
+    state.chainNext = false;
     state.parried = true;
     state.stage = 'broken';
     state.time = 0;
@@ -1045,7 +1089,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       state.phase = 2;
       state.phaseAnnounced = true;
       fx.burst(boss.x, 1.5, boss.z, 16223975, 28, 3.7);
-      world.say('星蝕 — 魔法弾幕が加速する');
+      world.say('星蝕 — 魔法と近接攻撃が2連続に強化');
       world.emit('bossPhase', boss, { phase: 2 });
     }
     if (boss.state === 'parried' || boss.state === 'victim') {
@@ -1064,6 +1108,10 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       if (boss.state !== 'attack') {
         weaponEffect?.group.removeFromParent();
         weaponEffect = null;
+        if (state.chainNext) {
+          startNextPattern();
+          return;
+        }
         state.stage = 'opening';
         state.time = 0;
         state.duration = 0.5;
@@ -1085,7 +1133,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       if (state.time >= state.duration) {
         state.stage = 'breather';
         state.time = 0;
-        state.duration = 1.15;
+        state.duration = state.chainNext ? .10 : 1.15;
       }
       return;
     }
@@ -1096,9 +1144,15 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       if (state.stage === 'opening') {
         warp();
       }
-      const index = repeated ?? ORDER[state.cursor++ % ORDER.length];
-      beginPattern(index);
+      startNextPattern();
     }
+  }
+  function startNextPattern() {
+    if (['critical', 'victim'].includes(world.player.state) || boss.state === 'victim') return;
+    state.cursor++;
+    const attack = repeated === null ? state.schedule.next(state.phase)
+      : { index: repeated, followUp: false, chainNext: false };
+    beginPattern(attack.index, attack);
   }
   function shoot(pattern, angle, speed, origin = boss, color = pattern.color, radius = 0.21) {
     if (projectiles.length >= BOSS_CONFIG.projectileLimit) {
@@ -1134,7 +1188,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
   function emitPattern() {
     const pattern = state.pattern;
     const speed = state.phase === 2 ? 1.17 : 1;
-    const t = (state.time - pattern.windup) * speed;
+    const t = (state.time - state.castWindup) * speed;
     if (t < 0) {
       return;
     }
@@ -1323,9 +1377,10 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       const {group, core, glow} = weaponEffect;
       const pattern = state.pattern;
       const time = boss.time;
-      const active = ease((time - pattern.windup) / pattern.active);
-      const prepare = ease(time / pattern.windup);
-      const remaining = time > pattern.windup + pattern.active ? 1 - ease((time - pattern.windup - pattern.active) / 0.45) : 1;
+      const windup = boss.data.windup;
+      const active = ease((time - windup) / pattern.active);
+      const prepare = ease(time / windup);
+      const remaining = time > windup + pattern.active ? 1 - ease((time - windup - pattern.active) / 0.45) : 1;
       group.position.set(boss.x, 1.1, boss.z);
       group.rotation.set(0, boss.angle, 0);
       group.scale.setScalar(remaining);
@@ -1345,7 +1400,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
         core.rotation.z = time * 1.8;
         glow.position.copy(core.position);
       }
-      if (time >= pattern.windup && !state.meleeFlash) {
+      if (time >= windup && !state.meleeFlash) {
         state.meleeFlash = true;
         fx.ring(boss.x, 0.07, boss.z, pattern.color, pattern.id === 'hammer' ? 2.1 : 1.3);
         if (pattern.id === 'hammer') {
@@ -1407,6 +1462,8 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
         maxHp: boss?.maxHp,
         phase: state?.phase,
         stage: state?.stage,
+        chainNext: state?.chainNext,
+        followUp: state?.followUp,
         pattern: state?.pattern?.id,
         bossState: boss?.state,
         opening: state && isOpening(),
