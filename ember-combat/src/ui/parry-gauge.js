@@ -32,8 +32,9 @@ export class ParryGauge {
   hide() {
     this.el.hidden = true;
   }
-  update(world, active) {
-    const cue = active && this.options.parryGauge !== false ? incomingParryCue(world) : null;
+  update(world, active, rangedCue = null) {
+    const meleeCue = active && this.options.parryGauge !== false ? incomingParryCue(world) : null;
+    const cue = active && rangedCue && (!meleeCue || rangedCue.remaining < meleeCue.remaining) ? rangedCue : meleeCue;
     if (!cue) {
       this.hide();
       return;

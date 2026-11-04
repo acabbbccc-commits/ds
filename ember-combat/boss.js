@@ -181,6 +181,8 @@ export function createErisAttackSchedule(random = Math.random) {
   };
 }
 const RANGED_VOLLEY_SPANS = [1.56, 1.46, 1.36, 1.83, 1.52, 2.755, 1.44];
+const MELEE_APPROACH_SPEED = 4.2;
+const MELEE_APPROACH_GAP = 1.9;
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -675,7 +677,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
   erisButton.className = 'primary';
   erisButton.append(element('span', '✧', 'boss-button-star'), element('span', 'ラスボス2モード'));
   erisButton.lastChild.append(element('small', '争いの女神 エリス · HP 1,500'));
-  const erisIntro = element('p', '初期から蝕み。弾速2倍・近接速度と攻撃力2倍、HP50%以下で近接速度と攻撃力4倍。遠距離2連続の前に星座か虹光を展開し、弾発生時間4倍で他の攻撃中も継続。');
+  const erisIntro = element('p', '初期から蝕み。弾速は蝕み時のセレーネと同じ。近接速度2倍、攻撃力はセレーネと同じ。HP750以下で近接速度4倍・攻撃力2倍。遠距離2連続の前に星座か虹光を展開し、弾発生時間4倍で他の攻撃中も継続。');
   erisIntro.id = 'boss2-mode-description';
   erisButton.setAttribute('aria-describedby', erisIntro.id);
   const intro = element('p', '魔法弾幕をローリング／ガードで突破。魔女が接近したらパリィと反撃。');
@@ -903,11 +905,11 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       return original(enemy, dt);
     }
   });
-  wrap(world, 'invulnerable', (original, target) => {
+  wrap(world, 'invulnerable', (original, target, parryAttacker) => {
     if (session && target === boss && world.clock < state.warpUntil) {
       return true;
     }
-    return original(target);
+    return original(target, parryAttacker);
   });
   wrap(world, 'hit', (original, attacker, target, data, critical = false) => {
     if (session && attacker === world.player && target === boss) {
@@ -1000,18 +1002,14 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     };
     let destination;
     if (near) {
-      const angle = player.angle;
-      destination = {
-        x: clamp(player.x + Math.sin(angle) * 2.45, -10.5, 10.5),
-        z: clamp(player.z + Math.cos(angle) * 2.45, -10.5, 10.5)
-      };
-      if (gap(destination, player) < 1.8) {
-        const center = Math.atan2(-player.x, -player.z);
-        destination = {
-          x: player.x + Math.sin(center) * 2.45,
-          z: player.z + Math.cos(center) * 2.45
-        };
-      }
+      const aroundPlayer = angle => ({
+        x: player.x + Math.sin(angle) * 2.45,
+        z: player.z + Math.cos(angle) * 2.45
+      });
+      const offsets = [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2];
+      destination = offsets.map(offset => aroundPlayer(player.angle + offset))
+        .find(point => Math.abs(point.x) <= 10.5 && Math.abs(point.z) <= 10.5) ||
+        aroundPlayer(Math.atan2(-player.x, -player.z));
     } else {
       const candidates = Array.from({ length: 24 }, (_, i) => {
         const a = i * TAU / 24 + state.cursor * 0.29;
@@ -1115,14 +1113,19 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     return true;
   }
   function attackMultiplier() {
+    return config === ERIS_CONFIG && boss.hp <= boss.maxHp * .5 ? 2 : 1;
+  }
+  function meleeMotionSpeed() {
     return config === ERIS_CONFIG ? (boss.hp <= boss.maxHp * .5 ? 4 : 2) : 1;
   }
   function startMelee() {
     const pattern = state.pattern;
-    const multiplier = attackMultiplier();
-    const windup = (state.followUp ? pattern.windup * .45 : pattern.windup) / multiplier;
-    const active = pattern.active / multiplier;
-    const recovery = (state.chainNext ? .12 : pattern.recovery) / multiplier;
+    const distance = gap(boss, world.player);
+    if (distance < 1.8 || distance > 3) warp(true);
+    const motionSpeed = meleeMotionSpeed();
+    const windup = (state.followUp ? pattern.windup * .45 : pattern.windup) / motionSpeed;
+    const active = pattern.active / motionSpeed;
+    const recovery = (state.chainNext ? .12 : pattern.recovery) / motionSpeed;
     const kind = pattern.id === 'hammer' ? 'heavy' : 'light';
     world.setState(boss, 'idle');
     world.startMove(boss, basicMoveId('sword', kind, false, pattern.id === 'lance' ? 1 : 0));
@@ -1133,8 +1136,8 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       recovery,
       duration: windup + active + recovery,
       range: 3.15,
-      ar: pattern.ar * multiplier,
-      bossMotionSpeed: multiplier,
+      ar: pattern.ar * attackMultiplier(),
+      bossMotionSpeed: motionSpeed,
       poise: 75,
       staminaDamage: 95,
       lunge: 0,
@@ -1182,12 +1185,13 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       state.phaseAnnounced = true;
       fx.burst(boss.x, 1.5, boss.z, 16223975, 28, 3.7);
       if (config === ERIS_CONFIG && boss.state === 'attack') {
-        const ratio = attackMultiplier() / boss.data.bossMotionSpeed;
+        const motionSpeed = meleeMotionSpeed();
+        const ratio = motionSpeed / boss.data.bossMotionSpeed;
         for (const key of ['windup', 'active', 'recovery', 'duration']) boss.data[key] /= ratio;
         boss.time /= ratio;
         boss.duration = boss.data.duration;
         boss.data.ar = state.pattern.ar * attackMultiplier();
-        boss.data.bossMotionSpeed = attackMultiplier();
+        boss.data.bossMotionSpeed = motionSpeed;
       }
       world.say(config === ERIS_CONFIG ? '争いの女神 — 近接速度と全攻撃力がさらに2倍' : '蝕み — 魔法と近接攻撃が2連続に強化');
       world.emit('bossPhase', boss, { phase: 2 });
@@ -1219,6 +1223,14 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       return;
     }
     if (state.stage === 'approach') {
+      if (boss.state === 'idle') {
+        const approachTime = Math.min(dt, Math.max(0, state.duration - (state.time - dt)));
+        const distance = gap(boss, world.player);
+        const movement = Math.min(MELEE_APPROACH_SPEED * approachTime, Math.max(0, distance - MELEE_APPROACH_GAP));
+        boss.angle = bearing(boss, world.player);
+        boss.x += Math.sin(boss.angle) * movement;
+        boss.z += Math.cos(boss.angle) * movement;
+      }
       if (state.time >= state.duration) {
         startMelee();
       }
@@ -1268,7 +1280,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       x,
       z,
       angle,
-      speed: speed * (state.phase === 2 ? 1.16 : 1) * (config === ERIS_CONFIG ? 2 : 1),
+      speed: speed * (state.phase === 2 ? 1.16 : 1),
       radius,
       life: 5,
       pattern,

@@ -1108,7 +1108,9 @@ export class CombatWorld {
     if (this.finished || target.hp <= 0) {
       return false;
     }
-    if (this.invulnerable(target)) {
+    const parryOpen = !critical && target.state === 'parry' && target.time >= PARRY.start &&
+      target.time < PARRY.end && !data.unparryable;
+    if (this.invulnerable(target, target.player && parryOpen ? attacker : null)) {
       if (target.player && target.state === 'roll' && !target.data.evaded) {
         target.data.evaded = true;
         this.emit('motionConfirmed', target, {
@@ -1131,7 +1133,7 @@ export class CombatWorld {
       this.say('敵のパリィ — リポスト反撃');
       return true;
     }
-    if (!critical && target.state === 'parry' && target.time >= PARRY.start && target.time < PARRY.end && (target.player || isFrontal) && !data.unparryable) {
+    if (parryOpen && (target.player || isFrontal)) {
       this.setState(attacker, 'parried', attacker.canRiposte === false ? 1.2 : 2.6, { parriedBy: target.id });
       this.emit('parry', target);
       this.emit('motionConfirmed', target, {

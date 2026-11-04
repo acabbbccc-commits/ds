@@ -106,7 +106,7 @@ test('Eris launches with witch2, 1500 HP and eclipse, survives retry, and switch
   assert.equal(app.enemyPreview.buttons.length, 0);
 });
 
-test('every Eris melee scales windup, active, recovery and AR by two, then four at half HP', async context => {
+test('Eris melee speed is double then quadruple, and AR doubles at half HP', async context => {
   const { boss, world, app } = await setupBoss(context);
   boss.start('eris');
   const enemy = world.enemies[0];
@@ -122,7 +122,7 @@ test('every Eris melee scales windup, active, recovery and AR by two, then four 
       assert.equal(enemy.data.windup, pattern.windup / multiplier);
       assert.equal(enemy.data.active, pattern.active / multiplier);
       assert.equal(enemy.data.recovery, pattern.recovery / multiplier);
-      assert.equal(enemy.data.ar, pattern.ar * multiplier);
+      assert.equal(enemy.data.ar, pattern.ar * (hp <= 750 ? 2 : 1));
       enemy.time = enemy.data.windup + enemy.data.active * .5;
       app.scene.update(1 / 120);
       app.scene.scene.updateMatrixWorld(true);
@@ -143,10 +143,10 @@ test('crossing half HP accelerates an in-progress Eris melee without resetting i
   world.ai(enemy, .001);
   assert.equal(enemy.time, .1);
   assert.equal(enemy.duration, duration / 2);
-  assert.equal(enemy.data.ar, BOSS_PATTERNS[7].ar * 4);
+  assert.equal(enemy.data.ar, BOSS_PATTERNS[7].ar * 2);
 });
 
-test('Eris projectile velocity is double eclipse Selene and magic AR doubles again at half HP', async context => {
+test('Eris projectile velocity matches eclipse Selene and magic AR doubles at half HP', async context => {
   const { boss, world, app } = await setupBoss(context);
   const projectileSpeed = mode => {
     app.home();
@@ -177,7 +177,7 @@ test('Eris projectile velocity is double eclipse Selene and magic AR doubles aga
   };
   const selene = projectileSpeed('selene');
   const eris = projectileSpeed('eris');
-  assert.ok(Math.abs(eris / selene - 2) < 1e-8);
+  assert.ok(Math.abs(eris - selene) < 1e-8);
   const hits = [];
   world.resolveHit = (source, target, data) => { if (target === world.player) hits.push(data.ar); };
   const enemy = world.enemies[0];
@@ -185,7 +185,7 @@ test('Eris projectile velocity is double eclipse Selene and magic AR doubles aga
     enemy.hp = hp;
     boss.forcePattern(3);
     for (let i = 0; i < 264; i++) world.step(1 / 120);
-    assert.ok(hits.includes(BOSS_PATTERNS[3].ar * (hp > 750 ? 2 : 4)));
+    assert.ok(hits.includes(BOSS_PATTERNS[3].ar * (hp > 750 ? 1 : 2)));
   }
 });
 
@@ -251,5 +251,5 @@ test('Eris completes repeated natural attack cycles with bounded threats, includ
     assert.equal(cycle[6].chainNext, true);
     assert.equal(cycle[7].followUp, true);
   }
-  assert.equal(boss.snapshot().attackMultiplier, 4);
+  assert.equal(boss.snapshot().attackMultiplier, 2);
 });

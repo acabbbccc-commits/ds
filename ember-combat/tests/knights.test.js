@@ -279,15 +279,16 @@ test('all shields remain upright in their grip, and the greatbow spans a differe
   assert.equal(rig.weapon.parent, rig.lHand);
   rig.dispose();
 });
-test('heavy knights can be parried, but light and running inputs use normal follow-ups', () => {
+test('heavy knights can be riposted after parry with normal and running input', () => {
   for (const kind of ['light', 'running']) {
     const {w, e, p} = fixture('heavyMace', 'swing');
-    w.setState(e, 'parried', 1.2, { parriedBy: p.id });
+    w.setState(e, 'parried', 2.6, { parriedBy: p.id });
     w.setState(p, 'idle');
-    p.z = 1.2;
+    p.z = 8;
     assert.equal(w.startAttack(p, kind), true);
-    assert.equal(p.state, 'attack');
-    assert.notEqual(e.state, 'victim');
-    assert.equal(w.startCritical(p, e, 'riposte'), false);
+    assert.equal(p.state, 'critical');
+    assert.equal(p.data.kind, 'riposte');
+    assert.equal(p.data.target, e);
+    assert.equal(e.state, 'victim');
   }
 });

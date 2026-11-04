@@ -84,11 +84,11 @@ export class HUD {
       }
     }
   }
-  update(deltaTime, world, scene, active = true) {
+  update(deltaTime, world, scene, active = true, rangedCue = null) {
     this.syncEnemies(world);
     this.updateWave(world);
     const preview = world.knightDrill?.mode === 'preview' || world.enemyDrill?.mode === 'preview';
-    this.parryGauge.update(world, active && !preview);
+    this.parryGauge.update(world, active && !preview, rangedCue);
     this.stunGauge?.update(world, active && !preview, !this.parryGauge.el.hidden);
     const player = world.player;
     const healthRatio = player.hp / player.maxHp;

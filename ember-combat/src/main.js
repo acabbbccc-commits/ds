@@ -656,27 +656,31 @@ function loop(now) {
 }
 $('start-button').focus({ preventScroll: true });
 requestAnimationFrame(loop);
+const gameContext = {
+  equipmentLab,
+  equipmentDiagnostics,
+  world,
+  scene,
+  input,
+  sound,
+  hud,
+  start,
+  home,
+  blackTest,
+  enemyPreview,
+  progression,
+  progressionMenu,
+  get mode() {
+    return mode;
+  },
+  settings
+};
 if (import.meta.env.DEV) {
-  window.__ember = {
-    equipmentLab,
-    equipmentDiagnostics,
-    world,
-    scene,
-    input,
-    sound,
-    hud,
-    start,
-    home,
-    blackTest,
-    enemyPreview,
-    progression,
-    progressionMenu,
-    get mode() {
-      return mode;
-    },
-    settings
-  };
+  window.__ember = gameContext;
 }
+
+import('../patch3.js').then(({ installPatch3 }) => installPatch3(gameContext))
+  .catch(error => { console.error('Ranged parry patch failed to load', error); });
 
 window.__emberBossHostLoading = true;
 import('../boss.js').then(({ installBoss }) => installBoss({

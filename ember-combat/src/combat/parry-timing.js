@@ -100,12 +100,13 @@ function createParryCue(world, receiver, enemy, contactTime) {
 }
 
 export function parryCueFor(world, receiver, enemies) {
-  if (world.finished || receiver.hp <= 0 || receiver.twoHand || !receiver.hasShield || SHIELDS[receiver.shield].noParry || world.invulnerable(receiver) || !receiver.player && receiver.stamina <= 0) {
+  if (world.finished || receiver.hp <= 0 || receiver.twoHand || !receiver.hasShield || SHIELDS[receiver.shield].noParry || !receiver.player && receiver.stamina <= 0) {
     return null;
   }
   let imminentCue = null;
   for (const enemy of enemies) {
-    if (enemy.hp <= 0 || enemy.state !== 'attack' || enemy.data.unparryable || !receiver.player && (!isFrontalAttack(receiver, enemy) || !world.lineOfSight(receiver, enemy))) {
+    if (enemy.hp <= 0 || enemy.state !== 'attack' || enemy.data.unparryable || world.invulnerable(receiver, enemy) ||
+      !receiver.player && (!isFrontalAttack(receiver, enemy) || !world.lineOfSight(receiver, enemy))) {
       continue;
     }
     const contactTime = firstParryContact(world, enemy, receiver);

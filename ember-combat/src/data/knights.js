@@ -87,7 +87,6 @@ export const KNIGHT_ENEMIES = {
     weapon: 'mace',
     shield: true,
     scale: 1.5,
-    canRiposte: false,
     regions: [
       region('parish', '城下不死教区', 372, 800),
       region('sens', 'センの古城', 620, 800)
@@ -108,7 +107,6 @@ export const KNIGHT_ENEMIES = {
     weapon: 'greatsword',
     shield: true,
     scale: 1.5,
-    canRiposte: false,
     regions: [region('painted', 'エレーミアス絵画世界', 686, 1300)],
     appearance: '鋼鉄鎧とタワーシールドはメイス版と共通。幅広く長い両刃の大剣。',
     image: 'heavy-knight-sword.jpg'
