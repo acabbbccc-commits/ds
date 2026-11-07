@@ -301,13 +301,16 @@ export function createWitchModel({THREE, palette = {}}) {
   mesh(hat, new THREE.CylinderGeometry(0.375, 0.42, 0.12, 16), velvet, -0.01, 0.08, 0);
   mesh(hat, new THREE.OctahedronGeometry(0.1), magic, 0, 0.12, 0.39);
   const arms = [];
+  const elbows = [];
   for (const side of [-1, 1]) {
     const arm = new THREE.Group();
     arm.position.set(side * 0.31, 1.63, 0);
     body.add(arm);
     arms.push(arm);
     mesh(arm, new THREE.CylinderGeometry(0.115, 0.235, 0.65, 10), velvet, side * 0.08, -0.26, 0.07).rotation.z = side * 0.35;
-    mesh(arm, new THREE.SphereGeometry(0.085, 8, 6), skin, side * 0.19, -0.55, 0.13);
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.3, 0);arm.add(elbow);elbows.push(elbow);
+    mesh(elbow, new THREE.SphereGeometry(0.085, 8, 6), skin, side * 0.19, -0.25, 0.13);
   }
   const staff = new THREE.Group();
   staff.position.set(-0.59, 0.25, 0.15);
@@ -327,6 +330,7 @@ export function createWitchModel({THREE, palette = {}}) {
     mesh(book, new THREE.BoxGeometry(0.26, 0.035, 0.33), gold, 0, -0.04, 0);
     orbit.add(book);
   }
+  root.userData.parryRig = { lArm: arms[1], lElbow: elbows[1], spine: body };
   root.userData.update = (clock, actor, state) => {
     const casting = state.stage === 'cast';
     const broken = ['parried', 'victim', 'dead'].includes(actor.state);

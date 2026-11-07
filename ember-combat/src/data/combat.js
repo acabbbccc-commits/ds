@@ -110,6 +110,17 @@ export const ENEMIES = {
     weapon: 'sword',
     shield: true
   },
+  hollowCrossbow: {
+    label: '亡者クロスボウ兵',
+    hp: 85,
+    defense: 103,
+    ar: 140,
+    poise: 0,
+    souls: 60,
+    weapon: 'sword',
+    shield: false,
+    ranged: true
+  },
   spear: {
     label: '亡者槍兵',
     hp: 85,

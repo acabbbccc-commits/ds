@@ -8,6 +8,7 @@ import {
 } from '../src/combat/attack-motion.js';
 import {
   MOVES,
+  HOLLOW_CROSSBOW_ATTACKS,
   ENEMY_ACTIONS,
   instantiateMove
 } from '../src/data/moves.js';
@@ -192,20 +193,21 @@ test('every enemy attack keeps its authored timing, power and movement', () => {
     for (const [name, id] of Object.entries(actions)) {
       const w = new CombatWorld({ encounter: type });
       const a = w.enemies[0];
-      const source = (type === 'blackKnight' ? BLACK_KNIGHT_ATTACKS : KNIGHT_ATTACKS[type])[name];
+      const source = (type === 'hollowCrossbow' ? HOLLOW_CROSSBOW_ATTACKS : type === 'blackKnight' ? BLACK_KNIGHT_ATTACKS : KNIGHT_ATTACKS[type])[name];
       assert.equal(w.startMove(a, id), true);
       const d = a.data;
+      const timeScale = type === 'balderRapier' ? 2 : 1;
       for (const key of ['windup', 'active', 'recovery', 'duration', 'ar', 'lunge', 'approach']) {
-        assert.equal(d[key], source[key], `${ type }.${ name }.${ key }`);
+        assert.equal(d[key], ['windup', 'active', 'recovery', 'duration'].includes(key) ? source[key] * timeScale : source[key], `${ type }.${ name }.${ key }`);
       }
-      assert.equal(d.playbackRate, undefined);
+      assert.equal(d.playbackRate, type === 'balderRapier' ? 0.5 : undefined);
       for (let i = 0; i < (source.sequence?.length || 0); i++) {
         const stage = source.sequence[i];
         const window = d.windows[i];
-        assert.equal(window.windup, stage.start + stage.windup);
-        assert.equal(window.active, stage.active);
-        assert.equal(window.recovery, stage.recovery);
-        assert.equal(window.poseStart, stage.start);
+        assert.equal(window.windup, (stage.start + stage.windup) * timeScale);
+        assert.equal(window.active, stage.active * timeScale);
+        assert.equal(window.recovery, stage.recovery * timeScale);
+        assert.equal(window.poseStart, stage.start * timeScale);
         assert.equal(window.lunge, stage.lunge);
         assert.equal(window.ar, stage.ar ?? source.powers?.[i] ?? source.ar);
       }

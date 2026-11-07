@@ -15,11 +15,24 @@ import { BLACK_KNIGHT_ATTACKS } from './black-knight.js';
 export const MOVES = {};
 export const ENEMY_ACTIONS = {};
 export const RANGE_CHANGES = [];
+export const HOLLOW_CROSSBOW_ATTACKS = {
+  shot: {
+    ...KNIGHT_ATTACKS.balderCrossbow.shot,
+    ar: 140,
+    windup: 1.1,
+    recovery: 1.3,
+    duration: 2.5,
+    staminaDamage: 45
+  },
+  switchMelee: KNIGHT_ATTACKS.balderCrossbow.switchMelee
+};
 const enemyDefinitions = {
+  hollowCrossbow: HOLLOW_CROSSBOW_ATTACKS,
   blackKnight: BLACK_KNIGHT_ATTACKS,
   ...KNIGHT_ATTACKS
 };
 const motionFamiliesByKnightType = {
+  hollowCrossbow: 'balder',
   balderSword: 'balder',
   balderRapier: 'balder',
   balderCrossbow: 'balder',
@@ -68,7 +81,7 @@ for (const [type, actions] of Object.entries(enemyDefinitions)) {
     if (MOVES[id]) {
       continue;
     }
-    const scale = type === 'blackKnight' ? 1.24 : KNIGHT_ENEMIES[type].legacyScale;
+    const scale = type === 'blackKnight' ? 1.24 : KNIGHT_ENEMIES[type]?.legacyScale || 1;
     const profile = canonical;
     const range = Number((source.range / scale).toFixed(4));
     const playerInput = Object.values(WEAPONS[ENEMY_LOADOUTS[type].weapon].inputMapping).includes(id);
@@ -93,6 +106,7 @@ for (const [type, actions] of Object.entries(enemyDefinitions)) {
       id,
       attackId: name,
       weaponId: ENEMY_LOADOUTS[type].weapon,
+      enemyPlaybackRate: type === 'balderRapier' ? 0.5 : undefined,
       motionId: motionId(source.motion),
       profile,
       family: motionFamiliesByKnightType[type],
@@ -156,14 +170,14 @@ export function instantiateMove(definition, actor) {
       swung: false
     }));
   }
-  if (player && source.player) {
-    data.playbackRate = source.player.speedMultiplier || 1;
+  if ((player && source.player) || (!player && source.enemyPlaybackRate)) {
+    data.playbackRate = player ? source.player.speedMultiplier || 1 : source.enemyPlaybackRate;
     for (const frame of [
         data,
         ...data.windows || []
       ]) {
       frame.playbackRate = data.playbackRate;
-      for (const key of ['start', 'poseStart', 'windup', 'active', 'recovery', 'duration']) {
+      for (const key of ['start', 'poseStart', 'windup', 'active', 'recovery', 'duration', 'parryOpen', 'parryClose']) {
         if (frame[key] !== undefined) {
           frame[key] /= data.playbackRate;
         }

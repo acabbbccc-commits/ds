@@ -1,3 +1,4 @@
+import { RangedParryDisplay } from './ranged-parry.js';
 import { WAVE_DIFFICULTIES } from '../data/waves.js';
 import {
   WEAPONS,
@@ -18,6 +19,7 @@ const $ = id => document.getElementById(id);
 export class HUD {
   constructor(options = {}) {
     this.parryGauge = new ParryGauge($('parry-gauge'), options);
+    this.rangedParry = new RangedParryDisplay(document, this);
     this.hpTrail = 1;
     this.stTrail = 1;
     this.lastHP = 1;
@@ -29,6 +31,7 @@ export class HUD {
     this.enemyEls = new Map();
   }
   reset(world) {
+    this.rangedParry.reset(world);
     this.parryGauge.hide();
     this.stunGauge?.update(world, false);
     this.hpTrail = 1;
@@ -87,6 +90,7 @@ export class HUD {
   update(deltaTime, world, scene, active = true, rangedCue = null) {
     this.syncEnemies(world);
     this.updateWave(world);
+    rangedCue = this.rangedParry.update(world, scene, active, this.parryGauge.options.parryGauge !== false) || rangedCue;
     const preview = world.knightDrill?.mode === 'preview' || world.enemyDrill?.mode === 'preview';
     this.parryGauge.update(world, active && !preview, rangedCue);
     this.stunGauge?.update(world, active && !preview, !this.parryGauge.el.hidden);

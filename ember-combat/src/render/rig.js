@@ -1,3 +1,4 @@
+import { applyParryPose } from './parry-motion.js';
 import * as THREE from 'three';
 import {
   smooth,
@@ -350,10 +351,7 @@ export class Rig {
       this.lArm.rotation.y = -0.3 * p;
       this.spine.rotation.x = -0.1 * p;
     } else if (actorState.state === 'parry') {
-      const p = smooth(actionTime / 0.25) * (1 - smooth((actionTime - 0.3) / 0.5));
-      this.lArm.rotation.set(-0.95, -1.5 * p, 0.35 * p);
-      this.lElbow.rotation.x = -0.45;
-      this.spine.rotation.y = -0.3 * p;
+      applyParryPose(this, actionTime);
     } else if (actorState.state === 'dead') {
       const p = smooth(actionTime / 1.2);
       this.body.rotation.x = -p * 1.55;

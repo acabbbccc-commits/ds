@@ -4,6 +4,7 @@
 
 - ST・スタン・連撃の支払いは `../combat/world.js` と `../combat/stamina-rules.js` に統合しました。
 - パリィ後の致命の接近・位置合わせ・周囲の敵の退避は `../combat/riposte.js` に統合し、CombatWorldから直接実行します。
+- 遠距離パリィのST強化・無敵は `../combat/ranged-parry.js`、HUDは `../ui/ranged-parry.js`、タイトル表示とテスト開始は `../ui/ranged-parry-preview.js` に統合しました。仕様は [遠距離パリィ正式仕様](../../../reference/SPEC_ranged_parry.md) を参照してください。
 - 旧パッチの有効無効スイッチ、取り付け関数、取り外しAPIは廃止しました。
 
 現在の仕様は [正式戦闘仕様](../../../reference/SPEC_combat.md)、検証は `npm test` と `npm run build` を参照してください。

@@ -136,6 +136,7 @@ export function attachArmor(rig, id) {
 
 function buildBasicArmor(r, set) {
   const h = set.modelId === 'havel';
+  const soldierHelmet = r.actor.player || r.actor.hasShield || r.actor.type === 'hollowCrossbow';
   const armor = material(r.actor.player ? set.color : ['hollow', 'torch'].includes(r.actor.type) ? 6510668 : 5594456, h ? 0.08 : 0.5);
   const cloth = material(r.actor.player ? set.cloth : 5325107, 0);
   const leather = material(3419432, 0);
@@ -146,11 +147,11 @@ function buildBasicArmor(r, set) {
   box(r.spine, armor, h ? [0.69, 0.56, 0.43] : [0.53, 0.48, 0.3], [0, 0.19, 0]);
   box(r.spine, cloth, [0.44, 0.13, 0.32], [0, -0.03, 0.015]);
   box(r.spine, leather, [0.56, 0.06, 0.34], [0, -0.08, 0]);
-  const helmet = new THREE.Mesh(h ? new THREE.CylinderGeometry(0.22, 0.25, 0.43, 6) : new THREE.DodecahedronGeometry(0.205), r.actor.player || r.actor.hasShield ? armor : material(9402726, 0));
+  const helmet = new THREE.Mesh(h ? new THREE.CylinderGeometry(0.22, 0.25, 0.43, 6) : new THREE.DodecahedronGeometry(0.205), soldierHelmet ? armor : material(9402726, 0));
   helmet.scale.set(0.83, 1.13, 0.9);
   helmet.position.y = 0.08;
   r.head.add(helmet);
-  if (!r.actor.player && !r.actor.hasShield) {
+  if (!soldierHelmet) {
     box(r.head, dark, [0.2, 0.035, 0.025], [0, 0.12, 0.165]);
     box(r.head, dark, [0.1, 0.04, 0.023], [0, 0.005, 0.17]);
   } else {
@@ -165,7 +166,7 @@ function buildBasicArmor(r, set) {
       box(r.head, dark, [0.026, 0.105, 0.015], [x, 0.09, 0.222]);
     }
     box(r.head, edge, [0.39, 0.055, 0.29], [0, 0.25, 0.04]);
-  } else if (r.actor.player || r.actor.hasShield) {
+  } else if (soldierHelmet) {
     box(r.head, dark, [0.265, 0.026, 0.012], [0, 0.1, 0.167]);
     box(r.head, edge, [0.023, 0.17, 0.02], [0, 0.04, 0.174]);
   }

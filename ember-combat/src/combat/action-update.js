@@ -183,12 +183,12 @@ function resolveConsumable(world, combatant, actionData, elapsed) {
 function criticalAttackData(world, combatant, kind) {
   const gripMultiplier = combatant.twoHand ? 1.08 : 1;
   const criticalMultiplier = kind === 'riposte' ? 2.5 : 2;
-  const weaponCriticalRating = WEAPONS[combatant.weapon].critical;
+  const weaponCriticalRating = combatant.witchPlayer ? 100 : WEAPONS[combatant.weapon].critical;
   const ringMultiplier = combatant.ring === 'hornet' ? 1.3 : 1;
   const weaponLevel = combatant.player ? combatant.weaponLevels?.[combatant.weapon] || 1 : 1;
   return {
     ar: world.weaponAR(combatant) * gripMultiplier * criticalMultiplier * weaponCriticalRating / 100 * ringMultiplier,
-    poise: weaponPoise(combatant.weapon, weaponLevel, 100),
+    poise: combatant.witchPlayer ? 100 : weaponPoise(combatant.weapon, weaponLevel, 100),
     kind: 'critical',
     bleed: 0
   };

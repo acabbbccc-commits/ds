@@ -146,6 +146,12 @@ for (const [id, w] of Object.entries(WEAPONS)) {
   });
 }
 export const ENEMY_LOADOUTS = {
+  hollowCrossbow: {
+    weapon: 'sword',
+    shield: 'kite',
+    armor: 'knight',
+    rangedModel: 'crossbow'
+  },
   blackKnight: {
     weapon: 'blackKnightSword',
     shield: 'blackKnightShield',

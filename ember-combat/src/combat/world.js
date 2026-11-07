@@ -1,3 +1,5 @@
+import { RangedParryState } from './ranged-parry.js';
+import { STAMINA_MULTIPLIER } from '../data/ranged-parry.js';
 import { RiposteState } from './riposte.js';
 import {
   actor,
@@ -107,6 +109,7 @@ export class CombatWorld {
     this.resultRestored = false;
     this.player = createPlayerForEncounter(options, this.progression);
     this.staminaState = new StaminaState(this);
+    this.rangedParryState = new RangedParryState(this);
     this.riposteState = new RiposteState(this);
     this.blackKnightMode = options.mode === 'blackKnight';
     this.knightDrill = null;
@@ -361,6 +364,9 @@ export class CombatWorld {
       return false;
     }
     validateActorEquipment(combatant, { phase: 'start' });
+    if (combatant.type === 'hollowCrossbow' && combatant.ranged) {
+      return this.startKnightAttack(combatant, kind === 'light' ? 'shot' : kind);
+    }
     if (combatant.type === 'blackKnight') {
       return this.startBlackKnightAttack(combatant, kind === 'light' ? 'combo' : kind === 'heavy' ? 'pound' : kind);
     }
@@ -422,9 +428,11 @@ export class CombatWorld {
     if (changes.armorSet && combatant.player) {
       Object.assign(combatant, equipmentStats(this.progression?.stats() || {
         maxHp: combatant.maxHp / (combatant.ring === 'favor' ? 1.2 : 1),
-        maxStamina: combatant.maxStamina / (combatant.ring === 'favor' ? 1.2 : 1),
+        maxStamina: this.rangedParryState.baseMaxStamina / (combatant.ring === 'favor' ? 1.2 : 1),
         estusHeal: combatant.estusHeal || 300
       }, combatant.armorSet, combatant.ring));
+      this.rangedParryState.baseMaxStamina = combatant.maxStamina;
+      combatant.maxStamina *= STAMINA_MULTIPLIER ** this.rangedParryState.stages;
       combatant.poise = combatant.maxPoise;
     }
     combatant.hp = Math.min(combatant.hp, combatant.maxHp);
@@ -549,7 +557,7 @@ export class CombatWorld {
   }
   startParry(combatant) {
     this.staminaState.observe();
-    if (!this.available(combatant) || combatant.twoHand || !combatant.hasShield || SHIELDS[combatant.shield].noParry) {
+    if (!this.available(combatant) || !combatant.witchPlayer && (combatant.twoHand || !combatant.hasShield || SHIELDS[combatant.shield].noParry)) {
       return false;
     }
     if (!combatant.player && !this.spend(combatant, 10)) {
@@ -883,9 +891,9 @@ export class CombatWorld {
       } else if (action === 'parry') {
         if (combatant.twoHand) {
           this.startAttack(combatant, 'heavy');
-        } else if (!combatant.hasShield) {
+        } else if (!combatant.hasShield && !combatant.witchPlayer) {
           this.emit('actionRejected', combatant, { reason: '盾がないためパリィできません' });
-        } else if (SHIELDS[combatant.shield].noParry) {
+        } else if (!combatant.witchPlayer && SHIELDS[combatant.shield].noParry) {
           this.kick(combatant);
         } else {
           this.startParry(combatant);
@@ -1025,6 +1033,22 @@ export class CombatWorld {
       knightAI(this, combatant, deltaTime);
       return;
     }
+    if (combatant.type === 'hollowCrossbow' && combatant.ranged) {
+      const playerDistance = distance(combatant, this.player);
+      const turn = angleDelta(combatant.angle, facing(combatant, this.player));
+      combatant.angle += clamp(turn, -deltaTime * 2.5, deltaTime * 2.5);
+      combatant.brain -= deltaTime;
+      combatant.guard = false;
+      combatant.speed = 0;
+      if (playerDistance < 3.7) {
+        this.startKnightAttack(combatant, 'switchMelee');
+        combatant.brain = 0.5;
+      } else if (playerDistance <= 18 && combatant.brain <= 0 && Math.abs(turn) < 0.18) {
+        this.startKnightAttack(combatant, 'shot');
+        combatant.brain = 1.5;
+      }
+      return;
+    }
     const playerDistance = distance(combatant, this.player);
     const turn = angleDelta(combatant.angle, facing(combatant, this.player));
     combatant.angle += clamp(turn, -deltaTime * 2.5, deltaTime * 2.5);
@@ -1093,10 +1117,11 @@ export class CombatWorld {
     combatant.guard = combatant.stamina > 20 && playerDistance < 4 && Math.sin(this.clock * 0.8) > 0.15;
     combatant.state = combatant.guard ? 'guard' : 'idle';
   }
-  invulnerable(combatant) {
-    return ['critical', 'victim', 'dead'].includes(combatant.state) || combatant.state === 'roll' && combatant.time < combatant.data.invincible || combatant.player && this.enemies.some(e => e.hp > 0 && e.state === 'parried' && e.time < e.duration && e.data.parriedBy === combatant.id);
+  invulnerable(combatant, parryAttacker) {
+    return this.rangedParryState.protects(combatant, parryAttacker) || ['critical', 'victim', 'dead'].includes(combatant.state) || combatant.state === 'roll' && combatant.time < combatant.data.invincible || combatant.player && this.enemies.some(e => e.hp > 0 && e.state === 'parried' && e.time < e.duration && e.data.parriedBy === combatant.id);
   }
   hit(attacker, target, data, critical = false) {
+    if (this.rangedParryState.parry(attacker, target, data, critical)) return true;
     this.staminaState.observe();
     const parryData = target.data;
     const result = this.resolveHit(attacker, target, data, critical);

@@ -1,6 +1,7 @@
 import { KNIGHT_ENEMIES } from '../data/knights.js';
 const DEFAULT_ENEMIES = ['soldier', 'hollow'];
 const ENCOUNTER_ENEMIES = {
+  hollowCrossbow: ['hollowCrossbow'],
   group: ['hollow', 'soldier', 'spear'],
   hollow: ['hollow'],
   spear: ['spear'],

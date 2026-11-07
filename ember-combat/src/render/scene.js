@@ -272,7 +272,7 @@ export class Scene {
     this.updateAttackDebug();
     this.inspectionLight.visible = preview;
     for (const rig of this.rigs) {
-      rig.root.visible = !(preview && rig.actor.player);
+      rig.root.visible = !rig.actor.witchPlayer && !(preview && rig.actor.player);
       try {
         rig.update(deltaTime, clock);
       } catch (error) {

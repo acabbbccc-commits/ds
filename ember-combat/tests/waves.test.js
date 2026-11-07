@@ -109,12 +109,12 @@ test('wave spawns stay separated, inside the arena and away from the player at e
     }
   }
 });
-test('difficulty pools follow consecutive strength ranks and contain five distinct types', () => {
-  for (const [id, firstRank, lastRank] of [['easy',10,14], ['normal',7,11], ['hard',5,9], ['extreme',2,6]]) {
+test('difficulty pools follow consecutive strength ranks and contain distinct types', () => {
+  for (const [id, firstRank, lastRank] of [['easy',10,15], ['normal',7,12], ['hard',5,9], ['extreme',2,6]]) {
     const group = WAVE_DIFFICULTIES[id];
     assert.equal(group.firstRank, firstRank);
     assert.equal(group.lastRank, lastRank);
-    assert.equal(new Set(group.types).size, 5);
+    assert.equal(new Set(group.types).size, lastRank - firstRank + 1);
     assert.deepEqual(group.types, WAVE_RANKING.slice(firstRank - 2, lastRank - 1));
     assert.equal(group.types.includes('blackKnight'), false);
     const world = new CombatWorld({

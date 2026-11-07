@@ -10,7 +10,7 @@ import {
 } from '../src/data/weapons.js';
 import { attackFrame } from '../src/combat/attack-motion.js';
 const baseline = JSON.parse(await readFile(new URL('../qa/equipment-motion/baseline-comparison.json', import.meta.url), 'utf8'));
-test('58 enemy actions preserve timings, powers and poses except recorded grip and floor corrections', () => {
+test('58 enemy actions preserve powers and poses with doubled enemy rapier timings and recorded corrections', () => {
   assert.equal(baseline.rows.length, 58);
   for (const row of baseline.rows) {
     const w = new CombatWorld({ encounter: row.type });
@@ -23,12 +23,14 @@ test('58 enemy actions preserve timings, powers and poses except recorded grip a
     }
     assert.equal(SHIELDS[a.shield].cut, row.beforeShield.cut);
     assert.equal(SHIELDS[a.shield].stability, row.beforeShield.stability);
+    const timeScale = row.type === 'balderRapier' ? 2 : 1;
     for (const [key, value] of Object.entries(row.before)) {
-      assert.equal(a.data[key], value, `${ row.type }/${ row.id }: ${ key }`);
+      const expected = ['windup', 'active', 'recovery', 'duration', 'parryOpen', 'parryClose'].includes(key) ? value * timeScale : value;
+      assert.equal(a.data[key], expected, `${ row.type }/${ row.id }: ${ key }`);
     }
     const rig = new Rig(a);
     for (const pose of row.poses) {
-      a.time = pose.time;
+      a.time = pose.time * timeScale;
       rig.update(0, pose.time);
       for (const [key, expected] of Object.entries(pose.before)) {
         for (const field of ['position', 'quaternion']) {
@@ -51,3 +53,4 @@ test('58 enemy actions preserve timings, powers and poses except recorded grip a
     rig.dispose();
   }
 });
+

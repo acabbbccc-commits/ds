@@ -1,3 +1,4 @@
+import { RangedParryPreview } from './ui/ranged-parry-preview.js';
 import { EquipmentLab } from './ui/equipment-lab.js';
 import { validateCatalog } from './combat/equipment-validation.js';
 import {
@@ -484,6 +485,7 @@ addEventListener('keydown', event => {
     $('controls-button'),
     $('parry-gauge-on'),
     $('parry-gauge-off'),
+      ...document.querySelectorAll('#patch4-player-mode input[type=radio]'),
     $('test-mode-button'),
     $('black-knight-button'),
     equipmentLab.button,
@@ -559,6 +561,7 @@ function loop(now) {
       $('controls-button'),
       $('parry-gauge-on'),
       $('parry-gauge-off'),
+      ...document.querySelectorAll('#patch4-player-mode input[type=radio]'),
       $('test-mode-button'),
       $('black-knight-button'),
       equipmentLab.button,
@@ -648,6 +651,7 @@ function loop(now) {
   }
   equipmentLab.update();
   progressionMenu.update(presentationClock);
+  rangedParryPreview.update(mode === 'title');
   scene.update(deltaTime, mode === 'title' ? presentationClock : world.clock, frame, mode === 'title');
   if (mode !== 'title') {
     hud.update(deltaTime, world, scene, mode === 'play');
@@ -679,11 +683,12 @@ if (import.meta.env.DEV) {
   window.__ember = gameContext;
 }
 
-import('../patch3.js').then(({ installPatch3 }) => installPatch3(gameContext))
-  .catch(error => { console.error('Ranged parry patch failed to load', error); });
+const rangedParryPreview = new RangedParryPreview(gameContext);
 
 window.__emberBossHostLoading = true;
 import('../boss.js').then(({ installBoss }) => installBoss({
   world, scene, hud, input, start, home, enemyPreview,
   get mode() { return mode; }
 })).catch(error => { console.error('Boss mode failed to load', error); });
+
+import('../patch4.js').then(({ installPatch4 }) => installPatch4(gameContext)).catch(error => console.error('Witch player patch failed to load', error));

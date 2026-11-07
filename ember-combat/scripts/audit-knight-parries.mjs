@@ -1,3 +1,4 @@
+import { RangedParryState } from '../src/combat/ranged-parry.js';
 import { RiposteState } from '../src/combat/riposte.js';
 import { StaminaState } from '../src/combat/stamina-rules.js';
 import { CombatWorld } from '../src/combat/world.js';
@@ -54,6 +55,7 @@ export function auditParries({
             const clone = Object.assign(Object.create(CombatWorld.prototype), structuredClone(w));
             clone.staminaState = Object.assign(new StaminaState(clone), clone.staminaState);
             clone.riposteState = Object.assign(new RiposteState(clone), clone.riposteState);
+            clone.rangedParryState = Object.assign(new RangedParryState(clone), clone.rangedParryState);
             clone.drainEvents();
             const hp = clone.player.hp;
             clone.step(dt, {

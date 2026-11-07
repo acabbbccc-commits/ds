@@ -173,7 +173,7 @@ for (const [type, moves] of Object.entries(KNIGHT_ATTACKS)) {
 }
 test('rapier parry stance waits, rejects frontal melee, and lands its conditional riposte', () => {
   const {w, e, p} = fixture('balderRapier', 'parryStance');
-  run(w, 0.5);
+  run(w, e.data.parryOpen + 0.18);
   const before = p.hp;
   assert.equal(p.hp, before);
   assert.equal(e.data.attackId, 'parryStance');
@@ -188,7 +188,7 @@ test('rapier parry stance waits, rejects frontal melee, and lands its conditiona
   assert.ok(run(w, 1.3).some(v => v.type === 'hit' && v.id === p.id));
   assert.ok(p.hp < before);
   const rear = fixture('balderRapier', 'parryStance');
-  run(rear.w, 0.5);
+  run(rear.w, rear.e.data.parryOpen + 0.18);
   rear.p.z = -1;
   rear.p.angle = 0;
   rear.w.hit(rear.p, rear.e, {
