@@ -1,5 +1,5 @@
 import { RangedParryDisplay } from './ranged-parry.js';
-import { WAVE_DIFFICULTIES } from '../data/waves.js';
+import { waveLabel } from '../data/waves.js';
 import {
   WEAPONS,
   SHIELDS,
@@ -63,7 +63,7 @@ export class HUD {
   }
   updateWave(world) {
     $('wave-status').hidden = !world.waveMode;
-    $('wave-status').textContent = world.waveMode ? `${ WAVE_DIFFICULTIES[world.waveDifficulty].label } · WAVE ${ world.wave } / ${ WAVE_COUNTS.length } · 残り ${ world.live().length }体` : '';
+    $('wave-status').textContent = world.waveMode ? `${ waveLabel(world.waveDifficulty, world.waveStage) } · WAVE ${ world.wave } / ${ WAVE_COUNTS.length } · 残り ${ world.live().length }体` : '';
   }
   event(combatEvent, world, scene) {
     if (combatEvent.type === 'hit') {

@@ -3062,8 +3062,8 @@ body.enemy-lab:not(.enemy-inspecting) .enemy-lab-controls {
 
 .wave-buttons {
   display: grid;
-  grid-template-columns: repeat(2,minmax(0,1fr));
-  gap: 8px;
+  grid-template-columns: repeat(5,minmax(0,1fr));
+  gap: 5px;
   margin-top: 12px;
 }
 

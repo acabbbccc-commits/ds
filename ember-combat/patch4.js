@@ -260,6 +260,7 @@ class PlayerWitchMagicEffects {
 
 export const WITCH_LOADOUT = Object.freeze({ equipmentEnabled: false, meleeAR: 320, criticalAR: 400, hpMultiplier: 0.25, staminaMultiplier: 0.25 });
 const ASCENSION_PARRIES = 3;
+const WITCH_TIME_LIMIT = 90;
 const shoulders = [5, 7, 4, 6];
 export const WITCH_BINDINGS = Object.freeze(BOSS_PATTERNS.map((p, i) => Object.freeze({
   id: p.id, key: ['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','KeyJ','KeyK','KeyU'][i],
@@ -283,6 +284,7 @@ export function installPatch4(context) {
   let selected = false, previous = new Set(), projectiles = [], cast = null, model;
   const pendingKeys = new Set();
   let pendingParry = false, criticalVisual=null;
+  let timeRemaining=WITCH_TIME_LIMIT, timeExpired=false;
   let parryCount=0, goddess=false, modelReferenceHeight=null, normalVitalReference=null;
   let hazards = [], serial = 0;
   const fx = new PlayerWitchMagicEffects(THREE, scene.scene);
@@ -335,6 +337,19 @@ export function installPatch4(context) {
   formProgress.max=ASCENSION_PARRIES;formProgress.value=0;formProgress.style.cssText='width:100%;accent-color:#cc91e6';
   formProgress.setAttribute('aria-label','争いの女神への変身・パリィ成功回数');
   formGauge.append(formLabel,formProgress);doc.getElementById('hud').append(formGauge);
+  const timerGauge=doc.createElement('section');
+  timerGauge.id='patch4-time-limit';timerGauge.hidden=true;
+  timerGauge.style.cssText='position:absolute;top:168px;left:32px;width:min(290px,75vw);padding:10px 12px;background:#17151edf;border:1px solid #ac82ba;color:#eed9ff;font:12px/1.6 sans-serif;pointer-events:none';
+  const timerLabel=doc.createElement('div'),timerProgress=doc.createElement('progress');
+  timerProgress.max=WITCH_TIME_LIMIT;timerProgress.value=WITCH_TIME_LIMIT;timerProgress.style.cssText='width:100%;accent-color:#a5dcb0';
+  timerProgress.setAttribute('aria-label','魔女モードの残り制限時間（秒）');
+  timerGauge.append(timerLabel,timerProgress);doc.getElementById('hud').append(timerGauge);
+  function syncTimer(){
+    timerGauge.hidden=!active()||!['play','pause'].includes(context.mode);
+    timerLabel.textContent=timeExpired?'時間切れ — GAME OVER':`残り ${Math.ceil(timeRemaining)} 秒 / ${WITCH_TIME_LIMIT} 秒`;
+    timerProgress.value=timeRemaining;
+    timerProgress.style.accentColor=timeRemaining<=10?'#ed7777':timeRemaining<=30?'#e3bc74':'#a5dcb0';
+  }
   function syncFormGauge(){
     formGauge.hidden=!active()||!['play','pause'].includes(context.mode);
     formProgress.value=parryCount;formProgress.style.accentColor=goddess?'#63ffe2':'#cc91e6';
@@ -419,7 +434,7 @@ export function installPatch4(context) {
   panel.addEventListener('change', () => { selected = panel.querySelector('[value="witch"]').checked; });
   doc.getElementById('start-button').parentElement.before(panel);
   layer(world, 'reset', next => function(...args) {
-    clean();parryCount=0;goddess=false;discardModel();modelReferenceHeight=null;
+    clean();timeRemaining=WITCH_TIME_LIMIT;timeExpired=false;parryCount=0;goddess=false;discardModel();modelReferenceHeight=null;
     const result = next.apply(this, args);
     this.player.witchPlayer = selected;
     normalVitalReference={hp:this.player.maxHp,stamina:this.player.maxStamina};
@@ -831,7 +846,7 @@ export function installPatch4(context) {
   });
   layer(hud, 'update', next => function(...args) {
     const result=next.apply(this,args);
-    syncFormGauge();syncVitalWidths();
+    syncFormGauge();syncVitalWidths();syncTimer();
     if (active()) {
       if(!hud.parryGauge.el.hidden&&['witchCast','attack','cast','kick'].includes(world.player.state)){
         hud.parryGauge.el.classList.remove('busy');
@@ -871,10 +886,24 @@ export function installPatch4(context) {
     }
     const common=doc.createElement('p');
     common.style.cssText='font-size:12px;line-height:1.8';
-    common.textContent='移動：WASD / 左スティック · カメラ：矢印 / 右スティック · ロック：Tab / R3 · 長距離ワープ・ダッシュ：Space / B・○ · 回復：E / X・□ · パリィ：R / 単独L2（攻撃に割り当てた場合はR） · メニュー：Esc / MENU · この操作表：H / SELECT・VIEW。ゲージ表示中はL2（Rも可）で攻撃・詠唱をキャンセルしてパリィ優先。R1は月華の魔鎌、パリィ成功後はR1または近接3攻撃で致命。武器・盾の切替と両手持ちは使用しません。パリィ3回で争いの女神へ変身。変身後は全攻撃力2倍、遠距離に星座・虹光を自動追加、近接には別の近接攻撃が同時発動します。';
+    common.textContent='移動：WASD / 左スティック · カメラ：矢印 / 右スティック · ロック：Tab / R3 · 長距離ワープ・ダッシュ：Space / B・○ · 回復：E / X・□ · パリィ：R / 単独L2（攻撃に割り当てた場合はR） · メニュー：Esc / MENU · この操作表：H / SELECT・VIEW。ゲージ表示中はL2（Rも可）で攻撃・詠唱をキャンセルしてパリィ優先。R1は月華の魔鎌、パリィ成功後はR1または近接3攻撃で致命。武器・盾の切替と両手持ちは使用しません。戦闘全体の制限時間は90秒。時間内にクリアできないとHP0でゲームオーバー。パリィ3回で争いの女神へ変身。変身後は全攻撃力2倍、遠距離に星座・虹光を自動追加、近接には別の近接攻撃が同時発動します。';
     witchGuide.append(heading,table,common);
   }
   layer(guide,'showModal',next=>function(...args){refreshGuide();return next.apply(this,args);});
-  context.patch4 = { startSpell, get form() { return {parries:parryCount,goddess}; }, get bindings() { return bindings; }, uninstall() { globalThis.removeEventListener('keydown', captureKey); clean(); fx.dispose(); layers.reverse().forEach(remove=>remove()); panel.remove(); hpBar.style.width=originalVitalWidths[0];staminaBar.style.width=originalVitalWidths[1]; formGauge.remove(); witchGuide.remove(); standardGuide.forEach(e=>{e.hidden=false;e.style.display='';}); if(model) { model.traverse(o=>{o.geometry?.dispose(); if(o.material) o.material.dispose();}); model.removeFromParent(); } delete context.patch4; } };
+  layer(world,'step',next=>function(dt,...args){
+    const counting=active()&&context.mode==='play'&&!this.finished&&!this.equipmentPaused&&!this.equipmentFault&&this.enemyDrill?.mode!=='preview'&&this.knightDrill?.mode!=='preview';
+    const result=next.call(this,dt,...args);
+    if(counting){
+      timeRemaining=Math.max(0,timeRemaining-Math.max(0,dt));
+      if(timeRemaining<1e-8)timeRemaining=0;
+      if(timeRemaining===0&&!this.finished&&!timeExpired){
+        timeExpired=true;this.player.hp=0;this.buffer=null;this.attackHolds={};
+        clean();this.emit('witchTimeout',this.player);this.kill(this.player);this.say('制限時間終了 — GAME OVER');
+      }
+      syncTimer();
+    }
+    return result;
+  });
+  context.patch4 = { startSpell, get timeLimit() { return {remaining:timeRemaining,expired:timeExpired}; }, get form() { return {parries:parryCount,goddess}; }, get bindings() { return bindings; }, uninstall() { globalThis.removeEventListener('keydown', captureKey); clean(); fx.dispose(); layers.reverse().forEach(remove=>remove()); panel.remove(); hpBar.style.width=originalVitalWidths[0];staminaBar.style.width=originalVitalWidths[1]; formGauge.remove(); timerGauge.remove(); witchGuide.remove(); standardGuide.forEach(e=>{e.hidden=false;e.style.display='';}); if(model) { model.traverse(o=>{o.geometry?.dispose(); if(o.material) o.material.dispose();}); model.removeFromParent(); } delete context.patch4; } };
   return context.patch4;
 }

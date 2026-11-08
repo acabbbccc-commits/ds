@@ -283,6 +283,43 @@ app.whenReady().then(async () => {
       w.equipmentPaused=true;
     })()`);
   }
+  const timerCheck=await js(`(()=>{
+    const c=window.__ember,w=c.world,frame={move:{x:0,y:0},held:{},pressed:{},released:{}};
+    c.start();w.aiFrozen=true;w.equipmentPaused=false;
+    if(c.patch4.timeLimit.remaining!==90)throw Error('Timer did not start at 90');
+    w.equipmentPaused=true;w.step(50,frame,0);if(c.patch4.timeLimit.remaining!==90)throw Error('Timer advanced while paused');w.equipmentPaused=false;
+    w.step(89.5,frame,0);
+    if(c.patch4.timeLimit.remaining!==0.5||w.finished||w.player.hp<=0)throw Error('Early timeout');
+    c.hud.update(0,w,c.scene,true);
+    if(document.getElementById('patch4-time-limit').hidden||document.querySelector('#patch4-time-limit progress').value!==0.5)throw Error('Timer UI incorrect');
+    w.startRoll(w.player,{x:1,z:0});w.step(0.25,frame,0);w.hitstop=1;
+    if(!w.invulnerable(w.player))throw Error('Timeout invulnerability setup failed');
+    w.step(0.25,frame,0);
+    if(!c.patch4.timeLimit.expired||c.patch4.timeLimit.remaining!==0||w.player.hp!==0||w.outcome!=='defeat'||w.player.state!=='dead')throw Error('Timeout failed to kill witch');
+    w.step(0.1,frame,0);if(w.events.filter(e=>e.type==='defeat').length!==1)throw Error('Timeout defeat repeated');
+    c.start();w.aiFrozen=true;w.equipmentPaused=false;
+    if(c.patch4.timeLimit.remaining!==90||c.patch4.timeLimit.expired)throw Error('Retry timer not reset');
+    w.step(89.9,frame,0);w.hitstop=0;
+    const controls=w.controls;
+    try{
+      w.controls=function(...args){const result=controls.apply(this,args);for(const e of this.live()){e.hp=0;this.kill(e);}return result;};
+      w.step(0.1,frame,0);
+    }finally{w.controls=controls;}
+    if(w.outcome!=='victory'||c.patch4.timeLimit.expired||w.player.hp<=0)throw Error('Victory at deadline was not preserved');
+    const remaining=c.patch4.timeLimit.remaining;w.step(2,frame,0);if(c.patch4.timeLimit.remaining!==remaining)throw Error('Timer kept running after victory');
+    c.start();w.reset({...w.options,mode:'wave'});c.scene.bind(w);c.hud.reset(w);w.aiFrozen=true;w.equipmentPaused=false;
+    w.step(45,frame,0);for(const e of w.live()){e.hp=0;w.kill(e);}w.step(0.1,frame,0);
+    if(w.wave!==2||c.patch4.timeLimit.remaining>45)throw Error('Wave reset timer');
+    w.step(45,frame,0);if(w.outcome!=='defeat'||!c.patch4.timeLimit.expired)throw Error('Wave timeout failed');
+    c.hud.update(0,w,c.scene,true);w.equipmentPaused=true;
+    return {limit:90,deadlineDefeat:true,invulnerabilityBypassed:true,waveTimer:true,deadlineVictory:true};
+  })()`);
+  console.log('Timer check',JSON.stringify(timerCheck));
+  await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+  await writeFile(path.join(root,'qa','patch4-timeout.png'),(await win.webContents.capturePage()).toPNG());
+  await js('window.__ember.start();window.__ember.input.queuedPressed.help=true');
+  for(let i=0;i<50;i++){if(await js('window.__ember.mode==="pause"'))break;await new Promise(r=>setTimeout(r,50));}
+  assert.equal(await js(`(()=>{const c=window.__ember,before=c.patch4.timeLimit.remaining;c.world.step(2);return c.mode==='pause'&&c.patch4.timeLimit.remaining===before;})()`),true);
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({attacks:result,parry:true,riposte:true,chord:true,errors},null,2));
   await js(`window.__ember.home();document.querySelector('[name="patch4-player"][value="normal"]').click();window.__ember.start();`);
@@ -291,5 +328,6 @@ app.whenReady().then(async () => {
   assert.equal(await js('window.__ember.world.player.maxStamina'),normalVitals.stamina);
   assert.equal(await js(`(()=>{const c=window.__ember;c.hud.update(0,c.world,c.scene,true);return document.getElementById('hp-fill').parentElement.style.width===''&&document.getElementById('stamina-fill').parentElement.style.width==='';})()`),true);
   assert.equal(await js(`(()=>{const w=window.__ember.world;return w.startRoll(w.player,{x:0,z:1})&&w.player.state==='roll';})()`),true);
+  assert.equal(await js(`(()=>{const c=window.__ember;c.world.aiFrozen=true;c.world.step(120);return c.patch4.timeLimit.remaining===90&&!c.patch4.timeLimit.expired&&document.getElementById('patch4-time-limit').hidden;})()`),true);
   app.quit();
 }).catch(error=>{console.error(error);app.exit(1);});

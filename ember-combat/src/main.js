@@ -6,7 +6,7 @@ import {
   equipmentDiagnostics
 } from './ui/equipment-diagnostics.js';
 import { SHIELDS } from './data/weapons.js';
-import { WAVE_DIFFICULTIES } from './data/waves.js';
+import { WAVE_DIFFICULTIES, waveLabel } from './data/waves.js';
 import './style.css';
 import { Input } from './core/input.js';
 import { FixedStepSimulation } from './core/simulation.js';
@@ -81,6 +81,7 @@ let nextMenuNavigationTime = 0;
 let returnToPause = false;
 let gameMode = 'normal';
 let waveDifficulty = 'easy';
+let waveStage = 1;
 const waveButtons = [...document.querySelectorAll('[data-wave-difficulty]')];
 const simulation = new FixedStepSimulation();
 let world;
@@ -261,7 +262,8 @@ function start() {
     ...settings,
     progression,
     mode: gameMode,
-    waveDifficulty
+    waveDifficulty,
+    waveStage
   });
   scene.bind(world);
   hud.reset(world);
@@ -338,7 +340,7 @@ function result() {
   $('retry-button').focus();
   $('result').classList.toggle('victory', victory);
   $('result-en').textContent = victory ? 'VICTORY ACHIEVED' : 'YOU DIED';
-  $('result-jp').textContent = `${ victory ? `${ world.waveMode ? `${ WAVE_DIFFICULTIES[world.waveDifficulty].label } · 全${ WAVE_COUNTS.length }ウェーブクリア · ` : '' }${ world.kills }体の敵を撃破` : '心が折れぬ限り、再び。' } · 獲得 ${ world.souls.toLocaleString() } / 所持 ${ world.totalSouls.toLocaleString() } SOULS`;
+  $('result-jp').textContent = `${ victory ? `${ world.waveMode ? `${ waveLabel(world.waveDifficulty, world.waveStage) } · 全${ WAVE_COUNTS.length }ウェーブクリア · ` : '' }${ world.kills }体の敵を撃破` : '心が折れぬ限り、再び。' } · 獲得 ${ world.souls.toLocaleString() } / 所持 ${ world.totalSouls.toLocaleString() } SOULS`;
   $('result-restored').textContent = 'HP・持久力 全回復 / エスト瓶・消耗品 全補充';
   syncSettings();
 }
@@ -349,6 +351,7 @@ $('start-button').onclick = () => {
 for (const button of waveButtons) {
   button.onclick = () => {
     waveDifficulty = button.dataset.waveDifficulty;
+    waveStage = Number(button.dataset.waveStage);
     gameMode = 'wave';
     start();
   };
@@ -692,3 +695,5 @@ import('../boss.js').then(({ installBoss }) => installBoss({
 })).catch(error => { console.error('Boss mode failed to load', error); });
 
 import('../patch4.js').then(({ installPatch4 }) => installPatch4(gameContext)).catch(error => console.error('Witch player patch failed to load', error));
+
+import('../test1-patch.js').then(({ installTest1Patch }) => installTest1Patch(gameContext)).catch(error => console.error('Test skip patch failed to load', error));

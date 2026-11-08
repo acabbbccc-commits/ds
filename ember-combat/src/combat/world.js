@@ -35,7 +35,10 @@ import {
 } from '../data/weapon-upgrades.js';
 import {
   WAVE_DIFFICULTIES,
-  WAVE_REGIONS
+  WAVE_REGIONS,
+  waveStage,
+  waveCounts,
+  waveEnemyTypes
 } from '../data/waves.js';
 import {
   PLAYER,
@@ -146,6 +149,8 @@ export class CombatWorld {
     this.testShield = false;
     this.emit('reset');
     this.waveDifficulty = Object.hasOwn(WAVE_DIFFICULTIES, options.waveDifficulty) ? options.waveDifficulty : 'easy';
+    this.waveStage = waveStage(options.waveStage);
+    this.waveCounts = waveCounts(this.waveStage);
     this.waveMode = options.mode === 'wave';
     this.wave = 0;
     this.wavePending = false;
@@ -158,12 +163,12 @@ export class CombatWorld {
     if (this.finished || this.wave >= WAVE_COUNTS.length) {
       return;
     }
-    const pool = this.wave === WAVE_COUNTS.length - 1 ? ['blackKnight'] : [...WAVE_DIFFICULTIES[this.waveDifficulty].types];
-    const count = WAVE_COUNTS[this.wave++];
+    const types = waveEnemyTypes(this.waveDifficulty, this.waveStage, this.wave++);
+    const count = types.length;
     const towardCenter = Math.atan2(-this.player.x, -this.player.z);
     for (let i = 0; i < count; i++) {
-      const type = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
-      const angle = towardCenter + (i - (count - 1) / 2) * 0.65;
+      const type = types[i];
+      const angle = towardCenter + (i - (count - 1) / 2) * Math.min(0.65, Math.PI / Math.max(1, count - 1));
       const x = clamp(this.player.x + Math.sin(angle) * 5, -6, 10.5);
       const z = clamp(this.player.z + Math.cos(angle) * 5, -10.5, 10.5);
       const enemy = actor(type, x, z, {
