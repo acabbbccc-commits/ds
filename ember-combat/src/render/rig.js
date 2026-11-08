@@ -1,4 +1,5 @@
 import { applyParryPose } from './parry-motion.js';
+import { applyCriticalPose, applyCriticalVictimPose } from './critical-motion.js';
 import * as THREE from 'three';
 import {
   smooth,
@@ -322,18 +323,6 @@ export class Rig {
       this.lLeg.rotation.x = -1.3 * p;
       this.lKnee.rotation.x = 0.8 * (1 - p);
       this.spine.rotation.x = -0.2 * p;
-    } else if (actorState.state === 'critical') {
-      const stab = smooth((actionTime - 0.48) / 0.28) * (1 - smooth((actionTime - 1.35) / 0.45));
-      this.rArm.rotation.x = lerp(-0.5, -1.5, stab);
-      this.rElbow.rotation.x = lerp(-1.2, -0.1, stab);
-      this.spine.rotation.x = 0.2 * stab;
-      this.weapon.rotation.x = 0;
-      this.body.position.z = stab * 0.18;
-    } else if (actorState.state === 'victim') {
-      this.spine.rotation.x = actionTime < 1.3 ? 0.45 : -0.5 * smooth((actionTime - 1.3) / 0.4);
-      this.body.position.y -= smooth((actionTime - 1.5) / 0.7) * 0.55;
-      this.rKnee.rotation.x = 0.8;
-      this.lKnee.rotation.x = 0.8;
     } else if (actorState.state === 'heal') {
       this.rArm.rotation.x = -1.9;
       this.rElbow.rotation.x = -1.25;
@@ -376,8 +365,6 @@ export class Rig {
           direction.set(0, Math.cos(arc), Math.sin(arc));
         }
         direction.lerp(new THREE.Vector3(0.03, 0.92, 0.38), recover).normalize();
-      } else if (actorState.state === 'critical') {
-        direction.set(0, 0, 1);
       } else if (actorState.guard && actorState.twoHand) {
         direction.set(0.9, 0.3, 0.3);
       }
@@ -410,6 +397,8 @@ export class Rig {
       this.lArm.rotation.set(-0.7, 0, 0.5 * caught);
       this.rArm.rotation.set(-0.4, 0, -0.4 * caught);
     }
+    if (actorState.state === 'critical') applyCriticalPose(this);
+    if (actorState.state === 'victim') applyCriticalVictimPose(this);
     if ((actorState.twoHand || actorState.state === 'stance') && actorState.state !== 'heal' && actorState.state !== 'roll' && actorState.state !== 'dead') {
       this.solveOffhand(actorState.state === 'stance' ? actorState.twoHand ? smooth(actionTime / actorState.duration) : 1 - smooth(actionTime / actorState.duration) : 1);
     }

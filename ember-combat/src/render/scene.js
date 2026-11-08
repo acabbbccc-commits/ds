@@ -242,7 +242,8 @@ export class Scene {
   }
   event(combatEvent) {
     this.fx.event(combatEvent);
-    if (combatEvent.type === 'hit' && combatEvent.stagger) {
+    this.cameraRig.event(combatEvent, this.world);
+    if (combatEvent.type === 'hit' && (combatEvent.stagger || combatEvent.critical)) {
       this.shake = combatEvent.critical ? 0.16 : 0.06;
     }
     if (combatEvent.type === 'block') {

@@ -79,6 +79,11 @@ export class HUD {
         this.numbers.push({
           el: damageElement,
           actor: combatant,
+          impact: combatEvent.critical ? {
+            x: combatEvent.x - Math.sin(combatEvent.impactAngle || 0) * 0.3,
+            y: combatEvent.y,
+            z: combatEvent.z - Math.cos(combatEvent.impactAngle || 0) * 0.3
+          } : null,
           t: 0
         });
       }
@@ -193,9 +198,11 @@ export class HUD {
     for (let i = this.numbers.length - 1; i >= 0; i--) {
       const damageNumber = this.numbers[i];
       damageNumber.t += deltaTime;
-      const screenPosition = scene.project(damageNumber.actor, 2.35);
-      damageNumber.el.style.left = `${ screenPosition.x }px`;
-      damageNumber.el.style.top = `${ screenPosition.y - damageNumber.t * 26 }px`;
+      const screenPosition = scene.project(damageNumber.impact || damageNumber.actor, damageNumber.impact ? 1.12 : 2.35);
+      const popupX = damageNumber.impact ? Math.max(48, Math.min(innerWidth - 48, screenPosition.x)) : screenPosition.x;
+      const popupY = screenPosition.y - damageNumber.t * 26;
+      damageNumber.el.style.left = `${ popupX }px`;
+      damageNumber.el.style.top = `${ damageNumber.impact ? Math.max(40, Math.min(innerHeight - 48, popupY)) : popupY }px`;
       damageNumber.el.style.opacity = Math.min(1, (1.3 - damageNumber.t) * 3);
       if (damageNumber.t > 1.3) {
         damageNumber.el.remove();

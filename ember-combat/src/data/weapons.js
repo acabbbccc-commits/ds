@@ -2,6 +2,8 @@ export const WEAPONS = {
   sword: {
     label: 'ロングソード',
     en: 'LONGSWORD',
+    criticalMotion: 'straightSword',
+    criticalSpacing: 1.05,
     ar: 95,
     poise: 20,
     cost: 20,
@@ -15,6 +17,8 @@ export const WEAPONS = {
   axe: {
     label: 'バトルアクス',
     en: 'BATTLE AXE',
+    criticalMotion: 'axe',
+    criticalSpacing: 1.05,
     ar: 110,
     poise: 35,
     cost: 26,
@@ -28,6 +32,8 @@ export const WEAPONS = {
   curved: {
     label: 'シミター',
     en: 'SCIMITAR',
+    criticalMotion: 'curvedSword',
+    criticalSpacing: 1.05,
     ar: 88,
     poise: 20,
     cost: 17,
@@ -42,6 +48,8 @@ export const WEAPONS = {
   mace: {
     label: 'メイス',
     en: 'MACE',
+    criticalMotion: 'hammer',
+    criticalSpacing: 1.05,
     ar: 105,
     poise: 35,
     cost: 25,
@@ -55,6 +63,8 @@ export const WEAPONS = {
   dagger: {
     label: 'ダガー',
     en: 'DAGGER',
+    criticalMotion: 'dagger',
+    criticalSpacing: 0.7,
     ar: 67,
     poise: 5,
     cost: 12,
@@ -68,6 +78,8 @@ export const WEAPONS = {
   spear: {
     label: 'スピア',
     en: 'SPEAR',
+    criticalMotion: 'spear',
+    criticalSpacing: 1.65,
     ar: 95,
     poise: 20,
     cost: 22,
@@ -81,6 +93,8 @@ export const WEAPONS = {
   greatsword: {
     label: 'ツヴァイヘンダー',
     en: 'ZWEIHANDER',
+    criticalMotion: 'colossalSword',
+    criticalSpacing: 1.65,
     ar: 130,
     poise: 50,
     cost: 35,
@@ -277,7 +291,14 @@ for (const [id, [label, en, category, modelId, length]] of Object.entries(shared
     balanceStatus: 'provisional',
     hands: ['one', 'two'],
     ar: base.ar,
-    cost: base.cost
+    cost: base.cost,
+    ...({
+      blackKnightSword: { criticalMotion: 'greatsword', criticalSpacing: 1.8 },
+      rapier: { criticalMotion: 'thrustingSword', criticalSpacing: 1.25 },
+      heavyKnightMace: { criticalSpacing: 1.5 },
+      heavyKnightGreatsword: { criticalSpacing: 1.75 },
+      silverKnightSpear: { criticalSpacing: 2.65 }
+    }[id] || {})
   };
 }
 const sharedShields = {

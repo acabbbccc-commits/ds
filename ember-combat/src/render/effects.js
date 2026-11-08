@@ -23,6 +23,8 @@ export class Effects {
     this.particles = [];
     this.bloodMarks = [];
     this.particleGeometry = new THREE.BoxGeometry(1, 1, 1);
+    this.criticalLight = new THREE.PointLight(0xffb348, 0, 4, 2);
+    this.criticalLightLife = 0;
   }
   burst(x, y, z, color, count, speed = 2, size = 0.035, lifetimeSeconds = 0.45, gravity = 8) {
     for (let index = 0; index < count; index++) {
@@ -64,10 +66,37 @@ export class Effects {
   }
   emitDamageParticles(event) {
     this.burst(event.x, event.y + 1.1, event.z, EFFECT_COLORS.blood, event.critical ? 44 : 15, event.critical ? 4 : 2.5, 0.045, 0.6);
-    if (!event.critical) {
+    if (event.critical) {
+      this.emitCriticalImpact(event);
+    } else {
       this.burst(event.x, event.y + 1.15, event.z, EFFECT_COLORS.impactSpark, 5, 2, 0.021, 0.18);
     }
     this.addBloodMark(event);
+  }
+  emitCriticalImpact(event) {
+    const angle = Number.isFinite(event.impactAngle) ? event.impactAngle : 0;
+    for (const particle of this.particles.slice(-44)) {
+      particle.velocity.x += Math.sin(angle) * 2.4;
+      particle.velocity.z += Math.cos(angle) * 2.4;
+      particle.mesh.scale.y *= 1.8;
+    }
+    const contactX = event.x - Math.sin(angle) * 0.3;
+    const contactZ = event.z - Math.cos(angle) * 0.3;
+    this.burst(contactX, event.y + 1.12, contactZ, 0xffc568, 24, 4.8, 0.025, 0.32, 4);
+    for (const particle of this.particles.slice(-24)) {
+      particle.mesh.scale.set(0.018, 0.018, 0.18 + Math.random() * 0.2);
+      particle.velocity.y -= 1.4;
+      particle.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), particle.velocity.clone().normalize());
+      particle.mesh.material.blending = THREE.AdditiveBlending;
+      particle.mesh.material.depthWrite = false;
+      particle.mesh.material.toneMapped = false;
+      particle.streak = true;
+    }
+    this.dust(event, 12);
+    this.criticalLight.position.set(contactX, event.y + 1.1, contactZ);
+    this.criticalLight.intensity = 5;
+    this.criticalLightLife = 0.14;
+    this.scene.add(this.criticalLight);
   }
   emitGuardParticles(event) {
     this.burst(event.x, event.y + 1.2, event.z, EFFECT_COLORS.guardSpark, event.type === 'parry' ? 42 : 23, 4, 0.03, event.type === 'parry' ? 0.7 : 0.3);
@@ -107,6 +136,11 @@ export class Effects {
     mark.material.dispose();
   }
   update(deltaTime) {
+    if (this.criticalLightLife > 0) {
+      this.criticalLightLife = Math.max(0, this.criticalLightLife - deltaTime);
+      this.criticalLight.intensity = 5 * (this.criticalLightLife / 0.14) ** 2;
+      if (this.criticalLightLife === 0) this.scene.remove(this.criticalLight);
+    }
     for (let index = this.particles.length - 1; index >= 0; index--) {
       const particle = this.particles[index];
       particle.remainingLife -= deltaTime;
@@ -118,10 +152,13 @@ export class Effects {
       particle.velocity.y -= particle.gravity * deltaTime;
       particle.mesh.position.addScaledVector(particle.velocity, deltaTime);
       particle.mesh.material.opacity = Math.max(0, particle.remainingLife / particle.fadeDuration);
-      particle.mesh.rotation.x += deltaTime * 3;
+      if (!particle.streak) particle.mesh.rotation.x += deltaTime * 3;
     }
   }
   clear() {
+    this.scene.remove(this.criticalLight);
+    this.criticalLightLife = 0;
+    this.criticalLight.intensity = 0;
     for (const particle of this.particles) {
       this.removeParticle(particle);
     }

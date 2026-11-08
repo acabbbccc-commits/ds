@@ -4,6 +4,7 @@ import { CombatWorld } from '../src/combat/world.js';
 import { WAVE_DIFFICULTIES } from '../src/data/waves.js';
 test('all twenty courses have correct counts, archers, finales and retry settings', () => {
   for (const waveDifficulty of Object.keys(WAVE_DIFFICULTIES)) {
+    const archer = { easy: 'hollowCrossbow', normal: 'balderCrossbow', hard: 'silverGreatbow', extreme: 'silverGreatbow' }[waveDifficulty];
     for (let waveStage = 1; waveStage <= 5; waveStage++) {
       for (let run = 0; run < 10; run++) {
         const world = new CombatWorld({ mode: 'wave', waveDifficulty, waveStage });
@@ -13,13 +14,16 @@ test('all twenty courses have correct counts, archers, finales and retry setting
           const enemies = world.live();
           assert.equal(world.wave, index + 1);
           assert.equal(enemies.length, count);
+          if (waveDifficulty === 'easy' || waveDifficulty === 'normal') {
+            assert.equal(enemies.some(enemy => enemy.type.startsWith('silver')), false);
+          }
           if (index < 6 && waveStage >= 3) {
-            const archers = enemies.filter(enemy => enemy.type === 'silverGreatbow').length;
+            const archers = enemies.filter(enemy => enemy.type === archer).length;
             assert.ok(archers >= 1 && archers <= 2);
           }
           if (index === 6) {
             assert.equal(enemies.filter(enemy => enemy.type === 'blackKnight').length, waveStage === 5 ? 3 : waveStage >= 3 ? 2 : 1);
-            assert.equal(enemies.filter(enemy => enemy.type === 'silverGreatbow').length, waveStage === 5 ? 1 : 0);
+            assert.equal(enemies.filter(enemy => enemy.type === archer).length, waveStage === 5 ? 1 : 0);
           }
           for (const [i, enemy] of enemies.entries()) {
             assert.ok(enemy.type);

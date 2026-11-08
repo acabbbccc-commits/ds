@@ -52,7 +52,7 @@ for (const [type, details, count, marks] of [
     [
       'hit',
       { critical: true },
-      44,
+      80,
       1
     ],
     [
@@ -177,4 +177,23 @@ test('clearing effects repeatedly removes all live resources without releasing t
   assert.equal(effects.bloodMarks.length, 0);
   assert.equal(scene.children.length, 0);
   assert.equal(materialDisposals, 21);
+});
+
+test('critical impact throws directional blood and short gold streaks with a fading light', context => {
+  context.mock.method(Math, 'random', () => 0.5);
+  const { effects, scene } = createEffects(context);
+  effects.event({ type: 'hit', critical: true, impactAngle: Math.PI / 2, x: 1, y: 0, z: 2 });
+  assert.ok(effects.particles.slice(0, 44).every(particle => particle.velocity.x > 2));
+  const sparks = effects.particles.filter(particle => particle.streak);
+  assert.equal(sparks.length, 24);
+  assert.ok(sparks.every(particle => particle.mesh.material.blending === THREE.AdditiveBlending));
+  assert.equal(scene.children.includes(effects.criticalLight), true);
+  effects.update(0.07);
+  assert.ok(effects.criticalLight.intensity > 0 && effects.criticalLight.intensity < 2);
+  effects.update(0.1);
+  assert.equal(scene.children.includes(effects.criticalLight), false);
+  effects.update(1);
+  assert.equal(effects.particles.length, 0);
+  effects.clear();
+  assert.equal(scene.children.length, 0);
 });

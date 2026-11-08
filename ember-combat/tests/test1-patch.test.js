@@ -61,3 +61,26 @@ test('retry discards partial taps and non-wave battles are unaffected', () => {
   key(); key(); key();
   assert.equal(context.world.kills, 0);
 });
+import { Progression } from '../src/core/progression.js';
+import { ENEMIES } from '../src/data/combat.js';
+test('QQQ awards and persists every soul reward including the final knights and archer', () => {
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) || null, setItem: (key, value) => values.set(key, value) };
+  const progression = new Progression(storage);
+  const initial = progression.data.souls;
+  const { context, key } = setup(5);
+  context.world.reset({ mode: 'wave', waveStage: 5, progression });
+  let expected = 0;
+  for (let wave = 1; wave <= 7; wave++) {
+    expected += context.world.live().reduce((sum, enemy) => sum + (enemy.soulReward ?? ENEMIES[enemy.type].souls), 0);
+    key(); key(); key();
+    assert.equal(context.world.souls, expected);
+    assert.equal(progression.data.souls, initial + expected);
+    assert.equal(new Progression(storage).data.souls, initial + expected);
+    context.world.step(1 / 120);
+  }
+  assert.ok(expected > 0);
+  assert.equal(context.world.outcome, 'victory');
+  key(); key(); key();
+  assert.equal(progression.data.souls, initial + expected);
+});

@@ -1,4 +1,5 @@
 import { WEAPONS } from '../data/combat.js';
+import { CRITICAL_CONTACT_SECONDS } from '../data/critical.js';
 import { weaponPoise } from '../data/weapon-upgrades.js';
 import {
   angleDelta,
@@ -29,7 +30,6 @@ const KICK_STAGGER_SECONDS = 0.7;
 const HEAL_CONTACT_SECONDS = 0.565;
 const DEFAULT_ESTUS_HEAL = 300;
 const ITEM_CONTACT_SECONDS = 0.9;
-const CRITICAL_CONTACT_SECONDS = 0.82;
 const PERSISTENT_ACTION_STATES = new Set(['idle', 'guard', 'dead']);
 
 function attackTargets(world, combatant) {

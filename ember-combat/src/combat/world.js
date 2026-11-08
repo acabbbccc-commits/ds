@@ -1,6 +1,7 @@
 import { RangedParryState } from './ranged-parry.js';
 import { STAMINA_MULTIPLIER } from '../data/ranged-parry.js';
 import { RiposteState } from './riposte.js';
+import { CRITICAL_DURATION_SECONDS, CRITICAL_VICTIM_SECONDS } from '../data/critical.js';
 import {
   actor,
   createPlayerForEncounter,
@@ -581,16 +582,19 @@ export class CombatWorld {
     const targetForward = forward(target.angle);
     combatant.angle = kind === 'backstab' ? target.angle : target.angle + Math.PI;
     const placementSign = kind === 'backstab' ? -1 : 1;
-    combatant.x = target.x + targetForward.x * 1.05 * placementSign;
-    combatant.z = target.z + targetForward.z * 1.05 * placementSign;
-    this.setState(combatant, 'critical', 2.25, {
+    const weapon = WEAPONS[combatant.weapon];
+    combatant.x = target.x + targetForward.x * weapon.criticalSpacing * placementSign;
+    combatant.z = target.z + targetForward.z * weapon.criticalSpacing * placementSign;
+    this.setState(combatant, 'critical', CRITICAL_DURATION_SECONDS, {
       target,
       kind,
+      criticalMotion: weapon.criticalMotion,
       hit: false
     });
-    this.setState(target, 'victim', 2.55, {
+    this.setState(target, 'victim', CRITICAL_VICTIM_SECONDS, {
       attacker: combatant,
-      kind
+      kind,
+      criticalMotion: weapon.criticalMotion
     });
     this.emit('criticalStart', combatant, { kind });
     this.say(kind === 'riposte' ? '致命の一撃' : 'バックスタブ');
@@ -1273,6 +1277,7 @@ export class CombatWorld {
       critical,
       stagger,
       from: attacker.id,
+      impactAngle: attacker.angle,
       damageType: data.damageType || 'normal'
     });
     if (attacker.player) {

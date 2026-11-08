@@ -7,6 +7,7 @@ import {
   lerp,
   smooth
 } from '../core/math.js';
+import { WEAPONS } from '../data/weapons.js';
 const ARENA_HALF_EXTENT = 11.5;
 const RIPOSTE_LANE_CLEARANCE = 1.25;
 const isInsideArena = p => Math.abs(p.x) <= ARENA_HALF_EXTENT && Math.abs(p.z) <= ARENA_HALF_EXTENT;
@@ -149,7 +150,7 @@ export class RiposteState {
   }
   attackTarget(a, kind) {
     const world = this.world;
-    return a === world.player && kind === 'light' && world.available(a) && this.mostRecentlyParriedTarget();
+    return a === world.player && ['light', 'running'].includes(kind) && world.available(a) && this.mostRecentlyParriedTarget();
   }
   prepareCritical(a, target, kind) {
     const world = this.world;
@@ -157,10 +158,11 @@ export class RiposteState {
       return null;
     }
     const from = capturePosition(a);
+    const spacing = WEAPONS[a.weapon].criticalSpacing;
     let dir = forward(target.angle);
     if (!isInsideArena({
-        x: target.x + dir.x * 1.05,
-        z: target.z + dir.z * 1.05
+        x: target.x + dir.x * spacing,
+        z: target.z + dir.z * spacing
       })) {
       target.angle = facing(target, {
         x: 0,
@@ -169,8 +171,8 @@ export class RiposteState {
       dir = forward(target.angle);
     }
     const to = {
-      x: target.x + dir.x * 1.05,
-      z: target.z + dir.z * 1.05
+      x: target.x + dir.x * spacing,
+      z: target.z + dir.z * spacing
     };
     const height = Math.max(world.ground(to.x, to.z), world.ground(target.x, target.z));
     return { from, to, height };
