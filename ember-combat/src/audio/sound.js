@@ -1,3 +1,9 @@
+export const CRITICAL_SAMPLE_IMPACT_SECONDS = 0.18;
+export const COMBAT_SAMPLE_URLS = {
+  critical: new URL('../../sound/critical_v4_snappy.wav', import.meta.url).href,
+  parry: new URL('../../sound/parry_1st_v5_snappy.wav', import.meta.url).href
+};
+
 export class Sound {
   constructor() {
     this.ctx = null;
@@ -5,6 +11,32 @@ export class Sound {
     this.volume = 0.55;
     this.lastStep = 0;
     this.heartbeat = 0;
+    this.samples = new Map();
+    this.sampleLoad = null;
+  }
+  loadSamples() {
+    if (!this.sampleLoad) {
+      this.sampleLoad = Promise.all(Object.entries(COMBAT_SAMPLE_URLS).map(async ([name, url]) => {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Combat audio ${name}: ${response.status}`);
+        const buffer = await this.ctx.decodeAudioData(await response.arrayBuffer());
+        this.samples.set(name, buffer);
+      })).catch(error => {
+        this.sampleLoad = null;
+        console.error('Combat audio could not be loaded', error);
+      });
+    }
+    return this.sampleLoad;
+  }
+  playSample(name, offset = 0) {
+    const buffer = this.samples.get(name);
+    if (!buffer) return false;
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.master);
+    source.onended = () => source.disconnect();
+    source.start(this.ctx.currentTime, offset);
+    return true;
   }
   async unlock() {
     if (!this.ctx) {
@@ -21,6 +53,7 @@ export class Sound {
     if (this.ctx.state === 'suspended') {
       await this.ctx.resume();
     }
+    await this.loadSamples();
   }
   setMute(mute) {
     this.muted = mute;
@@ -83,6 +116,7 @@ export class Sound {
       this.noise(0.12, 0.06, 4200);
       break;
     case 'hit':
+      if (event.critical && this.playSample('critical', CRITICAL_SAMPLE_IMPACT_SECONDS)) break;
       this.noise(0.12, event.critical ? 0.7 : 0.32, 600, 'lowpass');
       this.tone(110, 0.16, 0.26, 'triangle', 38);
       if (event.stagger) {
@@ -103,6 +137,7 @@ export class Sound {
       this.tone(230, 0.3, 0.2, 'sawtooth', 65);
       break;
     case 'parry':
+      if (this.playSample('parry')) break;
       this.metal(2);
       this.tone(1670, 0.75, 0.22, 'sine', 1150);
       this.tone(840, 0.6, 0.16, 'sine', 790);

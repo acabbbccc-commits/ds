@@ -20,6 +20,7 @@ test('production HTML loads a deferred classic bundle and local CSS over file://
   assert.deepEqual(chunks[0].imports, []);
   assert.deepEqual(chunks[0].dynamicImports, []);
   assert.doesNotThrow(() => new Script(chunks[0].code), 'bundle must parse as a classic script');
+  assert.equal((chunks[0].code.match(/data:audio\/wav;base64,/g) || []).length, 2, 'both combat samples must be embedded for file:// and desktop playback');
   const styles = [...html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"[^>]*>/g)];
   assert.equal(styles.length, 1);
   assert.ok(output.some(asset => `./${ asset.fileName }` === styles[0][1]), 'local stylesheet must exist');

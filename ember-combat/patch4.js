@@ -329,7 +329,11 @@ export function installPatch4(context) {
       hpBar.style.width=originalVitalWidths[0];staminaBar.style.width=originalVitalWidths[1];
     }
   }
-  layer(hud,'reset',next=>function(...args){const result=next.apply(this,args);syncVitalWidths();return result;});
+  layer(hud,'reset',next=>function(...args){
+    const result=next.apply(this,args);syncVitalWidths();
+    queueMicrotask(()=>{syncFormGauge();syncTimer();});
+    return result;
+  });
   const formGauge=doc.createElement('section');
   formGauge.id='patch4-form-gauge';formGauge.hidden=true;
   formGauge.style.cssText='position:absolute;top:100px;left:32px;width:min(290px,75vw);padding:10px 12px;background:#17151edf;border:1px solid #ac82ba;color:#eed9ff;font:12px/1.6 sans-serif;pointer-events:none';
@@ -436,6 +440,7 @@ export function installPatch4(context) {
   layer(world, 'reset', next => function(...args) {
     clean();timeRemaining=WITCH_TIME_LIMIT;timeExpired=false;parryCount=0;goddess=false;discardModel();modelReferenceHeight=null;
     const result = next.apply(this, args);
+    selected=panel.querySelector('[name="patch4-player"][value="witch"]').checked;
     this.player.witchPlayer = selected;
     normalVitalReference={hp:this.player.maxHp,stamina:this.player.maxStamina};
     if (selected) {

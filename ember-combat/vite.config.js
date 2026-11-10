@@ -12,6 +12,7 @@ export default defineConfig({
       }
     }],
   build: {
+    assetsInlineLimit: filePath => filePath.endsWith('.wav') ? true : undefined,
     cssCodeSplit: false,
     modulePreload: false,
     rollupOptions: {
