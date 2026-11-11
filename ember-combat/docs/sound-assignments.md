@@ -51,3 +51,37 @@
 斧・メイスは統一直前のバックアップ（sound_new/_work/axe_mace_unified/before）から6音を復元。axe/hammerそれぞれのswing_light・swing_heavy・hitを使用し、R1単発への強制置換と命中音の重複抑止を解除。
 
 全着地音（land）は引き続き割り当て解除し、合成音も再生しない。ローリング開始音は維持。
+
+## 2026-11-11 フォルダ名の統一
+旧 sound にゲームからの参照がないことを確認して削除し、sound_new を sound に変更。ゲームの全49音の参照、テスト、検証スクリプトを新しいパスへ更新。上記 sound_new の記述は変更前の履歴。
+
+## 2026-11-11 魔女の攻撃SE 10種（参照素材に差し替え）
+
+魔女専用の合成音10種類は全て削除し、ユーザー指定の `sound/reference/RPG_Fantacy_100_Assets` のMagic／Magical分類から異なる10音を選択。原音を無加工で `sound/in_game/witch/` へコピーして割り当て。合成用スクリプトと旧一括試聴音源も削除。
+
+| 攻撃 | ゲーム音源 | 元素材（指定素材フォルダからの相対パス） |
+| --- | --- | --- |
+| 星屑の五連奏 | astral.wav | Magical Energy & Spell Charging/3 (1).wav |
+| 紅蓮の九花 | lotus.wav | Elemental Magic Effects/2 (1).wav |
+| 氷晶の機関砲 | frost.wav | Elemental Magic Effects/2 (2).wav |
+| 雷獄の星座 | thunder.wav | Elemental Magic Effects/2 (3).wav |
+| 黒月の三重輪 | eclipse.wav | Dark Magic, Curses & Summoning/1 (1).wav |
+| 翠嵐の二重螺旋 | spiral.wav | Elemental Magic Effects/2 (4).wav |
+| 六門の虹光 | prism.wav | Magical Energy & Spell Charging/3 (2).wav |
+| 月華の魔鎌 | scythe.wav | Dark Magic, Curses & Summoning/1 (2).wav |
+| 金環の魔槍 | lance.wav | Enchantment, Runes & Magical Objects/1 (1).wav |
+| 重星の魔槌 | hammer.wav | Dark Magic, Curses & Summoning/1 (3).wav |
+
+発射・落雷・近接攻撃の既存再生タイミングを維持。近接の通常剣SEとの二重再生抑止、同時落雷の集約、螺旋の5発ごとの再生も維持。
+
+プレイヤー魔女にもpatch4.jsから同じ10音を割り当て。女神変身後の追加魔法・同時近接、魔法武器による致命の振り始めも共通のbossAttackイベントで再生。既存の致命命中音は維持。キャンセル後は以後の発射音を停止し、すでに生成された雷予告のみ落下時に再生する。
+
+割り当てと元ファイルのSHA-256は `sound/in_game/witch/sources.json`、再配置と同一性の検証は `python scripts/assign-witch-reference-audio.py`。試聴ページ：`sound/reference/witch/preview.html`。
+
+## 2026-11-11 使用音と参照素材の分離（現在の配置）
+
+ゲーム割り当て済み59音（共通・武器49音＋魔女10音）を `sound/in_game/` に移動。
+武器・イベントの分類は維持し、旧 `_review/` の使用中3音は `in_game/crossbow/hit.wav`、`in_game/greatbow/hit.wav`、`in_game/parrySwing/parrySwing.wav` に整理。
+`src/audio/samples.js` の全URLを更新。音源の内容・イベント割り当て・無音設定は維持。
+未使用音、比較・参照素材、作業データは `sound/reference/` に保存し、Gitのignore対象とした。
+上記の旧パスは履歴。魔女試聴ページの現在位置は `sound/reference/witch/preview.html`。

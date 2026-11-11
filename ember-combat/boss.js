@@ -1142,6 +1142,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       range: 3.15,
       ar: pattern.ar * attackMultiplier(),
       bossMotionSpeed: motionSpeed,
+      bossPattern: pattern.id,
       poise: 75,
       staminaDamage: 95,
       lunge: 0,
@@ -1310,6 +1311,9 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     }
     const due = (count, interval, callback) => {
       while (cast.fired < count && t + 1e-9 >= cast.fired * interval) {
+        if (pattern.id !== 'thunder' && (pattern.id !== 'spiral' || cast.fired % 5 === 0)) {
+          world.emit('bossAttack', boss, { pattern: pattern.id });
+        }
         callback(cast.fired++);
       }
     };
@@ -1342,6 +1346,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
             time: 0,
             delay: 0.9,
             radius: 1.05,
+            audible: point === points[0],
             pattern,
             mesh: fx.telegraph(point.x, point.z, pattern.color, 1.05)
           });
@@ -1476,6 +1481,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
       hazard.mesh.rotation.y = hazard.time * 1.8;
       hazard.mesh.scale.setScalar(0.85 + 0.15 * Math.sin(hazard.time * 24));
       if (hazard.time >= hazard.delay) {
+        if (hazard.audible) world.emit('bossAttack', boss, { pattern: hazard.pattern.id });
         fx.lightning(hazard.x, hazard.z, hazard.pattern.color);
         if (gap(player, hazard) < hazard.radius + 0.32 && player.y < 0.9) {
           magicContact(hazard.pattern, boss, bearing(boss, player));

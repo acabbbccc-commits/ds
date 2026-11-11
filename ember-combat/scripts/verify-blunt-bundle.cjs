@@ -3,7 +3,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const root = path.resolve(__dirname, '..');
-const audioRoot = path.join(root, 'sound_new');
+const audioRoot = path.join(root, 'sound');
 const source = fs.readFileSync(path.join(audioRoot, 'hammer/swing_light.wav'));
 const hash = crypto.createHash('sha256').update(source).digest('hex');
 const names = ['axe','hammer'].flatMap(g => ['hit','swing_light','swing_heavy'].map(a => `${g}/${a}.wav`));

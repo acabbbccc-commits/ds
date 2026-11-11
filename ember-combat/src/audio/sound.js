@@ -121,6 +121,10 @@ export class Sound {
       return;
     }
     if (event.type === 'death' || event.type === 'cloth' || event.type === 'land') return;
+    if (event.type === 'bossAttack' || (event.type === 'swing' && event.bossPattern)) {
+      this.playSample(`witch:${event.pattern || event.bossPattern}`);
+      return;
+    }
     const group = weaponSoundGroup(event);
     if (event.type === 'hit') {
       if (event.critical && this.playSample('critical', CRITICAL_SAMPLE_IMPACT_SECONDS)) return;

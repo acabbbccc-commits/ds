@@ -1,3 +1,10 @@
 # Large local reference video; keep the file on disk without adding it to Git.
 /reference/ds1_combat.mp4
 /reference/black_knight.mp4
+
+# Local audio references, comparisons, and working files.
+/ember-combat/sound/reference/
+
+# Track only audio assigned to the game.
+/ember-combat/sound/*
+!/ember-combat/sound/in_game/

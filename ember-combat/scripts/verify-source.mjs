@@ -14,7 +14,7 @@ import postcss from 'postcss';
 const JAVASCRIPT_EXTENSIONS = new Set(['.js', '.mjs', '.cjs']);
 const IGNORED_DIRECTORIES = new Set(['.git', 'node_modules', 'dist', 'assets', 'backups', 'release', '.sites-runtime']);
 const GENERATED_DIRECTORIES = new Set([
-  'sound_new/_work',
+  'sound/reference',
   'qa/screenshots',
   'qa/player-weapon-inputs/app',
   'qa/equipment-motion/app',

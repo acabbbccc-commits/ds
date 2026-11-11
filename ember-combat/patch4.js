@@ -649,6 +649,9 @@ export function installPatch4(context) {
     }
     const due = (count, interval, callback) => {
       while (cast.fired < count && t + 1e-9 >= cast.fired * interval) {
+        if (pattern.id !== 'thunder' && (pattern.id !== 'spiral' || cast.fired % 5 === 0)) {
+          world.emit('bossAttack', world.player, { pattern: pattern.id });
+        }
         callback(cast.fired++);
       }
     };
@@ -681,6 +684,7 @@ export function installPatch4(context) {
             time: 0,
             delay: 0.9,
             radius: 1.05,
+            audible: point === points[0],
             pattern,
             mesh: fx.telegraph(point.x, point.z, pattern.color, 1.05)
           });
@@ -747,6 +751,10 @@ export function installPatch4(context) {
   layer(world, 'step', next => function(dt, ...args) {
     const before = this.clock, result = next.call(this, dt, ...args);
     if (!active() || this.clock === before) return result;
+    if(criticalVisual&&this.player.state==='critical'&&this.player.time>=0.65&&!criticalVisual.sounded){
+      criticalVisual.sounded=true;
+      for(const effect of criticalVisual.effects)this.emit('bossAttack',this.player,{pattern:effect.pattern.id});
+    }
     if(this.finished){
       if(criticalVisual&&this.player.state==='critical'){
         endCast();projectiles.forEach(p=>p.mesh.removeFromParent());hazards.forEach(h=>h.mesh.removeFromParent());
@@ -761,6 +769,10 @@ export function installPatch4(context) {
       const t = c.time - p.windup;
       if (t >= 0) {
         if (p.parryable) {
+          if(!c.sounded){
+            c.sounded=true;
+            for(const attack of [p,c.extraMelee].filter(Boolean))this.emit('bossAttack',this.player,{pattern:attack.id});
+          }
           if(c.extraEffect){
             const {group,core,glow}=c.extraEffect,attack=c.extraMelee;group.visible=true;
             const swing=ease(t/p.active),prepare=ease(c.time/p.windup);
@@ -799,6 +811,7 @@ export function installPatch4(context) {
     hazards=hazards.filter(h=>{
       h.time+=dt;h.mesh.rotation.y=h.time*1.8;h.mesh.scale.setScalar(0.85+0.15*Math.sin(h.time*24));
       if(h.time<h.delay)return true;
+      if(h.audible)this.emit('bossAttack',this.player,{pattern:h.pattern.id});
       fx.lightning(h.x,h.z,h.pattern.color);
       for(const enemy of this.live())if(Math.hypot(enemy.x-h.x,enemy.z-h.z)<h.radius+0.32&&enemy.y<0.9)hit(h.pattern,enemy,h);
       h.mesh.removeFromParent();return false;

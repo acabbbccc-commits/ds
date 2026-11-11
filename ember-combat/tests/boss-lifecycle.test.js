@@ -54,6 +54,28 @@ async function setupBoss(context, options = {}) {
   return { boss, world, app, doc, baseStep };
 }
 
+test('all ten witch attacks emit distinct release audio, with thunder grouped at impact', async context => {
+  const { boss, world, app } = await setupBoss(context, { modelFactory: () => new THREE.Group() });
+  const counts = [5, 3, 5, 4, 3, 6, 4, 1, 1, 1];
+  for (let index = 0; index < BOSS_PATTERNS.length; index++) {
+    app.home();
+    boss.start();
+    world.resolveHit = () => {};
+    boss.forcePattern(index);
+    world.drainEvents();
+    const heard = [];
+    for (let tick = 0; tick < 120 * 5; tick++) {
+      world.step(1 / 120);
+      for (const event of world.drainEvents()) {
+        if (event.type === 'bossAttack' || (event.type === 'swing' && event.bossPattern)) heard.push(event);
+      }
+      if (['breather', 'opening'].includes(boss.snapshot().stage)) break;
+    }
+    assert.equal(heard.length, counts[index], BOSS_PATTERNS[index].id);
+    assert.ok(heard.every(event => (event.pattern || event.bossPattern) === BOSS_PATTERNS[index].id));
+  }
+});
+
 test('the real boss starts through the standard wave button and restores native riposte on exit', async context => {
   const { boss, world, app, baseStep } = await setupBoss(context, { modelFactory: () => new THREE.Group() });
   boss.start();

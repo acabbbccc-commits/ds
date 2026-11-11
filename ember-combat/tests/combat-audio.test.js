@@ -27,6 +27,25 @@ function soundFixture() {
   return { sound, starts };
 }
 
+test('witch releases select ten individual samples and melee replaces the ordinary swing', () => {
+  const { sound, starts } = soundFixture();
+  const patterns = ['astral', 'lotus', 'frost', 'thunder', 'eclipse', 'spiral', 'prism', 'scythe', 'lance', 'hammer'];
+  for (const [index, pattern] of patterns.entries()) {
+    const name = `witch:${pattern}`;
+    assert.ok(COMBAT_SAMPLE_URLS[name]);
+    sound.samples.set(name, { name });
+    sound.play(index < 7 ? { type: 'bossAttack', pattern } : { type: 'swing', bossPattern: pattern, weapon: 'sword' });
+  }
+  assert.deepEqual(starts.map(start => start.buffer.name), patterns.map(pattern => `witch:${pattern}`));
+  sound.muted = true;
+  sound.play({ type: 'bossAttack', pattern: 'astral' });
+  assert.equal(starts.length, 10);
+  sound.muted = false;
+  sound.samples.delete('witch:scythe');
+  sound.play({ type: 'swing', bossPattern: 'scythe' });
+  assert.equal(starts.length, 10);
+});
+
 test('riposte and backstab play the waveform attack on the same hit event used by visual effects', () => {
   for (const kind of ['riposte', 'backstab']) {
     const world = new CombatWorld({ encounter: 'soldier-solo' });
@@ -179,8 +198,8 @@ test('shared events, elements and heartbeat play WAV samples', () => {
 });
 
 test('critical and parry keep the original WAV assignments', () => {
-  assert.ok(COMBAT_SAMPLE_URLS.critical.endsWith('/sound_new/critical_v4_snappy.wav'));
-  assert.ok(COMBAT_SAMPLE_URLS.parry.endsWith('/sound_new/parry_1st_v5_snappy.wav'));
+  assert.ok(COMBAT_SAMPLE_URLS.critical.endsWith('/sound/in_game/critical_v4_snappy.wav'));
+  assert.ok(COMBAT_SAMPLE_URLS.parry.endsWith('/sound/in_game/parry_1st_v5_snappy.wav'));
   assert.equal(Object.keys(COMBAT_SAMPLE_URLS).filter(x => x.startsWith('critical:') || x.startsWith('parry:')).length, 0);
 });
 

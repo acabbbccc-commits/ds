@@ -1,0 +1,72 @@
+[
+  {
+    "pattern": "astral",
+    "label": "星屑の五連奏",
+    "source": "Magical Energy & Spell Charging/3 (1).wav",
+    "sha256": "97be372601ae290722a381031a566b95f7b2ad891660d3c611e8237e32a85422",
+    "seconds": 1.0
+  },
+  {
+    "pattern": "lotus",
+    "label": "紅蓮の九花",
+    "source": "Elemental Magic Effects/2 (1).wav",
+    "sha256": "9f8a76d15a713097db53dc1ac8a6ee559b79ce7455b8afbe2b703f561262f316",
+    "seconds": 1.0
+  },
+  {
+    "pattern": "frost",
+    "label": "氷晶の機関砲",
+    "source": "Elemental Magic Effects/2 (2).wav",
+    "sha256": "0c08c1cdc194cd40acf8ef5c70885aff31425bf5a4bb586dbf2f74010ca5f742",
+    "seconds": 1.0
+  },
+  {
+    "pattern": "thunder",
+    "label": "雷獄の星座",
+    "source": "Elemental Magic Effects/2 (3).wav",
+    "sha256": "3677c53e75449fb583eb52bce70448cbffbb50707edc5f9ce06f2dd3c7b2eff2",
+    "seconds": 1.0
+  },
+  {
+    "pattern": "eclipse",
+    "label": "黒月の三重輪",
+    "source": "Dark Magic, Curses & Summoning/1 (1).wav",
+    "sha256": "3c64ad11c8b40d358c33f483ad45d3ce73e6e798a63c3f85ce6f85baaf95fb7a",
+    "seconds": 1.0
+  },
+  {
+    "pattern": "spiral",
+    "label": "翠嵐の二重螺旋",
+    "source": "Elemental Magic Effects/2 (4).wav",
+    "sha256": "4a9364b5ebe18d1fdb73e1ed1f1742765c97749eac65b0dd7442c69431eab3b9",
+    "seconds": 1.0
+  },
+  {
+    "pattern": "prism",
+    "label": "六門の虹光",
+    "source": "Magical Energy & Spell Charging/3 (2).wav",
+    "sha256": "62b6ee3f0a677e44c7a8e0cdcfd9a14f48e0b212ad881224911a332c6b58757b",
+    "seconds": 1.0
+  },
+  {
+    "pattern": "scythe",
+    "label": "月華の魔鎌",
+    "source": "Dark Magic, Curses & Summoning/1 (2).wav",
+    "sha256": "03dcbee7cc4493a3cdf61ee4b6d2c861fb1c8d4c5014fec168b429a67b45c8f2",
+    "seconds": 1.0
+  },
+  {
+    "pattern": "lance",
+    "label": "金環の魔槍",
+    "source": "Enchantment, Runes & Magical Objects/1 (1).wav",
+    "sha256": "a8f2ec42ca8a9d92c15566db9e51dccb23d8c880b43d4d304deca669a3b327f2",
+    "seconds": 1.0
+  },
+  {
+    "pattern": "hammer",
+    "label": "重星の魔槌",
+    "source": "Dark Magic, Curses & Summoning/1 (3).wav",
+    "sha256": "75c4a41f632fcd91d005ba6ff99331dd6738bcccc061fb9c8f5107103248968b",
+    "seconds": 1.0
+  }
+]
