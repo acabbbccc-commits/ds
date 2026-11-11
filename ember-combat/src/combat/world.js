@@ -195,6 +195,7 @@ export class CombatWorld {
     this.events.push({
       type,
       id: combatant?.id,
+      weapon: combatant?.weapon,
       x: combatant?.x || 0,
       y: combatant?.y || 0,
       z: combatant?.z || 0,
@@ -1277,6 +1278,8 @@ export class CombatWorld {
       critical,
       stagger,
       from: attacker.id,
+      weapon: attacker.weapon,
+      projectile: data.projectile,
       impactAngle: attacker.angle,
       damageType: data.damageType || 'normal'
     });

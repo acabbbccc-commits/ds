@@ -75,7 +75,7 @@ function releaseProjectile(world, combatant, actionData, elapsed) {
 function announceSwing(world, combatant, actionData, contactWindow, elapsed) {
   if (elapsed >= contactWindow.windup && !contactWindow.swung) {
     contactWindow.swung = true;
-    world.emit('swing', combatant, { heavy: actionData.kind !== 'light' });
+    world.emit('swing', combatant, { heavy: actionData.kind !== 'light', projectile: actionData.projectile });
     if (contactWindow.motion === 'overhead') {
       world.emit('land', combatant, { weight: 'heavy' });
     }

@@ -46,7 +46,8 @@ app.whenReady().then(async () => {
     return { durations: [...a.sound.samples].map(([name, buffer]) => ({ name, duration: buffer.duration })), starts, visualHits };
   })()`, true);
   assert.equal(result.visualHits, 1);
-  assert.deepEqual(result.durations.map(x => x.name).sort(), ['critical', 'parry']);
+  const { COMBAT_SAMPLE_URLS } = await import('../src/audio/samples.js');
+  assert.deepEqual(result.durations.map(x => x.name).sort(), Object.keys(COMBAT_SAMPLE_URLS).sort());
   assert.equal(result.starts.length, 2);
   assert.equal(result.starts[0].duration, 3);
   assert.equal(result.starts[0].offset, 0.18);

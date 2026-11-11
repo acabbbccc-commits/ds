@@ -1,8 +1,18 @@
 export const CRITICAL_SAMPLE_IMPACT_SECONDS = 0.18;
-export const COMBAT_SAMPLE_URLS = {
-  critical: new URL('../../sound/critical_v4_snappy.wav', import.meta.url).href,
-  parry: new URL('../../sound/parry_1st_v5_snappy.wav', import.meta.url).href
+import { COMBAT_SAMPLE_URLS } from './samples.js';
+import { WEAPONS } from '../data/weapons.js';
+export { COMBAT_SAMPLE_URLS };
+
+const WEAPON_AUDIO = {
+  sword: 'straight_sword', axe: 'axe', curved: 'curved_sword', mace: 'hammer',
+  dagger: 'dagger', spear: 'spear', greatsword: 'colossal_sword',
+  blackKnightSword: 'greatsword', heavyKnightGreatsword: 'greatsword', rapier: 'thrusting_sword'
 };
+
+export function weaponSoundGroup(event) {
+  if (event.projectile) return event.projectile === 'greatArrow' ? 'greatbow' : 'crossbow';
+  return WEAPON_AUDIO[event.weapon] || WEAPON_AUDIO[WEAPONS[event.weapon]?.category] || 'straight_sword';
+}
 
 export class Sound {
   constructor() {
@@ -30,7 +40,7 @@ export class Sound {
   }
   playSample(name, offset = 0) {
     const buffer = this.samples.get(name);
-    if (!buffer) return false;
+    if (!this.ctx || this.muted || !buffer) return false;
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
     source.connect(this.master);
@@ -110,6 +120,21 @@ export class Sound {
     if (!this.ctx || this.muted) {
       return;
     }
+    if (event.type === 'death' || event.type === 'cloth' || event.type === 'land') return;
+    const group = weaponSoundGroup(event);
+    if (event.type === 'hit') {
+      if (event.critical && this.playSample('critical', CRITICAL_SAMPLE_IMPACT_SECONDS)) return;
+      if (!event.critical && this.playSample(`${group}:hit`)) {
+        return;
+      }
+    } else if (event.type === 'parry') {
+      if (this.playSample('parry')) return;
+    } else {
+      const sample = event.type === 'swing' ? `${group}:swing_${event.heavy ? 'heavy' : 'light'}`
+        : event.type === 'element' ? `element:${event.element === 'fire' ? 'fire' : 'other'}`
+        : event.type;
+      if (this.playSample(sample)) return;
+    }
     switch (event.type) {
     case 'swing':
       this.noise(event.heavy ? 0.28 : 0.18, event.heavy ? 0.25 : 0.15, 850, 'bandpass');
@@ -119,9 +144,6 @@ export class Sound {
       if (event.critical && this.playSample('critical', CRITICAL_SAMPLE_IMPACT_SECONDS)) break;
       this.noise(0.12, event.critical ? 0.7 : 0.32, 600, 'lowpass');
       this.tone(110, 0.16, 0.26, 'triangle', 38);
-      if (event.stagger) {
-        this.metal(0.3);
-      }
       if (event.critical) {
         this.tone(54, 0.5, 0.34, 'sine', 25);
         this.noise(0.35, 0.4, 1800);
@@ -149,14 +171,6 @@ export class Sound {
       this.noise(0.35, 0.18, 600, 'lowpass');
       this.metal(0.16);
       break;
-    case 'land':
-      this.tone(event.weight === 'heavy' ? 67 : 100, 0.18, event.weight === 'heavy' ? 0.32 : 0.12, 'triangle', 35);
-      this.noise(0.17, 0.16, 700);
-      break;
-    case 'cloth':
-      this.noise(0.22, 0.1, 1800);
-      this.metal(0.2);
-      break;
     case 'drink':
       this.noise(0.4, 0.05, 700);
       break;
@@ -166,10 +180,6 @@ export class Sound {
       break;
     case 'lock':
       this.tone(820, 0.06, 0.045, 'sine', 610);
-      break;
-    case 'death':
-      this.noise(0.6, 0.15, 260, 'lowpass');
-      this.tone(100, 0.55, 0.12, 'sawtooth', 42);
       break;
     case 'defeat':
       this.tone(70, 2, 0.18, 'triangle', 35);
@@ -193,18 +203,13 @@ export class Sound {
     }
   }
   update(player, clock) {
-    if (!this.ctx) {
+    if (!this.ctx || this.muted) {
       return;
     }
     if (player.hp > 0 && player.hp / player.maxHp < 0.2 && clock > this.heartbeat) {
-      this.tone(50, 0.12, 0.23);
-      this.tone(45, 0.13, 0.16, 'sine', 40, 0.17);
+      this.playSample('heartbeat');
       this.heartbeat = clock + 0.86;
     }
-    if (player.speed > 1 && clock > this.lastStep && ['idle', 'guard'].includes(player.state)) {
-      this.noise(0.085, 0.08, 550, 'lowpass');
-      this.tone(140, 0.06, 0.04, 'triangle', 60);
-      this.lastStep = clock + (player.speed > 3 ? 0.28 : 0.43);
-    }
+
   }
 }
