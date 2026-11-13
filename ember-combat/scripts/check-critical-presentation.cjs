@@ -30,7 +30,6 @@ async function run() {
   const results = [];
   const scenarios = [
     { name: 'riposte', encounter: 'soldier-solo', kind: 'riposte', video: true },
-    { name: 'backstab', encounter: 'soldier-solo', kind: 'backstab' },
     { name: 'black-knight', encounter: 'blackKnight', kind: 'riposte' },
     { name: 'heavy-knight', encounter: 'heavyMace', kind: 'riposte' }
   ];
@@ -40,7 +39,7 @@ async function run() {
       w.reset({encounter:${JSON.stringify(scenario.encounter)},weapon:'sword'});
       w.aiFrozen=true;
       const p=w.player,e=w.enemies[0];
-      Object.assign(e,{x:0,z:0,y:0,angle:${scenario.kind === 'backstab' ? 'Math.PI' : '0'},hp:9999,maxHp:9999});
+      Object.assign(e,{x:0,z:0,y:0,angle:0,hp:9999,maxHp:9999});
       Object.assign(p,{x:0,z:1.05,y:0,angle:Math.PI});
       w.lock=e;s.bind(w);a.hud.reset(w);
       for(let i=0;i<180;i++)s.cameraRig.update(1/60,i/60,w);

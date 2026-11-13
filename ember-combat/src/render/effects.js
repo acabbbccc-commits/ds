@@ -7,10 +7,6 @@ const EFFECT_COLORS = {
   dust: 8550760,
   guardSpark: 16765843,
   healing: 15051083,
-  blossom: 10205531,
-  fireResin: 15111994,
-  ironFlesh: 10790553,
-  magicResin: 7580107,
   fire: 16094261,
   magic: 6071039,
   lightning: 12906495,
@@ -110,13 +106,10 @@ export class Effects {
       this.emitDamageParticles(event);
     } else if (['block', 'parry', 'guardbreak'].includes(event.type)) {
       this.emitGuardParticles(event);
-    } else if (event.type === 'roll' || event.type === 'land') {
+    } else if (event.type === 'roll' || event.type === 'groundContact') {
       this.dust(event, event.weight === 'heavy' ? 22 : event.weight === 'light' ? 5 : 10);
     } else if (event.type === 'heal') {
       this.burst(event.x, event.y + 0.8, event.z, EFFECT_COLORS.healing, 30, 0.7, 0.035, 1.2, -0.8);
-    } else if (event.type === 'itemUsed') {
-      const color = event.item === 'blossom' ? EFFECT_COLORS.blossom : event.item === 'fire' ? EFFECT_COLORS.fireResin : event.item === 'ironflesh' ? EFFECT_COLORS.ironFlesh : EFFECT_COLORS.magicResin;
-      this.burst(event.x, event.y + 1, event.z, color, 20, 0.8, 0.03, 0.7, -0.5);
     } else if (event.type === 'element') {
       const color = event.element === 'fire' ? EFFECT_COLORS.fire : event.element === 'magic' ? EFFECT_COLORS.magic : EFFECT_COLORS.lightning;
       this.burst(event.x, event.y + 1, event.z, color, 22, 2, 0.04, 0.5, 1);

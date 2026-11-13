@@ -25,7 +25,6 @@ test('armor cycles through every set and updates stats without changing item or 
     assert.equal(p.load, ARMOR_SETS[id].load);
     assert.equal(p.hp, 123);
     assert.equal(p.stamina, 42);
-    assert.equal(w.itemIndex, 0);
   }
 });
 test('armor waits for an action and reset clears queued changes', () => {

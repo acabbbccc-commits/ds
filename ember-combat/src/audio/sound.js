@@ -120,9 +120,23 @@ export class Sound {
     if (!this.ctx || this.muted) {
       return;
     }
-    if (event.type === 'death' || event.type === 'cloth' || event.type === 'land') return;
+    if (event.visualOnly) return;
+    if (event.type === 'element' && event.element === 'fire') return;
+    if (event.type === 'death' || event.type === 'cloth' || event.type === 'land' || event.type === 'groundContact') return;
     if (event.type === 'bossAttack' || (event.type === 'swing' && event.bossPattern)) {
       this.playSample(`witch:${event.pattern || event.bossPattern}`);
+      return;
+    }
+    if (event.actorType === 'torch' && (event.type === 'swing' || (event.type === 'hit' && !event.critical))) {
+      this.playSample(event.type === 'hit' ? 'hammer:hit' : `hammer:swing_${event.heavy ? 'heavy' : 'light'}`);
+      return;
+    }
+    if (event.motion === 'shieldBash' && (event.type === 'swing' || (event.type === 'hit' && !event.critical))) {
+      this.playSample(event.type === 'swing' ? 'parrySwing' : 'kickHit');
+      return;
+    }
+    if (event.type === 'hit' && !event.critical && event.damageType === 'magic') {
+      this.playSample('element:other');
       return;
     }
     const group = weaponSoundGroup(event);
@@ -135,7 +149,7 @@ export class Sound {
       if (this.playSample('parry')) return;
     } else {
       const sample = event.type === 'swing' ? `${group}:swing_${event.heavy ? 'heavy' : 'light'}`
-        : event.type === 'element' ? `element:${event.element === 'fire' ? 'fire' : 'other'}`
+        : event.type === 'element' ? 'element:other'
         : event.type;
       if (this.playSample(sample)) return;
     }
@@ -199,7 +213,7 @@ export class Sound {
       this.noise(0.1, 0.2, 500);
       break;
     case 'element':
-      this.noise(0.3, 0.22, event.element === 'fire' ? 1200 : 5500);
+      this.noise(0.3, 0.22, 5500);
       break;
     case 'bleed':
       this.noise(0.35, 0.5, 500, 'lowpass');

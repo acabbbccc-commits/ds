@@ -38,46 +38,6 @@ export {
   WEAPONS,
   SHIELDS
 } from './weapons.js';
-export const ITEMS = [
-  {
-    id: 'estus',
-    label: 'エスト瓶',
-    duration: 1.05
-  },
-  {
-    id: 'blossom',
-    label: '緑花草',
-    duration: 1.4
-  },
-  {
-    id: 'fire',
-    label: '木炭松脂',
-    duration: 1.8
-  },
-  {
-    id: 'lightning',
-    label: '黄金松脂',
-    duration: 1.8
-  },
-  {
-    id: 'magic',
-    label: '魔法の武器',
-    duration: 1.8,
-    cast: true
-  },
-  {
-    id: 'ironflesh',
-    label: '鉄の体',
-    duration: 1.8,
-    cast: true
-  },
-  {
-    id: 'defense',
-    label: '強い魔法防護',
-    duration: 1.8,
-    cast: true
-  }
-];
 export const ENEMIES = {
   ...KNIGHT_ENEMIES,
   blackKnight: {

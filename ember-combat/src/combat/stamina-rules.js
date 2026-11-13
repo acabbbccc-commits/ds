@@ -40,7 +40,7 @@ export class StaminaState {
     const player = world.player;
     if (!this.isStunned()) return;
     const riposte = player.state === 'critical' && player.data.kind === 'riposte' && player.data.target === this.parryTarget;
-    if (['attack', 'guard', 'roll', 'backstep', 'kick', 'heal', 'item', 'cast', 'stance'].includes(player.state) || player.state === 'critical' && !riposte) {
+    if (['attack', 'guard', 'roll', 'backstep', 'kick', 'heal', 'stance'].includes(player.state) || player.state === 'critical' && !riposte) {
       world.setState(player, 'idle');
     }
     player.guard = false;

@@ -182,8 +182,8 @@ test('critical shot circles wide, crash zooms on contact within 85ms, then relea
   assert.equal(s.rig.criticalShot, null);
 });
 
-test('ripostes and backstabs frame the actual victim despite a different lock and camera input', () => {
-  for (const kind of ['riposte', 'backstab']) {
+test('ripostes frame the actual victim despite a different lock and camera input', () => {
+  for (const kind of ['riposte']) {
     for (const aspect of [16 / 9, 9 / 16]) {
       const s = setup(1.05);
       s.camera.aspect = aspect;

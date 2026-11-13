@@ -24,14 +24,14 @@ async function run() {
   const weapons = ['sword', 'axe', 'curved', 'mace', 'dagger', 'spear', 'greatsword', 'blackKnightSword', 'balderSideSword', 'rapier', 'heavyKnightMace', 'heavyKnightGreatsword', 'silverKnightSword', 'silverKnightSpear'];
   const rows = [];
   for (const weapon of weapons) {
-    for (const kind of ['riposte', 'backstab']) {
+    for (const kind of ['riposte']) {
       for (const twoHand of [false, true]) {
         await js(`(()=>{
           const a=window.__ember,w=a.world,s=a.scene;
           w.reset({encounter:'soldier-solo',weapon:${JSON.stringify(weapon)}});w.aiFrozen=true;
           const p=w.player,e=w.enemies[0];p.twoHand=${twoHand};
           Object.assign(e,{x:0,y:0,z:0,angle:0,hp:99999,maxHp:99999});
-          Object.assign(p,{x:0,y:0,z:${kind === 'backstab' ? '-1.05' : '1.05'},angle:${kind === 'backstab' ? '0' : 'Math.PI'}});
+          Object.assign(p,{x:0,y:0,z:1.05,angle:Math.PI});
           s.bind(w);w.startCritical(p,e,${JSON.stringify(kind)});w.drainEvents();
           document.querySelectorAll('#hud,#debug,#lock-reticle').forEach(element=>element.style.visibility='hidden');
         })()`);
@@ -64,7 +64,7 @@ async function run() {
               const png = await js(`(()=>{
                 const s=window.__ember.scene,w=window.__ember.world;
                 const middle=(w.player.z+w.enemies[0].z)/2;
-                s.camera.fov=44;s.camera.position.set(${kind === 'riposte' ? '4.2' : '-4.2'},2.8,middle+4.2);
+                s.camera.fov=44;s.camera.position.set(4.2,2.8,middle+4.2);
                 s.camera.lookAt(0,1.05,middle);s.camera.updateProjectionMatrix();
                 s.renderer.render(s.scene,s.camera);
                 return s.renderer.domElement.toDataURL('image/png').split(',')[1];
@@ -78,7 +78,7 @@ async function run() {
         rows.push({ weapon, kind, twoHand, hits, samples });
       }
     }
-    console.log(`Verified ${weapon}: both criticals in both grips`);
+    console.log(`Verified ${weapon}: front critical in both grips`);
   }
   assert.deepEqual(errors, []);
   await writeFile(path.join(root, 'qa/weapon-criticals.json'), JSON.stringify({ cases: rows.length, rows, errors }, null, 2));

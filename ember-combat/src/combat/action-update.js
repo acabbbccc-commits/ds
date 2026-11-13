@@ -29,7 +29,6 @@ const KICK_GUARDBREAK_SECONDS = 1.2;
 const KICK_STAGGER_SECONDS = 0.7;
 const HEAL_CONTACT_SECONDS = 0.565;
 const DEFAULT_ESTUS_HEAL = 300;
-const ITEM_CONTACT_SECONDS = 0.9;
 const PERSISTENT_ACTION_STATES = new Set(['idle', 'guard', 'dead']);
 
 function attackTargets(world, combatant) {
@@ -51,7 +50,7 @@ function advanceJumpArc(world, combatant, actionData, elapsed) {
   combatant.visualJump = actionData.kind === 'jump' ? Math.sin(clamp(elapsed / contactEnd, 0, 1) * Math.PI) * JUMP_VISUAL_HEIGHT : 0;
   if (actionData.kind === 'jump' && elapsed >= contactEnd && !actionData.landed) {
     actionData.landed = true;
-    world.emit('land', combatant, { weight: 'heavy' });
+    world.emit('groundContact', combatant, { weight: 'heavy' });
   }
 }
 
@@ -73,11 +72,19 @@ function releaseProjectile(world, combatant, actionData, elapsed) {
 }
 
 function announceSwing(world, combatant, actionData, contactWindow, elapsed) {
+  if (actionData.parryStance || actionData.switchToMelee) return;
   if (elapsed >= contactWindow.windup && !contactWindow.swung) {
     contactWindow.swung = true;
-    world.emit('swing', combatant, { heavy: actionData.kind !== 'light', projectile: actionData.projectile, bossPattern: actionData.bossPattern });
+    world.emit('swing', combatant, {
+      heavy: ['knight', 'blackKnight'].includes(actionData.kind)
+        ? contactWindow.motion === 'overhead' || contactWindow.motion === 'underhand' || !!actionData.charged || /heavy|slam|charge|pound/i.test(actionData.attackId || '')
+        : actionData.kind !== 'light',
+      motion: contactWindow.motion,
+      projectile: actionData.projectile,
+      bossPattern: actionData.bossPattern
+    });
     if (contactWindow.motion === 'overhead') {
-      world.emit('land', combatant, { weight: 'heavy' });
+      world.emit('groundContact', combatant, { weight: 'heavy' });
     }
   }
 }
@@ -123,7 +130,7 @@ function advanceDodge(world, combatant, actionData, elapsed, deltaTime) {
   combatant.z += actionData.dir.z * displacement;
   if (elapsed >= combatant.duration * ROLL_LANDING_PROGRESS && !actionData.landed) {
     actionData.landed = true;
-    world.emit('land', combatant, { weight: actionData.rc });
+    world.emit('groundContact', combatant, { weight: actionData.rc });
   }
 }
 
@@ -171,18 +178,9 @@ function resolveHealing(world, combatant, actionData, elapsed) {
   });
 }
 
-function resolveConsumable(world, combatant, actionData, elapsed) {
-  const canUseItem = elapsed > ITEM_CONTACT_SECONDS && !actionData.used;
-  if (!canUseItem) {
-    return;
-  }
-  actionData.used = true;
-  world.applyItem(combatant, actionData.item);
-}
-
-function criticalAttackData(world, combatant, kind) {
+function criticalAttackData(world, combatant) {
   const gripMultiplier = combatant.twoHand ? 1.08 : 1;
-  const criticalMultiplier = kind === 'riposte' ? 2.5 : 2;
+  const criticalMultiplier = 2.5;
   const weaponCriticalRating = combatant.witchPlayer ? 100 : WEAPONS[combatant.weapon].critical;
   const ringMultiplier = combatant.ring === 'hornet' ? 1.3 : 1;
   const weaponLevel = combatant.player ? combatant.weaponLevels?.[combatant.weapon] || 1 : 1;
@@ -203,7 +201,7 @@ function resolveCritical(world, combatant, actionData, elapsed) {
   const target = actionData.target;
   const originalState = target.state;
   target.state = 'stagger';
-  world.hit(combatant, target, criticalAttackData(world, combatant, actionData.kind), true);
+  world.hit(combatant, target, criticalAttackData(world, combatant), true);
   if (target.hp > 0) {
     target.state = originalState;
   }
@@ -225,8 +223,6 @@ const ACTION_UPDATES = new Map([
   ['backstep', advanceDodge],
   ['kick', resolveKick],
   ['heal', resolveHealing],
-  ['item', resolveConsumable],
-  ['cast', resolveConsumable],
   ['critical', resolveCritical]
 ]);
 

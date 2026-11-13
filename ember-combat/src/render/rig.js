@@ -244,7 +244,7 @@ export class Rig {
       this.weapon.rotation.x = -0.4;
       this.spine.rotation.x = 0.13;
     }
-    this.shield.visible = actorState.hasShield && !['cast', 'item'].includes(actorState.state);
+    this.shield.visible = actorState.hasShield;
     this.shield.scale.set(actorState.shield === 'tower' ? 1.3 : actorState.shield === 'cracked' ? 0.7 : 1, actorState.shield === 'tower' ? 1.5 : actorState.shield === 'cracked' ? 0.7 : 1, 1);
     this.flask.visible = actorState.state === 'heal';
     if (actorState.twoHand) {
@@ -328,17 +328,6 @@ export class Rig {
       this.rElbow.rotation.x = -1.25;
       this.head.rotation.x = -0.3;
       this.weapon.visible = false;
-    } else if (actorState.state === 'item') {
-      const p = Math.sin(clamp(actionTime / actorState.duration, 0, 1) * Math.PI);
-      this.lArm.rotation.x = -1.6 * p;
-      this.lElbow.rotation.x = -1.3 * p;
-      this.spine.rotation.x = 0.13;
-    } else if (actorState.state === 'cast') {
-      const p = smooth(actionTime / 0.65) * (1 - smooth((actionTime - 1.2) / 0.6));
-      this.lArm.rotation.x = -1.6 * p;
-      this.lElbow.rotation.x = -0.35 * p;
-      this.lArm.rotation.y = -0.3 * p;
-      this.spine.rotation.x = -0.1 * p;
     } else if (actorState.state === 'parry') {
       applyParryPose(this, actionTime);
     } else if (actorState.state === 'dead') {
@@ -388,7 +377,7 @@ export class Rig {
         m.material.emissiveIntensity = actorState.buff === 'none' ? 0 : 0.45;
       }
     }
-    this.armor.emissive.setHex(actorState.ironTimer > 0 ? 1645592 : actorState.defenseBuff > 0 ? 1189702 : 0);
+    this.armor.emissive.setHex(0);
     this.armor.emissiveIntensity = 0.25;
     if (actorState.state === 'parried' && actorState.data.counterAttacker) {
       const caught = smooth(actionTime / 0.18);

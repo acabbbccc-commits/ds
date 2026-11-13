@@ -45,8 +45,8 @@ test('all fourteen weapons select the requested critical family, independently o
   }
 });
 
-test('nine critical families have distinct full-body trajectories for both front and rear executions', () => {
-  for (const kind of ['riposte', 'backstab']) {
+test('nine critical families have distinct full-body trajectories for front executions', () => {
+  for (const kind of ['riposte']) {
     const trajectories = new Set();
     for (const weapons of Object.values(families)) {
       const { player, rig } = fixture(weapons[0], kind);
@@ -85,7 +85,7 @@ test('heavy weapons lift above the head before impact while thrusting weapons ke
 
 test('every critical stays finite, keeps fixed arm lengths and two-handed grips, and clears its pose on recovery', () => {
   for (const weapon of Object.keys(WEAPONS)) {
-    for (const kind of ['riposte', 'backstab']) {
+    for (const kind of ['riposte']) {
       for (const twoHand of [false, true]) {
         const { world, player, rig } = fixture(weapon, kind, twoHand);
         for (let time = 0; time <= CRITICAL_DURATION_SECONDS; time += 0.025) {
@@ -121,9 +121,9 @@ test('every critical stays finite, keeps fixed arm lengths and two-handed grips,
   }
 });
 
-test('each weapon deals exactly one critical hit after its contact boundary in both executions and grips', () => {
+test('each weapon deals exactly one critical hit after its contact boundary in both grips', () => {
   for (const weapon of Object.keys(WEAPONS)) {
-    for (const kind of ['riposte', 'backstab']) {
+    for (const kind of ['riposte']) {
       for (const twoHand of [false, true]) {
         const { world, player, target, rig } = fixture(weapon, kind, twoHand);
         world.updateActor(player, CRITICAL_CONTACT_SECONDS);

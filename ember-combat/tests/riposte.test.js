@@ -123,7 +123,7 @@ test('RB approaches the parried enemy across distance, facing and height errors 
   assert.equal(w.events.filter(e => e.type === 'hit' && e.id === target.id && e.critical).length, 1);
   assert.equal(w.lock, target);
 });
-test('a successful parry overrides a different lock and a nearby backstab candidate', () => {
+test('a successful parry overrides a different lock and a nearby enemy behind the player', () => {
   const {w, p, target, other} = fixture();
   parry(w, target);
   ready(w);
@@ -399,7 +399,7 @@ test('a reset during approach discards the old session and cannot damage the new
   assert.ok(!w.events.some(e => e.type === 'hit' && e.critical));
 });
 
-test('ordinary attacks and backstabs retain original behavior with the native riposte rules', () => {
+test('ordinary attacks from the rear remain ordinary with the native riposte rules', () => {
   const {w, p, target} = fixture();
   w.enemies = [target];
   press(w);
@@ -411,6 +411,7 @@ test('ordinary attacks and backstabs retain original behavior with the native ri
     angle: 0
   });
   press(w);
-  assert.equal(p.data.kind, 'backstab');
+  assert.equal(p.state, 'attack');
+  assert.equal(target.state, 'idle');
   assert.ok(!w.events.some(e => e.type === 'riposteApproach'));
 });

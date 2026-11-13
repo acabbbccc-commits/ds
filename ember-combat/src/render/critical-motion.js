@@ -104,22 +104,14 @@ export function applyCriticalPose(rig) {
   const profile = actor.data.criticalMotion || WEAPONS[actor.weapon].criticalMotion;
   const pose = sampleMotion(motions[profile], time);
   const weight = smooth(time / 0.16) * (1 - smooth((time - 1.83) / (CRITICAL_DURATION_SECONDS - 1.83)));
-  const backstab = actor.data.kind === 'backstab';
-  const heavy = ['axe', 'hammer', 'colossalSword'].includes(profile);
   const recoil = smooth((time - 1.2) / 0.18) * (1 - smooth((time - 1.6) / 0.2));
-  if (backstab) {
-    pose.turn *= 0.65;
-    pose.lean += 0.08;
-    pose.hand.y -= heavy ? 0 : 0.08;
-    pose.depth += 0.04;
-  }
   rig.body.position.y -= pose.crouch * weight;
   rig.body.position.z += pose.depth * weight;
   rig.spine.rotation.x = lerp(rig.spine.rotation.x, pose.lean, weight);
   rig.spine.rotation.y = lerp(rig.spine.rotation.y, pose.turn, weight);
   rig.head.rotation.x = -pose.lean * 0.35 * weight;
   rig.rLeg.rotation.x = -pose.stride * weight;
-  rig.lLeg.rotation.x = (pose.stride + (backstab ? 0.5 : 0.25) * recoil) * weight;
+  rig.lLeg.rotation.x = (pose.stride + 0.25 * recoil) * weight;
   rig.rKnee.rotation.x = (pose.crouch * 2 + Math.max(0, pose.stride) * 0.35) * weight;
   rig.lKnee.rotation.x = pose.crouch * 1.8 * weight;
   rig.lArm.rotation.x = lerp(rig.lArm.rotation.x, -0.3 - recoil * 0.5, weight);
@@ -142,12 +134,11 @@ export function applyCriticalVictimPose(rig) {
   const fall = smooth((time - 1.3) / 0.55);
   const settle = smooth((time - 2.15) / 0.4);
   const heavy = ['axe', 'hammer', 'colossalSword'].includes(profile);
-  const backstab = actor.data.kind === 'backstab';
-  rig.spine.rotation.x = lerp(0.2, heavy || backstab ? 0.68 : -0.42, impact) * (1 - settle);
+  rig.spine.rotation.x = lerp(0.2, heavy ? 0.68 : -0.42, impact) * (1 - settle);
   rig.spine.rotation.y = (profile === 'curvedSword' ? -0.4 : profile === 'greatsword' ? 0.3 : 0) * impact * (1 - settle);
   rig.head.rotation.x = -impact * 0.2 * (1 - settle);
   rig.body.position.y -= (heavy ? 0.58 : 0.45) * fall * (1 - settle);
-  rig.body.rotation.x = (backstab ? 0.3 : -0.22) * fall * (1 - settle);
+  rig.body.rotation.x = -0.22 * fall * (1 - settle);
   rig.rKnee.rotation.x = rig.lKnee.rotation.x = (0.25 + fall * 0.9) * (1 - settle);
   rig.rArm.rotation.z = -0.35 * impact * (1 - settle);
   rig.lArm.rotation.z = 0.45 * impact * (1 - settle);

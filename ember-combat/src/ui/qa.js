@@ -1,6 +1,5 @@
 import {
-  WEAPONS,
-  ITEMS
+  WEAPONS
 } from '../data/combat.js';
 const $ = id => document.getElementById(id);
 
@@ -38,10 +37,6 @@ export class QASetup {
       ['hornet', '雀蜂 / 致命+30%'],
       ['chloranthy', 'クロランシー']
     ]);
-    addSelect('qa-item', '検証用アイテム', ITEMS.map(i => [
-      i.id,
-      i.label
-    ]));
     addSelect('qa-held', '検証用入力保持', [['none','入力保持なし'], ['forward','前移動を保持'], ['dash','前移動+Bを保持'], ['guard','LBガードを保持']]);
     addSelect('qa-speed', '検証速度', [['1','通常速度 1×'], ['0.25','スロー 0.25×'], ['0.5','スロー 0.5×']]);
     const exhausted = document.createElement('option');
@@ -77,7 +72,6 @@ export class QASetup {
       ring: $('qa-ring').value,
       encounter: fixture === 'group' ? 'group' : 'soldier-solo'
     });
-    w.itemIndex = ITEMS.findIndex(i => i.id === $('qa-item').value);
     w.timeScale = +$('qa-speed').value;
     this.input.setTestLatch($('qa-held').value);
     const a = w.player;
@@ -101,9 +95,6 @@ export class QASetup {
       e.x = 0;
       e.z = 0.65;
       e.angle = 0;
-    }
-    if (fixture === 'rear') {
-      e.angle = Math.PI;
     }
     if (fixture === 'shield') {
       e.hasShield = true;

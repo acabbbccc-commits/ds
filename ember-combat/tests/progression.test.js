@@ -200,7 +200,7 @@ test('Havel armor reduces actual physical damage and its rendered set has distin
     rig.dispose();
   }
 });
-test('both outcomes restore HP, stamina, all consumables and status once the result opens', () => {
+test('both outcomes restore HP, stamina, estus and status once the result opens', () => {
   for (const victory of [false, true]) {
     const w = new CombatWorld();
     assert.equal(w.restoreAfterBattle(), false);
@@ -212,17 +212,10 @@ test('both outcomes restore HP, stamina, all consumables and status once the res
       bleed: 80,
       poisonBuild: 90,
       curseBuild: 70,
-      staminaBuff: 30,
-      ironTimer: 20,
-      basePoise: 21,
-      maxPoise: 121,
       buff: 'fire',
       buffTimer: 90
     });
     w.flasks = 0;
-    for (const id of Object.keys(w.itemCounts)) {
-      w.itemCounts[id] = 0;
-    }
     if (victory) {
       for (const e of w.enemies) {
         kill(w, e);
@@ -236,7 +229,6 @@ test('both outcomes restore HP, stamina, all consumables and status once the res
     assert.equal(w.player.hp, w.player.maxHp);
     assert.equal(w.player.stamina, w.player.maxStamina);
     assert.equal(w.flasks, 5);
-    assert.ok(Object.values(w.itemCounts).every(n => n === 3));
     assert.equal(w.player.poison, 0);
     assert.equal(w.player.toxic, 0);
     assert.equal(w.player.bleed, 0);

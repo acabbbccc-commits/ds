@@ -58,8 +58,8 @@ test('relock excludes obstructed and distant enemies', () => {
   finish(other.w, other.target);
   assert.equal(other.w.lock, null);
 });
-test('unlocked ripostes and backstabs do not acquire a new target', () => {
-  for (const kind of ['riposte', 'backstab']) {
+test('unlocked ripostes do not acquire a new target', () => {
+  for (const kind of ['riposte']) {
     const {w, target} = fixture();
     if (kind === 'riposte') {
       w.lock = null;

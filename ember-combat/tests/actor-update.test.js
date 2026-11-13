@@ -4,7 +4,6 @@ import {
   CombatWorld,
   actor
 } from '../src/combat/world.js';
-import { ITEMS } from '../src/data/combat.js';
 
 function isolatedWorld() {
   const world = new CombatWorld();
@@ -25,21 +24,6 @@ test('poison buildup is decayed before the threshold and then damages on the tri
   assert.equal(player.poison, 44.9);
   assert.ok(Math.abs(player.hp - (player.maxHp - 0.3)) < 1e-9);
   assert.equal(world.drainEvents().filter(event => event.type === 'status').length, 1);
-});
-test('poise restoration and iron-flesh expiration restore the original maximum in the same tick', () => {
-  const world = isolatedWorld();
-  const player = world.player;
-  Object.assign(player, {
-    basePoise: 21,
-    maxPoise: 121,
-    poise: 0,
-    poiseTimer: 0.05,
-    ironTimer: 0.05
-  });
-  world.updateActor(player, 0.1);
-  assert.equal(player.maxPoise, 21);
-  assert.equal(player.poise, 21);
-  assert.equal(Object.hasOwn(player, 'basePoise'), false);
 });
 test('lethal poison finishes the battle once and blocks subsequent curse and bleed damage', () => {
   const world = isolatedWorld();
@@ -92,20 +76,6 @@ test('a kick resolves guard break past its contact boundary and cannot hit twice
   world.updateActor(player, 0.1);
   assert.equal(world.drainEvents().filter(event => event.type === 'guardbreak').length, 1);
 });
-for (const itemId of ['fire', 'magic']) {
-  test(`${ itemId } consumption waits past its contact boundary and applies once`, () => {
-    const world = isolatedWorld();
-    const player = world.player;
-    world.itemIndex = ITEMS.findIndex(item => item.id === itemId);
-    world.useItem(player);
-    world.updateActor(player, 0.9);
-    assert.equal(player.buff, 'none');
-    world.updateActor(player, 0.000001);
-    assert.equal(player.buff, itemId);
-    world.updateActor(player, 0.1);
-    assert.equal(world.drainEvents().filter(event => event.type === 'itemUsed').length, 1);
-  });
-}
 test('critical damage waits past its contact boundary and preserves the victim state until recovery', () => {
   const world = isolatedWorld();
   const player = world.player;

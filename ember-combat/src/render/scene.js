@@ -253,7 +253,10 @@ export class Scene {
       this.shake = 0.13;
     }
   }
-  update(deltaTime, clock, input, title = false) {
+  update(...args) {
+    return this.witchMode ? this.witchMode.update.apply(this, args) : this.updateDefault(...args);
+  }
+  updateDefault(deltaTime, clock, input, title = false) {
     const world = this.world;
     const player = world.player;
     if (world.equipmentFault) {

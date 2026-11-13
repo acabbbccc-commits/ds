@@ -19,7 +19,7 @@
 R / 単独L2で盾なしパリィ。成功後に近接3攻撃のいずれかで既存の接近・致命処理につながる。
 移動・回避・回復・ロックオンは共通操作。キー設定では共通の移動・回避・パリィ・回復・メニュー用キーを予約する。
 
-攻撃と装備方針はpatch4.jsのBOSS_PATTERNS / WITCH_LOADOUTを入口として分離。現状は武器・盾の装備変更を禁止し、魔女専用の攻撃力を使う。既存エンジン互換用の武器IDは内部に維持するが、魔女の攻撃選択や攻撃力には使わない。モデルの杖は外見の一部。
+攻撃と装備方針はsrc/data/witch.jsのBOSS_PATTERNS / WITCH_LOADOUTを入口として分離。現状は武器・盾の装備変更を禁止し、魔女専用の攻撃力を使う。既存エンジン互換用の武器IDは内部に維持するが、魔女の攻撃選択や攻撃力には使わない。モデルの杖は外見の一部。
 
 検証: scripts/check-patch4.cjs。全10攻撃の命中、全10個のキー入力・パッド入力、同時押し、短いキー入力、盾なしの実パリィ、致命ダメージ、武器装備拒否、通常モード復帰を非表示Electronで確認。
-関連39テスト成功。全体テスト480/481成功。patch4を読み込まないtests/knights.test.jsのheavy knights can be riposted after parry with normal and running inputが単独実行でも失敗する。
+正式統合後の検証結果は qa/witch-merge-review.md を参照。

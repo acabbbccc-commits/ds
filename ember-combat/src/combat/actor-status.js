@@ -9,7 +9,6 @@ const STATUS_DAMAGE_PER_SECOND = {
   poison: 3,
   toxic: 9
 };
-const TEMPORARY_BONUS_TIMERS = ['staminaBuff', 'buffTimer', 'defenseBuff', 'ironTimer'];
 const STAMINA_RECOVERY_STATES = new Set(['idle', 'guard', 'stagger', 'parried']);
 
 function advanceAnimationClock(combatant, deltaTime) {
@@ -25,17 +24,10 @@ function recoverPoise(combatant, deltaTime) {
   }
 }
 
-function expireTemporaryBonuses(combatant, deltaTime) {
-  for (const timer of TEMPORARY_BONUS_TIMERS) {
-    combatant[timer] = Math.max(0, (combatant[timer] || 0) - deltaTime);
-  }
+function expireWeaponEffect(combatant, deltaTime) {
+  combatant.buffTimer = Math.max(0, (combatant.buffTimer || 0) - deltaTime);
   if (combatant.buffTimer <= 0) {
     combatant.buff = 'none';
-  }
-  if (combatant.ironTimer <= 0 && combatant.basePoise !== undefined) {
-    combatant.maxPoise = combatant.basePoise;
-    combatant.poise = Math.min(combatant.poise, combatant.maxPoise);
-    delete combatant.basePoise;
   }
 }
 
@@ -94,7 +86,7 @@ export function advanceActorStatus(world, combatant, deltaTime) {
   recoverPoise(combatant, deltaTime);
   combatant.bleed = Math.max(0, combatant.bleed - deltaTime * BLEED_DECAY_PER_SECOND);
   combatant.regenDelay -= deltaTime;
-  expireTemporaryBonuses(combatant, deltaTime);
+  expireWeaponEffect(combatant, deltaTime);
   advanceDamageOverTime(world, combatant, deltaTime);
   resolveCurse(world, combatant);
   resolveBleed(world, combatant);

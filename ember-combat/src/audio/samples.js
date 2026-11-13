@@ -30,7 +30,6 @@ export const COMBAT_SAMPLE_URLS = {
   'dagger:swing_light': new URL('../../sound/in_game/dagger/swing_light.wav', import.meta.url).href,
   'defeat': new URL('../../sound/in_game/defeat/defeat.wav', import.meta.url).href,
   'drink': new URL('../../sound/in_game/drink/drink.wav', import.meta.url).href,
-  'element:fire': new URL('../../sound/in_game/element/fire.wav', import.meta.url).href,
   'element:other': new URL('../../sound/in_game/element/other.wav', import.meta.url).href,
   'greatbow:hit': new URL('../../sound/in_game/greatbow/hit.wav', import.meta.url).href,
   'greatbow:swing_heavy': new URL('../../sound/in_game/greatbow/swing_heavy.wav', import.meta.url).href,

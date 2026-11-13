@@ -4,12 +4,10 @@ import {
   WEAPONS,
   SHIELDS,
   ENEMIES,
-  ITEMS,
   rollClass
 } from '../data/combat.js';
 import { WAVE_COUNTS } from '../combat/world.js';
 import { ParryGauge } from './parry-gauge.js';
-import { updateItemIcon } from './item-icons.js';
 import { updateWeaponIcon } from './weapon-icons.js';
 import { updateShieldIcon } from './shield-icons.js';
 import { updateArmorIcon } from './armor-icons.js';
@@ -30,7 +28,10 @@ export class HUD {
     this.numbers = [];
     this.enemyEls = new Map();
   }
-  reset(world) {
+  reset(...args) {
+    return this.witchMode ? this.witchMode.reset.apply(this, args) : this.resetDefault(...args);
+  }
+  resetDefault(world) {
     this.rangedParry.reset(world);
     this.parryGauge.hide();
     this.stunGauge?.update(world, false);
@@ -92,7 +93,10 @@ export class HUD {
       }
     }
   }
-  update(deltaTime, world, scene, active = true, rangedCue = null) {
+  update(...args) {
+    return this.witchMode ? this.witchMode.update.apply(this, args) : this.updateDefault(...args);
+  }
+  updateDefault(deltaTime, world, scene, active = true, rangedCue = null) {
     this.syncEnemies(world);
     this.updateWave(world);
     rangedCue = this.rangedParry.update(world, scene, active, this.parryGauge.options.parryGauge !== false) || rangedCue;
@@ -145,12 +149,10 @@ export class HUD {
       heavy: '重量'
     }[rollClass(player.load)] || '重量過多' }装備 · ${ player.load }%`;
     $('shield-slot').style.opacity = player.twoHand ? 0.35 : 1;
-    const item = ITEMS[world.itemIndex];
-    updateItemIcon($('consumable-icon'), item);
-    $('flasks').textContent = item.id === 'estus' ? world.flasks : world.itemCounts[item.id];
-    $('flask-label').textContent = item.label + ' · 十字↓ / Vで切替';
+    $('flasks').textContent = world.flasks;
+    $('flask-label').textContent = 'エスト瓶';
     $('souls').textContent = world.totalSouls.toLocaleString();
-    $('stamina-buff').hidden = !(player.staminaBuff > 0 || player.ring === 'chloranthy');
+    $('stamina-buff').hidden = !(player.ring === 'chloranthy');
     const statuses = [
       [
         'bleed',

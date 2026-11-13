@@ -88,18 +88,17 @@ async function run() {
   await key('Escape');
   assert.equal(await js('window.__ember.mode'), 'title');
   await click('#start-button');
-  await js('(()=>{const w=window.__ember.world;w.aiFrozen=true;w.flasks=0;for(const k in w.itemCounts)w.itemCounts[k]=0;const e=w.enemies[0];e.hp=0;w.kill(e);w.player.hp=0;w.kill(w.player);})()');
+  await js('(()=>{const w=window.__ember.world;w.aiFrozen=true;w.flasks=0;const e=w.enemies[0];e.hp=0;w.kill(e);w.player.hp=0;w.kill(w.player);})()');
   await result();
   assert.equal(await js('window.__ember.progression.data.souls'), 60);
   assert.equal(await js('document.getElementById("result-en").textContent'), 'YOU DIED');
   assert.equal(await js('window.__ember.world.player.hp===window.__ember.world.player.maxHp'), true);
   assert.equal(await js('window.__ember.world.flasks'), 5);
-  assert.equal(await js('Object.values(window.__ember.world.itemCounts).every(n=>n===3)'), true);
   await shot('defeat');
   await click('#result-home');
   assert.equal(await js('document.getElementById("title-souls").textContent'), '60');
   await click('#start-button');
-  await js('(()=>{const w=window.__ember.world;w.aiFrozen=true;w.player.hp=100;w.flasks=0;for(const k in w.itemCounts)w.itemCounts[k]=0;for(const e of w.enemies){e.hp=0;w.kill(e);}})()');
+  await js('(()=>{const w=window.__ember.world;w.aiFrozen=true;w.player.hp=100;w.flasks=0;for(const e of w.enemies){e.hp=0;w.kill(e);}})()');
   await result();
   assert.equal(await js('document.getElementById("result-en").textContent'), 'VICTORY ACHIEVED');
   assert.equal(await js('window.__ember.progression.data.souls'), 140);
@@ -173,7 +172,7 @@ async function run() {
   assert.deepEqual(errors, []);
   const evidence = {
     date: '2026-10-28',
-    results: 'defeat retains 60; victory raises balance to 140; both fully restore HP and consumables',
+    results: 'defeat retains 60; victory raises balance to 140; both fully restore HP and estus',
     growth: 'three attributes, 460 total souls, level 1 -> 4, persisted',
     equipment: 'Havel whole-set purchase once; 3D preview; ring changes affect stats; starter can be re-equipped',
     keyboard: 'real ArrowRight / Enter changes and confirms ring; Esc returns',

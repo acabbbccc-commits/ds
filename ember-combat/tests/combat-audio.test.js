@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { Sound, COMBAT_SAMPLE_URLS, CRITICAL_SAMPLE_IMPACT_SECONDS } from '../src/audio/sound.js';
 import { CombatWorld } from '../src/combat/world.js';
 import { CRITICAL_CONTACT_SECONDS } from '../src/data/critical.js';
@@ -46,8 +46,8 @@ test('witch releases select ten individual samples and melee replaces the ordina
   assert.equal(starts.length, 10);
 });
 
-test('riposte and backstab play the waveform attack on the same hit event used by visual effects', () => {
-  for (const kind of ['riposte', 'backstab']) {
+test('ripostes play the waveform attack on the same hit event used by visual effects', () => {
+  for (const kind of ['riposte']) {
     const world = new CombatWorld({ encounter: 'soldier-solo' });
     world.aiFrozen = true;
     const { sound, starts } = soundFixture();
@@ -117,6 +117,71 @@ function allSamplesFixture() {
   return { sound, starts };
 }
 
+test('shield contacts and magical impacts use blunt and elemental samples without weapon layers', () => {
+  const { sound, starts } = allSamplesFixture();
+  sound.play({ type: 'swing', motion: 'shieldBash', weapon: 'spear' });
+  sound.play({ type: 'hit', motion: 'shieldBash', weapon: 'spear' });
+  sound.play({ type: 'hit', motion: 'thrust', weapon: 'spear' });
+  sound.play({ type: 'hit', damageType: 'magic', weapon: 'sword' });
+  sound.play({ type: 'hit', damageType: 'magic', weapon: 'sword', critical: true });
+  assert.deepEqual(starts.map(x => x.buffer.name), ['parrySwing', 'kickHit', 'spear:hit', 'element:other', 'critical']);
+});
+
+test('all enemy actions suppress non-attacks and route each individual combo window correctly', async () => {
+  const { ENEMIES } = await import('../src/data/combat.js');
+  const { KNIGHT_ATTACKS } = await import('../src/data/knights.js');
+  const { BLACK_KNIGHT_ATTACKS } = await import('../src/data/black-knight.js');
+  const { HOLLOW_CROSSBOW_ATTACKS } = await import('../src/data/moves.js');
+  const { actor } = await import('../src/combat/actor.js');
+  for (const type of Object.keys(ENEMIES)) {
+    const definitions = type === 'blackKnight' ? BLACK_KNIGHT_ATTACKS : type === 'hollowCrossbow' ? HOLLOW_CROSSBOW_ATTACKS : KNIGHT_ATTACKS[type];
+    for (const move of definitions ? Object.keys(definitions) : ['light', 'heavy']) {
+      const label = `${type}/${move}`;
+      const world = new CombatWorld({ encounter: 'soldier-solo' });
+      world.aiFrozen = true;
+      const enemy = actor(type, 0, 0);
+      world.enemies = [enemy];
+      world.player.z = 50;
+      assert.ok(definitions ? world.startKnightAttack(enemy, move) : world.startAttack(enemy, move), label);
+      const data = enemy.data;
+      const frames = data.windows || [data];
+      world.drainEvents();
+      const swings = [];
+      for (let i = 0; i < Math.ceil((data.duration + 0.1) * 120); i++) {
+        world.step(1 / 120);
+        swings.push(...world.drainEvents().filter(e => e.type === 'swing' && e.id === enemy.id));
+      }
+      if (data.switchToMelee || data.parryStance) {
+        assert.equal(swings.length, 0, label);
+        continue;
+      }
+      assert.equal(swings.length, frames.length, label);
+      for (const [i, frame] of frames.entries()) {
+        assert.equal(swings[i].motion, frame.motion, label);
+        const audio = allSamplesFixture();
+        audio.sound.play(swings[i]);
+        assert.equal(audio.starts.length, 1, label);
+        if (frame.motion === 'shieldBash') assert.equal(audio.starts[0].buffer.name, 'parrySwing', label);
+        if (type === 'blackKnight' && ['golf', 'running', 'charged', 'pound'].includes(move)) {
+          assert.equal(audio.starts[0].buffer.name, 'greatsword:swing_heavy', label);
+        }
+        world.player.hp = world.player.maxHp = 100000;
+        world.player.guard = false;
+        world.player.state = 'idle';
+        world.drainEvents();
+        world.hit(enemy, world.player, { ...frame, hit: new Set() });
+        const hit = world.drainEvents().find(e => e.type === 'hit');
+        assert.ok(hit, label);
+        assert.equal(hit.motion, frame.motion, label);
+        const impact = allSamplesFixture();
+        impact.sound.play(hit);
+        assert.equal(impact.starts.length, 1, label);
+        if (frame.motion === 'shieldBash') assert.equal(impact.starts[0].buffer.name, 'kickHit', label);
+      }
+    }
+  }
+});
+
 test('all melee weapons select their own swing and impact samples', () => {
   const mapping = {
     sword: 'straight_sword', axe: 'axe', curved: 'curved_sword', mace: 'hammer',
@@ -142,11 +207,28 @@ test('all landing events stay silent with loaded samples or synthesized fallback
       for (const name of ['land', 'land:land_normal', 'land:land_heavy']) sound.samples.set(name, { name });
     }
     for (const weapon of [undefined, ...Object.keys(WEAPONS)]) {
-      for (const weight of [undefined, 'light', 'medium', 'heavy']) sound.play({ type: 'land', weapon, weight });
+      for (const weight of [undefined, 'light', 'medium', 'heavy']) {
+        for (const type of ['land', 'groundContact']) sound.play({ type, weapon, weight });
+      }
     }
     assert.equal(starts.length, 0);
   }
   assert.ok(Object.keys(COMBAT_SAMPLE_URLS).every(name => name !== 'land' && !name.startsWith('land:')));
+});
+
+test('landing media are absent and active source never emits the old landing event', async () => {
+  const files = await readdir(new URL('../sound/', import.meta.url), { recursive: true });
+  assert.deepEqual(files.filter(path => /land/i.test(path) && /\.(wav|ogg|mp3|flac|m4a|aac|mkv|mp4|webm)$/i.test(path)), []);
+  const roots = ['src/', 'scene/'];
+  const sources = ['boss.js', 'patch5.js', 'test1-patch.js'];
+  for (const root of roots) {
+    const paths = await readdir(new URL(`../${root}`, import.meta.url), { recursive: true });
+    sources.push(...paths.map(path => path.replaceAll('\\', '/')).filter(path => path.endsWith('.js') && !/(^|\/)(qa|tests|assets|dist|node_modules)\//.test(path)).map(path => root + path));
+  }
+  for (const path of sources) {
+    const source = await readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /emit\(\s*['"]land['"]|playSample\(\s*['"](?:land|land:land_normal|land:land_heavy)['"]/, path);
+  }
 });
 
 test('light, medium and heavy dodges play only the roll sound while keeping landing effects', () => {
@@ -163,7 +245,7 @@ test('light, medium and heavy dodges play only the roll sound while keeping land
       for (let frame = 0; frame < 180; frame++) {
         for (const event of world.drainEvents()) {
           if (event.id !== world.player.id) continue;
-          if (event.type === 'land') landings++;
+          if (event.type === 'groundContact') landings++;
           sound.play(event);
         }
         world.step(1 / 120);
@@ -188,13 +270,13 @@ test('shared events, elements and heartbeat play WAV samples', () => {
   const { sound, starts } = allSamplesFixture();
   const shared = ['block', 'guardbreak', 'parrySwing', 'roll', 'drink', 'heal', 'lock', 'defeat', 'victory', 'kickHit', 'bleed'];
   for (const type of shared) sound.play({ type });
-  sound.play({ type: 'element', element: 'fire' });
+  sound.play({ type: 'element', element: 'fire', sourceType: 'player' });
   sound.play({ type: 'element', element: 'lightning' });
   sound.update({ hp: 1, maxHp: 100, speed: 2, state: 'idle' }, 1);
-  assert.deepEqual(starts.map(x => x.buffer.name), [...shared, 'element:fire', 'element:other', 'heartbeat']);
+  assert.deepEqual(starts.map(x => x.buffer.name), [...shared, 'element:other', 'heartbeat']);
   sound.muted = true;
   sound.update({ hp: 1, maxHp: 100, speed: 4, state: 'idle' }, 10);
-  assert.equal(starts.length, shared.length + 3);
+  assert.equal(starts.length, shared.length + 2);
 });
 
 test('critical and parry keep the original WAV assignments', () => {
@@ -227,4 +309,84 @@ test('death, cloth and footsteps remain silent with no WAV assignments', () => {
   sound.update({ hp: 100, maxHp: 100, speed: 4, state: 'idle' }, 10);
   assert.equal(starts.length, 0);
   for (const name of ['death', 'cloth', 'footstep']) assert.equal(COMBAT_SAMPLE_URLS[name], undefined);
+});
+
+
+test('every enemy uses the same weapon swing and hit samples as the player without extra impact layers', async () => {
+  const { ENEMIES } = await import('../src/data/combat.js');
+  const { actor } = await import('../src/combat/actor.js');
+  for (const type of Object.keys(ENEMIES)) {
+    const world = new CombatWorld({ encounter: 'soldier-solo' });
+    world.aiFrozen = true;
+    const enemy = actor(type, 0, 0);
+    world.enemies = [enemy];
+    world.player.z = 50;
+    world.player.hp = world.player.maxHp = 100000;
+    world.player.guard = false;
+    assert.equal(world.startAttack(enemy, 'light'), true, type);
+    world.drainEvents();
+    const events = [];
+    for (let frame = 0; frame < 900; frame++) {
+      world.step(1 / 120);
+      events.push(...world.drainEvents());
+    }
+    const swings = events.filter(event => event.type === 'swing' && event.id === enemy.id);
+    assert.ok(swings.length, type);
+    for (const event of swings) {
+      const enemyAudio = allSamplesFixture();
+      const playerAudio = allSamplesFixture();
+      enemyAudio.sound.play(event);
+      playerAudio.sound.play({ type: 'swing', weapon: enemy.weapon, heavy: event.heavy, projectile: event.projectile });
+      assert.deepEqual(enemyAudio.starts, playerAudio.starts, type);
+    }
+    world.drainEvents();
+    world.hit(enemy, world.player, { ar: 1, poise: 0, hit: new Set() });
+    const impact = allSamplesFixture();
+    for (const event of world.drainEvents()) impact.sound.play(event);
+    const expected = allSamplesFixture();
+    expected.sound.play({ type: 'hit', weapon: enemy.weapon });
+    assert.deepEqual(impact.starts, expected.starts, type);
+  }
+});
+
+
+test('torch light and heavy attacks and actual impacts play exactly the ordinary mace samples', () => {
+  for (const kind of ['light', 'heavy']) {
+    const world = new CombatWorld({ encounter: 'torch' });
+    world.aiFrozen = true;
+    const enemy = world.enemies[0];
+    world.player.z = 50;
+    world.player.guard = false;
+    assert.equal(world.startAttack(enemy, kind), true);
+    const move = { ...enemy.data, ar: 1, hit: new Set() };
+    world.drainEvents();
+    const events = [];
+    for (let frame = 0; frame < 360; frame++) {
+      world.step(1 / 120);
+      events.push(...world.drainEvents());
+    }
+    world.hit(enemy, world.player, move);
+    events.push(...world.drainEvents());
+    assert.ok(events.some(e => e.type === 'swing' && e.actorType === 'torch'));
+    assert.ok(events.some(e => e.type === 'hit' && e.actorType === 'torch'));
+    assert.equal(events.filter(e => e.type === 'element').length, 0);
+    const actual = allSamplesFixture();
+    for (const event of events) actual.sound.play(event);
+    const reference = allSamplesFixture();
+    reference.sound.play({ type: 'swing', weapon: 'mace', heavy: kind === 'heavy' });
+    reference.sound.play({ type: 'hit', weapon: 'mace' });
+    assert.deepEqual(actual.starts, reference.starts);
+  }
+});
+
+
+test('all fire impact events stay silent including player enchantments', () => {
+  const { sound, starts } = allSamplesFixture();
+  for (const sourceType of [undefined, 'torch', 'player']) {
+    sound.play({ type: 'element', element: 'fire', sourceType, actorType: 'player' });
+  }
+  assert.equal(starts.length, 0);
+  assert.equal(COMBAT_SAMPLE_URLS['element:fire'], undefined);
+  sound.play({ type: 'hit', weapon: 'mace', actorType: 'torch' });
+  assert.deepEqual(starts.map(x => x.buffer.name), ['hammer:hit']);
 });

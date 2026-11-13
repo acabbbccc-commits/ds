@@ -2,12 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HUD } from '../src/ui/hud.js';
 import {
-  ITEMS,
   WEAPONS,
   SHIELDS
 } from '../src/data/combat.js';
 import { CombatWorld } from '../src/combat/world.js';
-test('HUD follows consumables and weapons through selection, pending changes and reset', () => {
+test('HUD follows estus and weapons through selection, pending changes and reset', () => {
   const nodes = new Map();
   const node = () => ({
     style: {},
@@ -65,25 +64,15 @@ test('HUD follows consumables and weapons through selection, pending changes and
         y: 0
       }
     }, 0, 0);
-    const artwork = new Set();
-    for (const item of ITEMS) {
-      draw();
-      const icon = nodes.get('consumable-icon');
-      assert.equal(icon.dataset.item, item.id);
-      assert.equal(icon.attributes['aria-label'], item.label);
-      assert.ok(icon.innerHTML.includes('<path'));
-      artwork.add(icon.innerHTML);
-      assert.equal(nodes.get('flask-label').textContent, item.label + ' · 十字↓ / Vで切替');
-      assert.equal(nodes.get('flasks').textContent, item.id === 'estus' ? world.flasks : world.itemCounts[item.id]);
-      select('itemNext');
-    }
-    assert.equal(artwork.size, ITEMS.length, 'every consumable has distinct artwork');
     draw();
-    assert.equal(nodes.get('consumable-icon').dataset.item, 'estus');
-    select('itemPrev');
-    world.itemCounts.defense = 0;
+    assert.equal(nodes.get('flask-label').textContent, 'エスト瓶');
+    assert.equal(nodes.get('flasks').textContent, 5);
+    world.heal(world.player);
     draw();
-    assert.equal(nodes.get('consumable-icon').dataset.item, 'defense');
+    assert.equal(nodes.get('flasks').textContent, 4);
+    world.updateActor(world.player, 1.1);
+    world.flasks = 0;
+    draw();
     assert.equal(nodes.get('flasks').textContent, 0);
     const weaponArtwork = new Set();
     for (const [id, weapon] of Object.entries(WEAPONS)) {
@@ -138,7 +127,7 @@ test('HUD follows consumables and weapons through selection, pending changes and
     world.reset();
     hud.reset(world);
     draw();
-    assert.equal(nodes.get('consumable-icon').dataset.item, 'estus');
+    assert.equal(nodes.get('flasks').textContent, 5);
     assert.equal(nodes.get('weapon-icon').dataset.weapon, 'sword');
     assert.equal(nodes.get('shield-icon').dataset.shield, 'kite');
   } finally {

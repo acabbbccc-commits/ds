@@ -1,284 +1,20 @@
-import { createWitch2Model } from './models/witch2.js';
+import { WITCH_LOADOUT, ASCENSION_PARRIES, WITCH_TIME_LIMIT } from '../data/witch.js';
+import { WITCH_BINDINGS, witchInput, down } from '../core/witch-input.js';
+import { readDpad } from '../core/input.js';
+import { MagicEffects } from '../render/magic-effects.js';
+import { createMagicEmitter } from './magic-emitter.js';
+import { createWitch2Model } from '../../models/witch2.js';
 import * as THREE from 'three';
-import { BOSS_CONFIG, BOSS_PATTERNS, createWitchModel, sweptDistance } from './boss.js';
-import { installMethodLayer } from './src/core/method-layers.js';
-import { readDpad } from './src/core/input.js';
-import { applyParryPose } from './src/render/parry-motion.js';
+import { BOSS_CONFIG, BOSS_PATTERNS, createWitchModel, sweptDistance } from '../../boss.js';
+import { applyParryPose } from '../render/parry-motion.js';
 
 const TAU = Math.PI * 2;
 const clamp = (value, minimum, maximum) => Math.max(minimum, Math.min(maximum, value));
 const ease = value => { const x = clamp(value, 0, 1); return x * x * (3 - 2 * x); };
 const bearing = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
 
-class PlayerWitchMagicEffects {
-  constructor(THREE, scene) {
-    this.T = THREE;
-    this.root = new THREE.Group();
-    this.root.name = 'boss-magic';
-    scene.add(this.root);
-    this.fleeting = [];
-    this.materials = new Map();
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 64;
-    const context = canvas.getContext('2d');
-    const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gradient.addColorStop(0, '#fff');
-    gradient.addColorStop(0.18, '#fffe');
-    gradient.addColorStop(0.45, '#fff5');
-    gradient.addColorStop(1, '#fff0');
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, 64, 64);
-    this.texture = new THREE.CanvasTexture(canvas);
-    const star = new THREE.Shape();
-    for (let i = 0; i < 10; i++) {
-      const a = i * Math.PI / 5;
-      const r = i % 2 ? 0.45 : 1;
-      if (!i) {
-        star.moveTo(Math.sin(a) * r, Math.cos(a) * r);
-      } else {
-        star.lineTo(Math.sin(a) * r, Math.cos(a) * r);
-      }
-    }
-    star.closePath();
-    this.geometries = {
-      star: new THREE.ShapeGeometry(star),
-      flame: new THREE.SphereGeometry(1, 8, 6),
-      needle: new THREE.ConeGeometry(1, 2, 5),
-      ring: new THREE.TorusGeometry(0.8, 0.19, 5, 14),
-      crystal: new THREE.OctahedronGeometry(1),
-      prism: new THREE.BoxGeometry(0.7, 0.7, 3.5),
-      circle: new THREE.TorusGeometry(1, 0.018, 4, 64),
-      beam: new THREE.CylinderGeometry(1, 1, 1, 7),
-      hammer: new THREE.BoxGeometry(1, 1, 1),
-      lance: new THREE.ConeGeometry(0.13, 2.9, 6),
-      crescent: new THREE.TorusGeometry(2.2, 0.13, 5, 48, Math.PI * 0.85)
-    };
-  }
-  material(color, glow = false, opacity = 1) {
-    const key = `${ color }/${ glow }/${ opacity }`;
-    if (!this.materials.has(key)) {
-      const T = this.T;
-      const options = {
-        color,
-        transparent: true,
-        opacity,
-        depthWrite: false,
-        toneMapped: false,
-        blending: T.AdditiveBlending
-      };
-      this.materials.set(key, glow ? new T.SpriteMaterial({
-        ...options,
-        map: this.texture
-      }) : new T.MeshBasicMaterial({
-        ...options,
-        side: T.DoubleSide
-      }));
-    }
-    return this.materials.get(key);
-  }
-  mesh(shape, color) {
-    return new this.T.Mesh(this.geometries[shape], this.material(color));
-  }
-  glow(parent, color, size) {
-    const sprite = new this.T.Sprite(this.material(color, true, 0.65));
-    sprite.scale.setScalar(size);
-    parent.add(sprite);
-    return sprite;
-  }
-  bolt(pattern, color = pattern.color) {
-    const group = new this.T.Group();
-    const shape = pattern.shape === 'lightning' ? 'star' : pattern.shape;
-    const core = this.mesh(shape, color);
-    group.add(core);
-    if (shape === 'needle') {
-      core.scale.set(0.12, 0.48, 0.12);
-      core.rotation.x = Math.PI / 2;
-    } else if (shape === 'prism') {
-      core.scale.setScalar(0.15);
-    } else if (shape === 'flame') {
-      core.scale.set(0.18, 0.16, 0.36);
-    } else {
-      core.scale.setScalar(shape === 'ring' ? 0.24 : 0.2);
-    }
-    const tail = new this.T.Mesh(this.geometries.beam, this.material(color, false, 0.3));
-    tail.rotation.x = Math.PI / 2;
-    tail.position.z = -0.48;
-    tail.scale.set(shape === 'flame' ? 0.07 : 0.025, shape === 'prism' ? 1.2 : 0.7, 0.025);
-    group.add(tail);
-    this.glow(group, color, shape === 'needle' ? 0.7 : 1);
-    this.root.add(group);
-    return group;
-  }
-  effect(group, life, update) {
-    if (this.fleeting.length >= BOSS_CONFIG.effectLimit) {
-      this.fleeting.shift().group.removeFromParent();
-    }
-    this.root.add(group);
-    this.fleeting.push({
-      group,
-      life,
-      max: life,
-      update
-    });
-    return group;
-  }
-  ring(x, y, z, color, size = 1, life = 0.65, horizontal = true) {
-    const ring = this.mesh('circle', color);
-    ring.position.set(x, y, z);
-    if (horizontal) {
-      ring.rotation.x = -Math.PI / 2;
-    }
-    return this.effect(ring, life, progress => {
-      ring.scale.setScalar(size * (0.35 + progress * 1.8));
-      ring.visible = progress < 0.94;
-    });
-  }
-  burst(x, y, z, color, count = 12, radius = 1.5) {
-    const group = new this.T.Group();
-    group.position.set(x, y, z);
-    for (let i = 0; i < count; i++) {
-      const shard = this.mesh('crystal', color);
-      const a = i * 2.39996;
-      shard.userData.direction = new this.T.Vector3(Math.cos(a), i % 5 * 0.27 - 0.25, Math.sin(a));
-      group.add(shard);
-    }
-    this.glow(group, color, radius * 2);
-    return this.effect(group, 0.65, progress => {
-      for (const shard of group.children) {
-        if (shard.isMesh) {
-          shard.position.copy(shard.userData.direction).multiplyScalar(radius * progress);
-          shard.scale.setScalar(0.1 * (1 - progress));
-          shard.rotation.y = progress * 8;
-        }
-      }
-      group.children.at(-1).scale.setScalar(radius * 2 * (1 - progress));
-    });
-  }
-  portal(x, z, color, size = 1) {
-    this.ring(x, 1.1, z, color, size, 0.9, false);
-    this.ring(x, 0.08, z, color, size, 0.9);
-    this.burst(x, 1.2, z, color, 14, size * 1.4);
-  }
-  castGlyph(pattern, actor) {
-    const group = new this.T.Group();
-    group.position.set(actor.x, 1.6, actor.z);
-    group.rotation.y = actor.angle;
-    const circle = this.mesh('circle', pattern.color);
-    circle.scale.setScalar(1.25);
-    group.add(circle);
-    const inner = this.mesh('circle', pattern.color);
-    inner.scale.setScalar(0.78);
-    group.add(inner);
-    const shape = pattern.shape === 'lightning' ? 'crystal' : pattern.shape;
-    const count = 5 + BOSS_PATTERNS.indexOf(pattern) % 5;
-    for (let i = 0; i < count; i++) {
-      const symbol = this.mesh(shape, pattern.color);
-      const a = i * TAU / count;
-      symbol.position.set(Math.sin(a) * 1.05, Math.cos(a) * 1.05, 0);
-      symbol.scale.setScalar(shape === 'needle' ? 0.14 : 0.12);
-      symbol.rotation.z = -a;
-      group.add(symbol);
-    }
-    this.glow(group, pattern.color, 2.7);
-    this.effect(group, 0.85, progress => {
-      group.rotation.z = progress * 0.75;
-      group.scale.setScalar((0.4 + ease(progress * 3) * 0.6) * (1 - ease((progress - 0.65) / 0.35)));
-    });
-  }
-  telegraph(x, z, color, radius = 1.15) {
-    const group = new this.T.Group();
-    group.position.set(x, 0.045, z);
-    const ring = this.mesh('circle', color);
-    ring.rotation.x = -Math.PI / 2;
-    ring.scale.setScalar(radius);
-    group.add(ring);
-    const inner = this.mesh('circle', color);
-    inner.rotation.x = -Math.PI / 2;
-    inner.scale.setScalar(radius * 0.55);
-    group.add(inner);
-    for (let i = 0; i < 4; i++) {
-      const bar = this.mesh('hammer', color);
-      bar.scale.set(radius * 2, 0.018, 0.025);
-      bar.rotation.y = i * Math.PI / 4;
-      group.add(bar);
-    }
-    this.root.add(group);
-    return group;
-  }
-  lightning(x, z, color) {
-    const group = new this.T.Group();
-    group.position.set(x, 0, z);
-    for (let i = 0; i < 10; i++) {
-      const segment = this.mesh('beam', color);
-      const a = (i % 2 ? -1 : 1) * 0.18;
-      segment.position.set(a, 0.35 + i * 0.65, 0);
-      segment.scale.set(0.045, 0.85, 0.045);
-      segment.rotation.z = a * 3;
-      group.add(segment);
-    }
-    this.glow(group, color, 4).position.y = 0.8;
-    this.effect(group, 0.28, progress => group.scale.set(1 - progress * 0.5, 1, 1 - progress * 0.5));
-    this.ring(x, 0.08, z, color, 1.1);
-    this.burst(x, 0.25, z, color, 12, 1.6);
-  }
-  melee(pattern, actor) {
-    const group = new this.T.Group();
-    this.root.add(group);
-    const core = this.mesh(pattern.shape, pattern.color);
-    group.add(core);
-    const glow = this.glow(group, pattern.color, 3);
-    return {
-      group,
-      core,
-      glow
-    };
-  }
-  update(dt) {
-    for (let i = this.fleeting.length - 1; i >= 0; i--) {
-      const effect = this.fleeting[i];
-      effect.life -= dt;
-      if (effect.life <= 0) {
-        effect.group.removeFromParent();
-        this.fleeting.splice(i, 1);
-      } else {
-        effect.update(1 - effect.life / effect.max);
-      }
-    }
-  }
-  clear() {
-    this.root.clear();
-    this.fleeting.length = 0;
-  }
-  dispose() {
-    this.clear();
-    this.root.removeFromParent();
-    Object.values(this.geometries).forEach(geometry => geometry.dispose());
-    this.materials.forEach(material => material.dispose());
-    this.texture.dispose();
-  }
-}
-
-export const WITCH_LOADOUT = Object.freeze({ equipmentEnabled: false, meleeAR: 320, criticalAR: 400, hpMultiplier: 0.25, staminaMultiplier: 0.25 });
-const ASCENSION_PARRIES = 3;
-const WITCH_TIME_LIMIT = 90;
 const shoulders = [5, 7, 4, 6];
-export const WITCH_BINDINGS = Object.freeze(BOSS_PATTERNS.map((p, i) => Object.freeze({
-  id: p.id, key: ['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','KeyJ','KeyK','KeyU'][i],
-  button: [5,7,4,5,7,4,6,5,7,4][i], modifier: i === 0 ? 12 : i === 7 ? null : i < 3 ? null : i < 7 ? 3 : 12
-})));
-const down = (pad, index) => !!(pad?.buttons[index]?.pressed || pad?.buttons[index]?.value > 0.4);
-export function witchInput(keys, pad, bindings = WITCH_BINDINGS) {
-  if (pad) {
-    const directions = readDpad(pad);
-    pad = { ...pad, buttons: Array.from({ length: Math.max(16, pad.buttons.length) }, (_, i) => i >= 12 && i <= 15 ? { pressed: directions[['up','down','left','right'][i-12]] } : pad.buttons[i]) };
-  }
-  const active = bindings.filter(b => keys.has(b.key) || down(pad, b.button) &&
-    (b.modifier === null ? !bindings.some(other => other.modifier !== null && down(pad, other.modifier)) : down(pad, b.modifier)));
-  return active.map(b => b.id);
-}
-
-export function installPatch4(context) {
-  if (context.patch4) return context.patch4;
+export function createWitchPlayer(context) {
   const { world, scene, input, hud } = context;
   const doc = context.document || globalThis.document;
   let selected = false, previous = new Set(), projectiles = [], cast = null, model;
@@ -286,9 +22,10 @@ export function installPatch4(context) {
   let pendingParry = false, criticalVisual=null;
   let timeRemaining=WITCH_TIME_LIMIT, timeExpired=false;
   let parryCount=0, goddess=false, modelReferenceHeight=null, normalVitalReference=null;
-  let hazards = [], serial = 0;
-  const fx = new PlayerWitchMagicEffects(THREE, scene.scene);
-  fx.root.name = 'patch4-player-magic';
+  let hazards = [];
+  const fx = new MagicEffects(THREE, scene.scene);
+  fx.root.name = 'witch-player-magic';
+  const { emitPattern } = createMagicEmitter({ world, fx, actor: () => world.player, target: aimTarget, projectiles: () => projectiles, hazards: () => hazards });
   let bindings = WITCH_BINDINGS.map(b => ({ ...b }));
   try {
     const saved = JSON.parse(localStorage.getItem('ember-witch-bindings'));
@@ -316,8 +53,7 @@ export function installPatch4(context) {
     if (binding) { event.preventDefault(); pendingKeys.add(binding.id); }
   };
   globalThis.addEventListener('keydown', captureKey);
-  const layers = [];
-  const layer = (target, name, fn) => layers.push(installMethodLayer(target, name, fn));
+  const worldActions = {}, hudActions = {}, sceneActions = {};
   const hpBar=doc.getElementById('hp-fill').parentElement;
   const staminaBar=doc.getElementById('stamina-fill').parentElement;
   const originalVitalWidths=[hpBar.style.width,staminaBar.style.width];
@@ -329,20 +65,20 @@ export function installPatch4(context) {
       hpBar.style.width=originalVitalWidths[0];staminaBar.style.width=originalVitalWidths[1];
     }
   }
-  layer(hud,'reset',next=>function(...args){
-    const result=next.apply(this,args);syncVitalWidths();
+  hudActions.reset = function(...args){
+    const result=this.resetDefault.apply(this,args);syncVitalWidths();
     queueMicrotask(()=>{syncFormGauge();syncTimer();});
     return result;
-  });
+  };
   const formGauge=doc.createElement('section');
-  formGauge.id='patch4-form-gauge';formGauge.hidden=true;
+  formGauge.id='witch-form-gauge';formGauge.hidden=true;
   formGauge.style.cssText='position:absolute;top:100px;left:32px;width:min(290px,75vw);padding:10px 12px;background:#17151edf;border:1px solid #ac82ba;color:#eed9ff;font:12px/1.6 sans-serif;pointer-events:none';
   const formLabel=doc.createElement('div'),formProgress=doc.createElement('progress');
   formProgress.max=ASCENSION_PARRIES;formProgress.value=0;formProgress.style.cssText='width:100%;accent-color:#cc91e6';
   formProgress.setAttribute('aria-label','争いの女神への変身・パリィ成功回数');
   formGauge.append(formLabel,formProgress);doc.getElementById('hud').append(formGauge);
   const timerGauge=doc.createElement('section');
-  timerGauge.id='patch4-time-limit';timerGauge.hidden=true;
+  timerGauge.id='witch-time-limit';timerGauge.hidden=true;
   timerGauge.style.cssText='position:absolute;top:168px;left:32px;width:min(290px,75vw);padding:10px 12px;background:#17151edf;border:1px solid #ac82ba;color:#eed9ff;font:12px/1.6 sans-serif;pointer-events:none';
   const timerLabel=doc.createElement('div'),timerProgress=doc.createElement('progress');
   timerProgress.max=WITCH_TIME_LIMIT;timerProgress.value=WITCH_TIME_LIMIT;timerProgress.style.cssText='width:100%;accent-color:#a5dcb0';
@@ -365,23 +101,23 @@ export function installPatch4(context) {
     model.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)materials.add(m);});
     model.removeFromParent();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());model=null;
   }
-  layer(world,'emit',next=>function(type,actor=this.player,extra={}){
-    const result=next.call(this,type,actor,extra);
+  worldActions.emit = function(type,actor=this.player,extra={}){
+    const result=this.emitDefault.call(this,type,actor,extra);
     if(type==='parry'&&actor===this.player&&active()&&!this.finished&&!goddess){
       parryCount=Math.min(ASCENSION_PARRIES,parryCount+1);
       if(parryCount===ASCENSION_PARRIES){
         goddess=true;discardModel();
         fx.portal(actor.x,actor.z,0x63ffe2,2);
         this.say('争いの女神 エリスへ覚醒 — 全攻撃力2倍');
-        next.call(this,'witchAscended',actor);
+        this.emitDefault.call(this,'witchAscended',actor);
       }
       syncFormGauge();
     }
     return result;
-  });
-  layer(world,'hit',next=>function(attacker,target,data,...args){
+  };
+  worldActions.hit = function(attacker,target,data,...args){
     const hp=target.hp;
-    const result=next.call(this,attacker,target,goddess&&active()&&attacker===this.player?{...data,ar:data.ar*2}:data,...args);
+    const result=this.hitDefault.call(this,attacker,target,goddess&&active()&&attacker===this.player?{...data,ar:data.ar*2}:data,...args);
     if(criticalVisual&&attacker===this.player&&args[0]===true&&target.hp<hp){
       const pattern=criticalVisual.pattern;
       fx.ring(target.x,0.08,target.z,pattern.color,pattern.id==='hammer'?2.1:1.3);
@@ -389,14 +125,14 @@ export function installPatch4(context) {
       this.emit('witchCriticalImpact',attacker,{kind:pattern.id,target:target.id});
     }
     return result;
-  });
+  };
   const panel = doc.createElement('fieldset');
-  panel.id = 'patch4-player-mode';
-  panel.innerHTML = '<legend>プレイヤーモード</legend><label><input type="radio" name="patch4-player" value="normal" checked> 通常プレイヤー</label> <label><input type="radio" name="patch4-player" value="witch"> 蝕みの魔女</label><details><summary>魔女の操作割り当て（全10攻撃）</summary><p>武器・盾なし。R / L2：パリィ、R1：近接攻撃・致命。ゲージ表示中はL2で攻撃・詠唱をキャンセルしてパリィ優先。△ / Y・十字↑を押しながら肩ボタンで追加攻撃。回避入力はボスと同じ長距離ワープ。設定は自動保存。</p><div class="patch4-bindings"></div></details>';
+  panel.id = 'witch-player-mode';
+  panel.innerHTML = '<legend>プレイヤーモード</legend><label><input type="radio" name="witch-player" value="normal" checked> 通常プレイヤー</label> <label><input type="radio" name="witch-player" value="witch"> 蝕みの魔女</label><details><summary>魔女の操作割り当て（全10攻撃）</summary><p>武器・盾なし。R / L2：パリィ、R1：近接攻撃・致命。ゲージ表示中はL2で攻撃・詠唱をキャンセルしてパリィ優先。△ / Y・十字↑を押しながら肩ボタンで追加攻撃。回避入力はボスと同じ長距離ワープ。設定は自動保存。</p><div class="witch-bindings"></div></details>';
   panel.style.cssText = 'margin:12px 0;padding:10px;border:1px solid #89709f;color:#dfcdeb;font-size:12px';
   panel.querySelector('details').style.cssText = 'max-height:220px;overflow:auto;margin-top:8px';
   const save = () => { try { localStorage.setItem('ember-witch-bindings', JSON.stringify(bindings)); } catch {} };
-  const rows = panel.querySelector('.patch4-bindings');
+  const rows = panel.querySelector('.witch-bindings');
   for (const binding of bindings) {
     const row = doc.createElement('div');
     row.style.cssText = 'display:flex;gap:6px;align-items:center;margin:6px 0;flex-wrap:wrap';
@@ -437,10 +173,10 @@ export function installPatch4(context) {
   }
   panel.addEventListener('change', () => { selected = panel.querySelector('[value="witch"]').checked; });
   doc.getElementById('start-button').parentElement.before(panel);
-  layer(world, 'reset', next => function(...args) {
+  worldActions.reset = function(...args) {
     clean();timeRemaining=WITCH_TIME_LIMIT;timeExpired=false;parryCount=0;goddess=false;discardModel();modelReferenceHeight=null;
-    const result = next.apply(this, args);
-    selected=panel.querySelector('[name="patch4-player"][value="witch"]').checked;
+    const result = this.resetDefault.apply(this, args);
+    selected=panel.querySelector('[name="witch-player"][value="witch"]').checked;
     this.player.witchPlayer = selected;
     normalVitalReference={hp:this.player.maxHp,stamina:this.player.maxStamina};
     if (selected) {
@@ -453,10 +189,10 @@ export function installPatch4(context) {
       this.staminaState.observe();
     }
     return result;
-  });
-  layer(world, 'equip', next => function(actor, changes) {
+  };
+  worldActions.equip = function(actor, changes) {
     if (actor.witchPlayer && !WITCH_LOADOUT.equipmentEnabled && ('weapon' in changes || 'shield' in changes)) return false;
-    const result = next.call(this, actor, changes);
+    const result = this.equipDefault.call(this, actor, changes);
     if(result && actor.witchPlayer && changes.armorSet && this.progression?.stats){
       actor.maxHp *= WITCH_LOADOUT.hpMultiplier;
       actor.maxStamina *= WITCH_LOADOUT.staminaMultiplier;
@@ -467,10 +203,10 @@ export function installPatch4(context) {
       this.staminaState.observe();
     }
     return result;
-  });
-  layer(world, 'weaponAR', next => function(actor) { return actor.witchPlayer ? WITCH_LOADOUT.criticalAR : next.call(this, actor); });
-  layer(world,'startRoll',next=>function(actor,direction){
-    if(actor!==this.player||!actor.witchPlayer)return next.call(this,actor,direction);
+  };
+  worldActions.weaponAR = function(actor) { return actor.witchPlayer ? WITCH_LOADOUT.criticalAR : this.weaponARDefault.call(this, actor); };
+  worldActions.startRoll = function(actor,direction){
+    if(actor!==this.player||!actor.witchPlayer)return this.startRollDefault.call(this,actor,direction);
     if(this.finished||this.staminaState.blocked(actor,'startRoll')||!this.available(actor))return false;
     const length=Math.hypot(direction?.x||0,direction?.z||0);
     const dx=length<0.15?-Math.sin(actor.angle):direction.x/length;
@@ -492,32 +228,32 @@ export function installPatch4(context) {
     this.setState(actor,'witchWarp',0.32,{from,destination:{x:actor.x,z:actor.z},distance});
     this.emit('witchWarp',actor,{from,distance});
     this.staminaState.observe();return true;
-  });
-  layer(world,'invulnerable',next=>function(actor,...args){
-    return actor===this.player&&actor.witchPlayer&&actor.hp>0&&actor.state==='witchWarp'&&actor.time<actor.duration||next.call(this,actor,...args);
-  });
+  };
+  worldActions.invulnerable = function(actor,...args){
+    return actor===this.player&&actor.witchPlayer&&actor.hp>0&&actor.state==='witchWarp'&&actor.time<actor.duration||this.invulnerableDefault.call(this,actor,...args);
+  };
   function clearCriticalVisual(){
     for(const effect of criticalVisual?.effects||[])effect.group.removeFromParent();
     criticalVisual=null;
   }
-  layer(world,'startCritical',next=>function(actor,target,kind,magicId='scythe'){
-    const result=next.call(this,actor,target,kind);
+  worldActions.startCritical = function(actor,target,kind,magicId='scythe'){
+    const result=this.startCriticalDefault.call(this,actor,target,kind);
     if(result&&actor===this.player&&actor.witchPlayer){
       endCast();clearCriticalVisual();
       const pattern=BOSS_PATTERNS.find(p=>p.id===magicId&&p.parryable)||BOSS_PATTERNS[7];
       const patterns=[pattern];
       if(goddess)patterns.push(BOSS_PATTERNS.find(p=>p.id==={scythe:'lance',lance:'hammer',hammer:'scythe'}[pattern.id]));
       criticalVisual={pattern,data:actor.data,effects:patterns.map(p=>{
-        const effect=fx.melee(p,actor);effect.pattern=p;effect.group.name='patch4-critical-'+p.id;return effect;
+        const effect=fx.melee(p,actor);effect.pattern=p;effect.group.name='witch-critical-'+p.id;return effect;
       })};
       syncCriticalVisual();
     }
     return result;
-  });
-  layer(world,'setState',next=>function(actor,state,...args){
+  };
+  worldActions.setState = function(actor,state,...args){
     if(actor===this.player&&state!=='critical')clearCriticalVisual();
-    return next.call(this,actor,state,...args);
-  });
+    return this.setStateDefault.call(this,actor,state,...args);
+  };
   function syncCriticalVisual(){
     const p=world.player;
     if(!criticalVisual)return;
@@ -561,21 +297,21 @@ export function installPatch4(context) {
       const extraId={scythe:'lance',lance:'hammer',hammer:'scythe'}[id];
       cast.extraMelee=BOSS_PATTERNS.find(a=>a.id===extraId);
       cast.extraEffect=fx.melee(cast.extraMelee,p);
-      cast.extraEffect.group.name='patch4-simultaneous-'+extraId;
+      cast.extraEffect.group.name='witch-simultaneous-'+extraId;
       cast.extraEffect.group.visible=false;
     }
     if (!pattern.parryable) fx.castGlyph(pattern, p);
     world.emit('attackStart', p, { kind: id, label: pattern.name });
     return true;
   }
-  layer(world, 'startAttack', next => function(actor, kind) {
-    if (!actor.witchPlayer) return next.call(this, actor, kind);
+  worldActions.startAttack = function(actor, kind) {
+    if (!actor.witchPlayer) return this.startAttackDefault.call(this, actor, kind);
     return startSpell(kind === 'heavy' ? 'lance' : 'scythe');
-  });
-  layer(world, 'controls', next => function(frame, dt, yaw) {
-    if (!active()) return next.call(this, frame, dt, yaw);
+  };
+  worldActions.controls = function(frame, dt, yaw) {
+    if (!active()) return this.controlsDefault.call(this, frame, dt, yaw);
     const pressed = { ...frame.pressed }, held = { ...frame.held }, released = { ...frame.released };
-    for (const action of ['light','heavy','guard','stance','weaponNext','shieldNext','armorNext','itemNext','itemPrev']) { delete pressed[action]; delete held[action]; delete released[action]; }
+    for (const action of ['light','heavy','guard','stance','weaponNext','shieldNext','armorNext']) { delete pressed[action]; delete held[action]; delete released[action]; }
     const ids = [...new Set([...witchInput(input.keys, input.pad, bindings), ...pendingKeys])];
     pendingKeys.clear();
     const shoulderUsed = shoulders.some(i => down(input.pad, i));
@@ -587,19 +323,19 @@ export function installPatch4(context) {
     if(gaugeVisible&&down(input.pad,6)&&!previous.has('l2'))pressed.parry=true;
     if(pressed.parry){
       ids.length=0;
-      if(gaugeVisible&&['witchCast','attack','cast','kick'].includes(this.player.state)){
+      if(gaugeVisible&&['witchCast','attack','kick'].includes(this.player.state)){
         endCast();this.buffer=null;this.attackHolds={};pendingKeys.clear();
         this.player.guard=false;this.player.speed=0;
         this.setState(this.player,'idle');
         this.emit('attackCancelled',this.player,{reason:'parryPriority'});
       }
     }
-    const result = next.call(this, { ...frame, pressed, held, released }, dt, yaw);
+    const result = this.controlsDefault.call(this, { ...frame, pressed, held, released }, dt, yaw);
     for (const id of ids) if (!previous.has(id)) { startSpell(id); break; }
     previous = new Set([...witchInput(input.keys,input.pad,bindings), ...(down(input.pad,6)?['l2']:[]), ...(input.keys.has('KeyR') || down(input.pad, 6) && !modifierUsed ? ['parry'] : [])]);
     this.player.hasShield = false; this.player.twoHand = false;
     return result;
-  });
+  };
   function aimTarget() {
     return world.lock?.hp > 0 ? world.lock : world.live().sort((a,b)=>Math.hypot(a.x-world.player.x,a.z-world.player.z)-Math.hypot(b.x-world.player.x,b.z-world.player.z))[0] || { x:world.player.x+Math.sin(world.player.angle)*5,z:world.player.z+Math.cos(world.player.angle)*5 };
   }
@@ -608,148 +344,14 @@ export function installPatch4(context) {
     cast?.extraEffect?.group.removeFromParent();
     cast=null;
   }
-  function shoot(pattern, angle, speed, origin = world.player, color = pattern.color, radius = 0.21) {
-    if (projectiles.length >= BOSS_CONFIG.projectileLimit) {
-      return;
-    }
-    const mesh = fx.bolt(pattern, color);
-    mesh.userData.patternId = pattern.id;
-    const x = origin.x;
-    const z = origin.z;
-    mesh.position.set(x, 1, z);
-    mesh.rotation.y = angle;
-    projectiles.push({
-      id: serial++,
-      x,
-      z,
-      angle,
-      speed,
-      radius,
-      life: 5,
-      pattern,
-      color,
-      mesh,
-      vx: Math.sin(angle),
-      vz: Math.cos(angle)
-    });
-  }
-  function fan(pattern, count, spread, speed, angle = bearing(world.player, aimTarget()), origin = world.player) {
-    for (let i = 0; i < count; i++) {
-      shoot(pattern, angle + (i - (count - 1) / 2) * spread, speed, origin);
-    }
-    fx.burst(origin.x, 1.3, origin.z, pattern.color, 6, 0.8);
-    fx.ring(origin.x, 1.2, origin.z, pattern.color, 0.7, 0.4, false);
-  }
-  function emitPattern(cast) {
-    const pattern = cast.pattern;
-    const speed = 1;
-    const t = (cast.time - cast.castWindup) * speed;
-    if (t < 0) {
-      return;
-    }
-    const due = (count, interval, callback) => {
-      while (cast.fired < count && t + 1e-9 >= cast.fired * interval) {
-        if (pattern.id !== 'thunder' && (pattern.id !== 'spiral' || cast.fired % 5 === 0)) {
-          world.emit('bossAttack', world.player, { pattern: pattern.id });
-        }
-        callback(cast.fired++);
-      }
-    };
-    switch (pattern.id) {
-    case 'astral':
-      due(5, 0.39, () => fan(pattern, 3, 0.13, 8.3));
-      break;
-    case 'lotus':
-      due(3, 0.73, i => fan(pattern, 9, 0.135, 6.7 + i * 0.4));
-      break;
-    case 'frost':
-      due(5, 0.34, i => fan(pattern, 7, 0.075, 10.3, bearing(world.player, aimTarget()) + (i % 2 ? 0.04 : -0.04)));
-      break;
-    case 'thunder':
-      due(cast.extended ? 13 : 4, 0.61, i => {
-        const player = aimTarget();
-        const points = [{
-            x: player.x,
-            z: player.z
-          }];
-        for (const sign of [-1, 1]) {
-          points.push({
-            x: clamp(player.x + sign * 2.3, -11, 11),
-            z: clamp(player.z + (i % 2 ? sign * 1.8 : -1), -11, 11)
-          });
-        }
-        for (const point of points) {
-          hazards.push({
-            ...point,
-            time: 0,
-            delay: 0.9,
-            radius: 1.05,
-            audible: point === points[0],
-            pattern,
-            mesh: fx.telegraph(point.x, point.z, pattern.color, 1.05)
-          });
-        }
-      });
-      break;
-    case 'eclipse':
-      due(3, 0.76, i => {
-        for (let j = 0; j < 32; j++) {
-          shoot(pattern, j * TAU / 32 + i * 0.065, 5.5 + i * 0.6, world.player, pattern.color, 0.23);
-        }
-        fx.ring(world.player.x, 1, world.player.z, pattern.color, 2, 0.75);
-      });
-      break;
-    case 'spiral':
-      due(30, 0.095, i => {
-        const angle = cast.aim + i * 0.18;
-        shoot(pattern, angle, 6.5);
-        shoot(pattern, angle + Math.PI, 6.5);
-        if (i % 5 === 0) {
-          fx.ring(world.player.x, 1.2, world.player.z, pattern.color, 0.7, 0.45, false);
-        }
-      });
-      break;
-    case 'prism': {
-        if (!cast.portalPoints) {
-          createPrismPortals(cast);
-        }
-        due(cast.extended ? 13 : 4, 0.48, i => {
-          for (const portal of cast.portalPoints) {
-            shoot(pattern, portal.angle + (i % 2 ? 0.075 : -0.075), 7.6, portal, portal.color, 0.18);
-            fx.ring(portal.x, 1.1, portal.z, portal.color, 0.6, 0.4, false);
-          }
-        });
-        break;
-      }
-    }
-  }
-  function createPrismPortals(cast) {
-    cast.portalPoints = Array.from({ length: 6 }, (_, i) => {
-      const a = i * TAU / 6 + 0.25;
-      const point = {
-        x: Math.sin(a) * 10.4,
-        z: Math.cos(a) * 10.4,
-        color: [16743886, 10456063, 7593983, 8519614, 16768130, 16753277][i]
-      };
-      point.angle = bearing(point, aimTarget());
-      point.mesh = fx.telegraph(point.x, point.z, point.color, 0.7);
-      const gate = fx.mesh('circle', point.color);
-      gate.position.y = 1.1;
-      gate.rotation.y = point.angle;
-      gate.scale.set(0.65, 0.95, 0.65);
-      point.mesh.add(gate);
-      fx.portal(point.x, point.z, point.color, 0.7);
-      return point;
-    });
-  }
   function hit(pattern, target, origin) {
     const player = world.player, position = { x: player.x, z: player.z, angle: player.angle };
     Object.assign(player, { x: origin.x, z: origin.z, angle: Math.atan2(target.x-origin.x,target.z-origin.z) });
     try { world.hit(player, target,
       { staminaDamage: 24, kind: pattern.parryable ? 'light' : 'magic', ar: pattern.parryable ? WITCH_LOADOUT.meleeAR * pattern.ar / 470 : pattern.ar * 0.32, poise: pattern.parryable ? 35 : 8, unparryable: !pattern.parryable, continuous: true, element: 'magic' }); } finally { Object.assign(player, position); }
   }
-  layer(world, 'step', next => function(dt, ...args) {
-    const before = this.clock, result = next.call(this, dt, ...args);
+  worldActions.stepCombat = function(dt, ...args) {
+    const before = this.clock, result = this.stepDefault.call(this, dt, ...args);
     if (!active() || this.clock === before) return result;
     if(criticalVisual&&this.player.state==='critical'&&this.player.time>=0.65&&!criticalVisual.sounded){
       criticalVisual.sounded=true;
@@ -817,8 +419,8 @@ export function installPatch4(context) {
       h.mesh.removeFromParent();return false;
     });
     return result;
-  });
-  layer(scene, 'update', next => function(...args) {
+  };
+  sceneActions.update = function(...args) {
     if (active()) {
       if (!model) {
         model=goddess?createWitch2Model({THREE}):createWitchModel({THREE});
@@ -842,7 +444,7 @@ export function installPatch4(context) {
           model.userData.referenceHeight=modelReferenceHeight;
           model.userData.baseScale=model.scale.y;
         }
-        model.name='patch4-player-witch';this.scene.add(model);
+        model.name='witch-player-witch';this.scene.add(model);
       }
       for (const rig of this.rigs) if (rig.actor === world.player) rig.root.visible=false;
       model.scale.setScalar((model.userData.baseScale||1)*(world.player.state==='witchWarp'?0.25+0.75*clamp(world.player.time/0.32,0,1):1));
@@ -860,13 +462,13 @@ export function installPatch4(context) {
       }
       syncCriticalVisual();
     } else if (model) model.visible=false;
-    return next.apply(this,args);
-  });
-  layer(hud, 'update', next => function(...args) {
-    const result=next.apply(this,args);
+    return this.updateDefault.apply(this,args);
+  };
+  hudActions.update = function(...args) {
+    const result=this.updateDefault.apply(this,args);
     syncFormGauge();syncVitalWidths();syncTimer();
     if (active()) {
-      if(!hud.parryGauge.el.hidden&&['witchCast','attack','cast','kick'].includes(world.player.state)){
+      if(!hud.parryGauge.el.hidden&&['witchCast','attack','kick'].includes(world.player.state)){
         hud.parryGauge.el.classList.remove('busy');
         hud.parryGauge.label.textContent='攻撃キャンセル・パリィ';
         hud.parryGauge.hint.textContent='L2 / R で攻撃を中断してパリィ';
@@ -878,10 +480,10 @@ export function installPatch4(context) {
       for (const id of ['weapon-icon','shield-icon']) doc.getElementById(id).style.visibility='hidden';
     } else for (const id of ['weapon-icon','shield-icon']) doc.getElementById(id).style.visibility='';
     return result;
-  });
+  };
   const guide=doc.getElementById('controls-dialog');
   const witchGuide=doc.createElement('section');
-  witchGuide.id='patch4-controls-guide';witchGuide.hidden=true;
+  witchGuide.id='witch-controls-guide';witchGuide.hidden=true;
   const standardGuide=[guide.querySelector('.controls-grid'),guide.querySelector('.controls-grid + p'),guide.querySelector('.tactic')].filter(Boolean);
   guide.querySelector('.dialog-heading').after(witchGuide);
   function refreshGuide() {
@@ -907,10 +509,10 @@ export function installPatch4(context) {
     common.textContent='移動：WASD / 左スティック · カメラ：矢印 / 右スティック · ロック：Tab / R3 · 長距離ワープ・ダッシュ：Space / B・○ · 回復：E / X・□ · パリィ：R / 単独L2（攻撃に割り当てた場合はR） · メニュー：Esc / MENU · この操作表：H / SELECT・VIEW。ゲージ表示中はL2（Rも可）で攻撃・詠唱をキャンセルしてパリィ優先。R1は月華の魔鎌、パリィ成功後はR1または近接3攻撃で致命。武器・盾の切替と両手持ちは使用しません。戦闘全体の制限時間は90秒。時間内にクリアできないとHP0でゲームオーバー。パリィ3回で争いの女神へ変身。変身後は全攻撃力2倍、遠距離に星座・虹光を自動追加、近接には別の近接攻撃が同時発動します。';
     witchGuide.append(heading,table,common);
   }
-  layer(guide,'showModal',next=>function(...args){refreshGuide();return next.apply(this,args);});
-  layer(world,'step',next=>function(dt,...args){
+  
+  worldActions.step = function(dt,...args){
     const counting=active()&&context.mode==='play'&&!this.finished&&!this.equipmentPaused&&!this.equipmentFault&&this.enemyDrill?.mode!=='preview'&&this.knightDrill?.mode!=='preview';
-    const result=next.call(this,dt,...args);
+    const result=worldActions.stepCombat.call(this,dt,...args);
     if(counting){
       timeRemaining=Math.max(0,timeRemaining-Math.max(0,dt));
       if(timeRemaining<1e-8)timeRemaining=0;
@@ -921,7 +523,8 @@ export function installPatch4(context) {
       syncTimer();
     }
     return result;
-  });
-  context.patch4 = { startSpell, get timeLimit() { return {remaining:timeRemaining,expired:timeExpired}; }, get form() { return {parries:parryCount,goddess}; }, get bindings() { return bindings; }, uninstall() { globalThis.removeEventListener('keydown', captureKey); clean(); fx.dispose(); layers.reverse().forEach(remove=>remove()); panel.remove(); hpBar.style.width=originalVitalWidths[0];staminaBar.style.width=originalVitalWidths[1]; formGauge.remove(); timerGauge.remove(); witchGuide.remove(); standardGuide.forEach(e=>{e.hidden=false;e.style.display='';}); if(model) { model.traverse(o=>{o.geometry?.dispose(); if(o.material) o.material.dispose();}); model.removeFromParent(); } delete context.patch4; } };
-  return context.patch4;
+  };
+  const controller = { world: worldActions, hud: hudActions, scene: sceneActions, refreshGuide, startSpell, get timeLimit() { return {remaining:timeRemaining,expired:timeExpired}; }, get form() { return {parries:parryCount,goddess}; }, get bindings() { return bindings; }, dispose() { globalThis.removeEventListener('keydown', captureKey); clean(); fx.dispose(); world.witchMode = null; hud.witchMode = null; scene.witchMode = null; panel.remove(); hpBar.style.width=originalVitalWidths[0];staminaBar.style.width=originalVitalWidths[1]; formGauge.remove(); timerGauge.remove(); witchGuide.remove(); standardGuide.forEach(e=>{e.hidden=false;e.style.display='';}); discardModel(); } };
+  world.witchMode = worldActions; hud.witchMode = hudActions; scene.witchMode = sceneActions;
+  return controller;
 }

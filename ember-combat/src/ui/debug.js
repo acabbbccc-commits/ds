@@ -13,7 +13,6 @@ const names = {
   dodge: '回避',
   roll: 'ローリング',
   backstep: 'バックステップ',
-  backstab: 'バックスタブ',
   riposte: 'リポスト',
   sprint: 'ダッシュ',
   guardWalk: 'ガード移動',
@@ -90,18 +89,10 @@ export class DebugPanel {
       load: world.player.load
     };
     const motionName = motion => ['light', 'heavy', 'running', 'jump', 'retreat', 'shieldPoke'].includes(motion) ? `${ WEAPONS[world.player.weapon].label } ${ names[motion] || motion } ${ world.player.twoHand ? '2H' : '1H' }` : {
-      item: 'アイテム使用',
-      cast: '詠唱',
       dead: '死亡',
       stagger: '被弾仰け反り',
       guardbreak: 'ガード崩れ',
-      poise: '強靭',
-      blossom: '緑花草',
-      fire: '炎付与',
-      lightning: '雷付与',
-      magic: '魔法付与',
-      ironflesh: '鉄の体',
-      defense: '魔法防護'
+      poise: '強靭'
     }[motion] || names[motion] || motion;
     if (combatEvent.type === 'inputQueued') {
       this.add('SIM', names[combatEvent.action] || combatEvent.action, '予約', extra);
@@ -132,12 +123,6 @@ export class DebugPanel {
     }
     if (combatEvent.type === 'locomotion') {
       this.add('MOTION', names[combatEvent.motion] || combatEvent.motion, '成功 / 動作中', extra);
-    }
-    if (combatEvent.type === 'itemSelected') {
-      this.add('ITEM', combatEvent.item, '選択', extra);
-    }
-    if (combatEvent.type === 'itemUsed') {
-      this.add('SUCCESS', motionName(combatEvent.item), 'アイテム使用成功', extra);
     }
     if (combatEvent.type === 'lock' || combatEvent.type === 'lockReleased') {
       this.add('SUCCESS', 'ロックオン', combatEvent.type === 'lock' ? '対象捕捉成功' : '解除成功', extra);

@@ -8,3 +8,5 @@
 - 旧パッチの有効無効スイッチ、取り付け関数、取り外しAPIは廃止しました。
 
 現在の仕様は [正式戦闘仕様](../../../reference/SPEC_combat.md)、検証は `npm test` と `npm run build` を参照してください。
+
+- 魔女プレイヤー（旧patch4）は `../combat/witch-player.js` に統合しました。敵との魔法描画・弾幕生成は `../render/magic-effects.js` と `../combat/magic-emitter.js` を共有します。仕様・検証は [魔女プレイヤー仕様](../../patch4README.md) を参照してください。

@@ -1,3 +1,4 @@
+import { createWitchPlayer } from './combat/witch-player.js';
 import { RangedParryPreview } from './ui/ranged-parry-preview.js';
 import { EquipmentLab } from './ui/equipment-lab.js';
 import { validateCatalog } from './combat/equipment-validation.js';
@@ -43,6 +44,7 @@ import { Progression } from './core/progression.js';
 import { ProgressionMenu } from './ui/progression-menu.js';
 import { equipmentStats } from './data/equipment.js';
 import { installCutscenes } from '../scene/index.js';
+import { installPatch6 } from '../patch6.js';
 const $ = id => document.getElementById(id);
 const settings = {
   weapon: 'sword',
@@ -251,6 +253,7 @@ function closeDialog() {
 function openDialog(id) {
   closeDialog();
   dialog = $(id);
+  if (id === 'controls-dialog') gameContext.witchPlayer.refreshGuide();
   dialog.showModal();
   document.body.classList.add('modal');
   dialogElements()[0]?.focus();
@@ -341,7 +344,7 @@ function result() {
   $('result').classList.toggle('victory', victory);
   $('result-en').textContent = victory ? 'VICTORY ACHIEVED' : 'YOU DIED';
   $('result-jp').textContent = `${ victory ? `${ world.waveMode ? `${ waveLabel(world.waveDifficulty, world.waveStage) } · 全${ WAVE_COUNTS.length }ウェーブクリア · ` : '' }${ world.kills }体の敵を撃破` : '心が折れぬ限り、再び。' } · 獲得 ${ world.souls.toLocaleString() } / 所持 ${ world.totalSouls.toLocaleString() } SOULS`;
-  $('result-restored').textContent = 'HP・持久力 全回復 / エスト瓶・消耗品 全補充';
+  $('result-restored').textContent = 'HP・持久力 全回復 / エスト瓶 全補充';
   syncSettings();
 }
 $('start-button').onclick = () => {
@@ -488,7 +491,7 @@ addEventListener('keydown', event => {
     $('controls-button'),
     $('parry-gauge-on'),
     $('parry-gauge-off'),
-      ...document.querySelectorAll('#patch4-player-mode input[type=radio]'),
+      ...document.querySelectorAll('#witch-player-mode input[type=radio]'),
     $('test-mode-button'),
     $('black-knight-button'),
     equipmentLab.button,
@@ -564,7 +567,7 @@ function loop(now) {
       $('controls-button'),
       $('parry-gauge-on'),
       $('parry-gauge-off'),
-      ...document.querySelectorAll('#patch4-player-mode input[type=radio]'),
+      ...document.querySelectorAll('#witch-player-mode input[type=radio]'),
       $('test-mode-button'),
       $('black-knight-button'),
       equipmentLab.button,
@@ -694,6 +697,7 @@ import('../boss.js').then(({ installBoss }) => installBoss({
   get mode() { return mode; }
 })).catch(error => { console.error('Boss mode failed to load', error); });
 
-import('../patch4.js').then(({ installPatch4 }) => installPatch4(gameContext)).catch(error => console.error('Witch player patch failed to load', error));
+gameContext.witchPlayer = createWitchPlayer(gameContext);
+import('../patch5.js').then(({ installPatch5 }) => { installPatch5(gameContext); installPatch6(gameContext); }).catch(error => console.error('Combat patches failed to load', error));
 
 import('../test1-patch.js').then(({ installTest1Patch }) => installTest1Patch(gameContext)).catch(error => console.error('Test skip patch failed to load', error));

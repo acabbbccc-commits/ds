@@ -10,14 +10,14 @@ app.whenReady().then(async()=>{
   const settle=()=>js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
   await win.loadFile(path.join(root,'index.html'));await js('new Promise(resolve=>setTimeout(resolve,500))');
   for(const difficulty of ['easy','normal','hard','extreme'])for(let stage=1;stage<=5;stage++){
-    await js(`document.querySelector('[name="patch4-player"][value="witch"]').click();document.querySelector('[data-wave-difficulty="${difficulty}"][data-wave-stage="${stage}"]').click()`);
+    await js(`document.querySelector('[name="witch-player"][value="witch"]').click();document.querySelector('[data-wave-difficulty="${difficulty}"][data-wave-stage="${stage}"]').click()`);
     await settle();
-    const state=await js(`(()=>{const g=document.getElementById('patch4-time-limit');return {difficulty:'${difficulty}',stage:${stage},hidden:g?.hidden,display:g?getComputedStyle(g).display:'missing',text:g?.textContent,time:g?.querySelector('progress').value,hp:document.getElementById('hp-number').textContent};})()`);
+    const state=await js(`(()=>{const g=document.getElementById('witch-time-limit');return {difficulty:'${difficulty}',stage:${stage},hidden:g?.hidden,display:g?getComputedStyle(g).display:'missing',text:g?.textContent,time:g?.querySelector('progress').value,hp:document.getElementById('hp-number').textContent};})()`);
     console.log(JSON.stringify(state));
     if(difficulty==='easy'&&stage===1){
       await writeFile(path.join(root,'qa','patch4-wave-timer-static.png'),(await win.webContents.capturePage()).toPNG());
       await js('new Promise(resolve=>setTimeout(resolve,1100))');
-      assert.ok(await js(`document.querySelector('#patch4-time-limit progress').value<89`));
+      assert.ok(await js(`document.querySelector('#witch-time-limit progress').value<89`));
     }
     assert.equal(state.hidden,false);assert.notEqual(state.display,'none');assert.ok(state.time<90);
     await js(`dispatchEvent(new KeyboardEvent('keydown',{code:'Escape'}));dispatchEvent(new KeyboardEvent('keyup',{code:'Escape'}))`);

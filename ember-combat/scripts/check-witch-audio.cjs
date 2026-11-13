@@ -6,8 +6,9 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.whenReady().then(async () => {
   const root = path.resolve(__dirname, '..');
   const { build } = await import('vite');
+  const { isolateWitchRegression } = require('./witch-regression.cjs');
   const out = path.join(root, 'qa/screenshots/witch-audio/app');
-  await build({ root, logLevel: 'error', define: { 'import.meta.env.DEV': 'true' }, build: { outDir: out } });
+  await build({ plugins: [isolateWitchRegression()], root, logLevel: 'error', define: { 'import.meta.env.DEV': 'true' }, build: { outDir: out } });
   await rename(path.join(out, 'game.html'), path.join(out, 'index.html'));
   const win = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
   await win.loadFile(path.join(out, 'index.html'));
@@ -16,8 +17,8 @@ app.whenReady().then(async () => {
     for (let i = 0; i < 200 && !window.__emberBoss; i++) await new Promise(resolve => setTimeout(resolve, 25));
     const boss = window.__emberBoss;
     if (!boss) throw new Error('Boss installation timed out');
-    for (let i = 0; i < 200 && !a.patch4; i++) await new Promise(resolve => setTimeout(resolve, 25));
-    if (!a.patch4) throw new Error('Player patch installation timed out');
+    for (let i = 0; i < 200 && !a.witchPlayer; i++) await new Promise(resolve => setTimeout(resolve, 25));
+    if (!a.witchPlayer) throw new Error('Player patch installation timed out');
     await a.sound.unlock();
     a.sound.master.gain.value = 0;
     window.requestAnimationFrame = () => 0;
@@ -44,7 +45,7 @@ app.whenReady().then(async () => {
       checks.push({ pattern: boss.patterns[index].id, starts: starts.slice(before) });
     }
     a.home();
-    document.querySelector('[name="patch4-player"][value="witch"]').click();
+    document.querySelector('[name="witch-player"][value="witch"]').click();
     const frame = { move: { x: 0, y: 0 }, held: {}, pressed: {}, released: {} };
     const resetPlayer = (ascended = false) => {
       a.start();
@@ -63,7 +64,7 @@ app.whenReady().then(async () => {
     for (const pattern of boss.patterns) {
       resetPlayer();
       const before = starts.length;
-      if (!a.patch4.startSpell(pattern.id)) throw new Error('Player spell failed: ' + pattern.id);
+      if (!a.witchPlayer.startSpell(pattern.id)) throw new Error('Player spell failed: ' + pattern.id);
       advance(600);
       playerChecks.push({ pattern: pattern.id, starts: starts.slice(before) });
     }
@@ -71,7 +72,7 @@ app.whenReady().then(async () => {
     for (const pattern of ['astral', 'scythe']) {
       resetPlayer(true);
       const before = starts.length;
-      if (!a.patch4.startSpell(pattern)) throw new Error('Ascended spell failed');
+      if (!a.witchPlayer.startSpell(pattern)) throw new Error('Ascended spell failed');
       advance(600);
       ascendedChecks.push({ pattern, starts: starts.slice(before) });
     }
@@ -83,20 +84,20 @@ app.whenReady().then(async () => {
       Object.assign(enemy, { x: 0, z: 1.2, angle: Math.PI, hp: 10000, maxHp: 10000 });
       w.setState(enemy, 'parried', 3, { parriedBy: p.id });
       const before = starts.length;
-      if (!a.patch4.startSpell(pattern) || p.state !== 'critical') throw new Error('Critical failed');
+      if (!a.witchPlayer.startSpell(pattern) || p.state !== 'critical') throw new Error('Critical failed');
       advance(250);
       criticalChecks.push({ pattern, starts: starts.slice(before) });
     }
     resetPlayer();
     let before = starts.length;
-    a.patch4.startSpell('astral');
+    a.witchPlayer.startSpell('astral');
     advance(60);
     a.world.setState(a.world.player, 'idle');
     advance(500);
     const cancelled = starts.slice(before);
     resetPlayer();
     before = starts.length;
-    a.patch4.startSpell('thunder');
+    a.witchPlayer.startSpell('thunder');
     advance(144);
     a.world.setState(a.world.player, 'idle');
     advance(500);

@@ -506,7 +506,6 @@ test('dpad up selects armor once per press on standard and raw controllers', () 
     }
     const frame = input.poll();
     assert.equal(frame.pressed.armorNext, true);
-    assert.equal(frame.pressed.itemPrev, false);
     assert.equal(input.poll().pressed.armorNext, false);
     if (mapping) {
       pad.buttons[12] = {

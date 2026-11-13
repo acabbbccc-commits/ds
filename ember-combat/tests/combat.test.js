@@ -272,61 +272,35 @@ test('riposte aligns both actors; damage occurs once; both are immune', () => {
   assert.ok(e.hp < e.maxHp);
   assert.equal(w.events.filter(e => e.type === 'hit').length, 1);
 });
-test('backstab accepts a little more reach, rear offset and facing error', () => {
-  for (const [range, rearAngle, facingAngle] of [[1.5,0,0], [1.95,0,0], [1.5,50,0], [1.5,-50,0], [1.5,0,50], [1.5,0,-50], [1.95,50,-50]]) {
-    const w = fixture();
-    const p = w.player;
-    const e = w.enemies[0];
-    e.angle = 0;
-    p.x = Math.sin(rearAngle * Math.PI / 180) * range;
-    p.z = e.z - Math.cos(rearAngle * Math.PI / 180) * range;
-    p.angle = facingAngle * Math.PI / 180;
-    w.startAttack(p);
-    assert.equal(p.state, 'critical', `${ range } / ${ rearAngle } / ${ facingAngle }`);
-    assert.equal(p.data.kind, 'backstab');
+test('rear light attacks stay ordinary attacks across the former critical opening', () => {
+  for (const weapon of Object.keys(WEAPONS)) {
+    for (const [range, rearAngle, facingAngle] of [[1.5,0,0], [1.95,0,0], [1.5,50,0], [1.5,-50,0], [1.5,0,50], [1.5,0,-50], [1.95,50,-50]]) {
+      const w = fixture();
+      const p = w.player;
+      const e = w.enemies[0];
+      p.weapon = weapon;
+      e.angle = 0;
+      p.x = Math.sin(rearAngle * Math.PI / 180) * range;
+      p.z = e.z - Math.cos(rearAngle * Math.PI / 180) * range;
+      p.angle = facingAngle * Math.PI / 180;
+      w.startAttack(p);
+      assert.equal(p.state, 'attack', `${weapon}/${range}/${rearAngle}/${facingAngle}`);
+      assert.equal(e.state, 'idle');
+      assert.ok(!w.events.some(event => event.type === 'criticalStart'));
+    }
   }
 });
-test('backstab still rejects out of range, side/front positions and excessive facing error', () => {
-  for (const [range, rearAngle, facingAngle] of [[2.05,0,0], [1.5,60,0], [1.5,-60,0], [1.5,90,0], [1.5,180,0], [1.5,0,60], [1.5,0,-60]]) {
-    const w = fixture();
-    const p = w.player;
-    const e = w.enemies[0];
-    e.angle = 0;
-    p.x = Math.sin(rearAngle * Math.PI / 180) * range;
-    p.z = e.z - Math.cos(rearAngle * Math.PI / 180) * range;
-    p.angle = facingAngle * Math.PI / 180;
-    w.startAttack(p);
-    assert.equal(p.state, 'attack', `${ range } / ${ rearAngle } / ${ facingAngle }`);
-    assert.equal(e.state, 'idle');
-  }
+test('removed critical kinds are rejected without changing actors or emitting events', () => {
+  const w = fixture();
+  w.drainEvents();
+  const positions = [w.player.x, w.player.z, w.enemies[0].x, w.enemies[0].z];
+  assert.equal(w.startCritical(w.player, w.enemies[0], 'backstab'), false);
+  assert.equal(w.player.state, 'idle');
+  assert.equal(w.enemies[0].state, 'idle');
+  assert.deepEqual([w.player.x, w.player.z, w.enemies[0].x, w.enemies[0].z], positions);
+  assert.deepEqual(w.drainEvents(), []);
 });
-test('backstab keeps guard, height and enemy state restrictions', () => {
-  for (const restriction of ['guard', 'height', 'attacking', 'dead', 'exhausted']) {
-    const w = fixture();
-    const p = w.player;
-    const e = w.enemies[0];
-    e.angle = 0;
-    if (restriction === 'guard') {
-      p.guard = true;
-      p.state = 'guard';
-    }
-    if (restriction === 'height') {
-      e.y = 0.6;
-    }
-    if (restriction === 'attacking') {
-      w.setState(e, 'attack', 1);
-    }
-    if (restriction === 'dead') {
-      e.hp = 0;
-    }
-    if (restriction === 'exhausted') {
-      p.stamina = 0;
-    }
-    w.startAttack(p);
-    assert.notEqual(p.state, 'critical', restriction);
-  }
-});
-test('wider backstab reach does not extend the riposte opening', () => {
+test('unassisted ripostes keep their original reach', () => {
   const w = fixture();
   const p = w.player;
   const e = w.enemies[0];
@@ -467,30 +441,15 @@ test('dark wood grain ring grants exactly 13f only with light equipment', () => 
     assert.equal(p.data.invincible, load === 20 ? 13 / 30 : 11 / 30);
   }
 });
-test('green blossom adds 40/s; poison subtracts 15/s', () => {
+test('poison subtracts 15/s from stamina recovery', () => {
   const w = fixture();
   const p = w.player;
   p.stamina = 50;
-  p.staminaBuff = 10;
   w.updateActor(p, 0.1);
-  assert.ok(Math.abs(p.stamina - 58.5) < 0.000001);
+  assert.ok(Math.abs(p.stamina - 54.5) < 0.000001);
   p.poison = 10;
   w.updateActor(p, 0.1);
-  assert.ok(Math.abs(p.stamina - 65.5) < 0.000001);
-});
-test('item usage applies resin only at the animation event, then expires', () => {
-  const w = fixture();
-  const p = w.player;
-  w.itemIndex = 2;
-  w.useItem(p);
-  assert.equal(p.state, 'item');
-  assert.equal(p.buff, 'none');
-  w.updateActor(p, 1);
-  assert.equal(p.buff, 'fire');
-  assert.equal(w.itemCounts.fire, 2);
-  p.buffTimer = 0.01;
-  w.updateActor(p, 0.02);
-  assert.equal(p.buff, 'none');
+  assert.ok(Math.abs(p.stamina - 57.5) < 0.000001);
 });
 test('interrupted motion logs failure instead of success', () => {
   const w = fixture();
@@ -592,6 +551,23 @@ test('gravity lands an idle actor without attack damage or recovery', () => {
   assert.equal(p.vy, 0);
   assert.equal(p.state, 'idle');
   assert.equal(e.hp, hp);
-  assert.equal(w.events.filter(e => e.type === 'land').length, 1);
+  assert.equal(w.events.filter(e => e.type === 'groundContact').length, 1);
   assert.equal(w.events.filter(e => e.type === 'hit').length, 0);
+});
+
+test('the heal input always drinks estus and interrupted healing consumes a charge without recovery', () => {
+  const w = fixture();
+  const p = w.player;
+  p.hp = 100;
+  w.controls({ ...empty, pressed: { heal: true } }, 1 / 120, 0);
+  assert.equal(p.state, 'heal');
+  assert.equal(w.flasks, 4);
+  w.updateActor(p, 0.3);
+  w.setState(p, 'stagger', 0.5);
+  w.updateActor(p, 0.6);
+  assert.equal(p.hp, 100);
+  w.controls({ ...empty, pressed: { heal: true } }, 1 / 120, 0);
+  w.updateActor(p, 0.6);
+  assert.equal(p.hp, 400);
+  assert.equal(w.flasks, 3);
 });

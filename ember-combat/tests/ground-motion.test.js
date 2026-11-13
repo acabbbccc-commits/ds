@@ -29,7 +29,9 @@ test('a falling actor lands once and its real combat update emits one landing ev
   world.updateActor(player, 0.1);
   assert.equal(player.y, 0);
   assert.equal(player.vy, 0);
-  assert.equal(world.drainEvents().filter(event => event.type === 'land').length, 1);
+  const events = world.drainEvents();
+  assert.equal(events.filter(event => event.type === 'groundContact').length, 1);
+  assert.equal(events.filter(event => event.type === 'land').length, 0);
 });
 test('upward motion remains airborne and retains its gravity-adjusted velocity', () => {
   const combatant = {

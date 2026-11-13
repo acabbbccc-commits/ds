@@ -47,7 +47,6 @@ import {
   SHIELDS,
   ENEMIES,
   ROLLS,
-  ITEMS,
   PARRY,
   rollClass,
   damage
@@ -71,11 +70,6 @@ import {
   ARMOR_SETS,
   equipmentStats
 } from '../data/equipment.js';
-const BACKSTAB = {
-  range: 2,
-  rearHalfAngle: Math.PI * 0.3,
-  facingTolerance: Math.PI * 0.3
-};
 export const WAVE_COUNTS = Object.freeze([1, 1, 2, 2, 3, 3, 1]);
 
 export class CombatWorld {
@@ -92,7 +86,10 @@ export class CombatWorld {
     this.buffer = null;
     this.reset(options);
   }
-  reset(options = this.options) {
+  reset(...args) {
+    return this.witchMode ? this.witchMode.reset.apply(this, args) : this.resetDefault(...args);
+  }
+  resetDefault(options = this.options) {
     this.attackHolds = {};
     this.equipmentFault = null;
     this.pendingWeaponSwitches = 0;
@@ -131,15 +128,6 @@ export class CombatWorld {
     }
     this.flasks = 5;
     this.timeScale = 1;
-    this.itemIndex = 0;
-    this.itemCounts = {
-      blossom: 3,
-      fire: 3,
-      lightning: 3,
-      magic: 3,
-      ironflesh: 3,
-      defense: 3
-    };
     this.message = '';
     this.messageUntil = 0;
     this.locomotion = 'idle';
@@ -191,11 +179,15 @@ export class CombatWorld {
       count
     });
   }
-  emit(type, combatant = this.player, extra = {}) {
+  emit(...args) {
+    return this.witchMode ? this.witchMode.emit.apply(this, args) : this.emitDefault(...args);
+  }
+  emitDefault(type, combatant = this.player, extra = {}) {
     this.events.push({
       type,
       id: combatant?.id,
       weapon: combatant?.weapon,
+      actorType: combatant?.type,
       x: combatant?.x || 0,
       y: combatant?.y || 0,
       z: combatant?.z || 0,
@@ -216,11 +208,6 @@ export class CombatWorld {
     player.hp = player.maxHp;
     player.stamina = player.maxStamina;
     player.poise = player.maxPoise;
-    if (player.basePoise !== undefined) {
-      player.maxPoise = player.basePoise;
-      player.poise = player.maxPoise;
-      delete player.basePoise;
-    }
     for (const key of [
         'bleed',
         'poison',
@@ -229,25 +216,20 @@ export class CombatWorld {
         'toxicBuild',
         'curseBuild',
         'regenDelay',
-        'staminaBuff',
-        'buffTimer',
-        'defenseBuff',
-        'ironTimer'
+        'buffTimer'
       ]) {
       player[key] = 0;
     }
     player.buff = 'none';
     player.cursed = false;
     this.flasks = 5;
-    for (const item of ITEMS) {
-      if (item.id !== 'estus') {
-        this.itemCounts[item.id] = 3;
-      }
-    }
     this.resultRestored = true;
     return true;
   }
-  setState(combatant, state, duration = 0, data = {}) {
+  setState(...args) {
+    return this.witchMode ? this.witchMode.setState.apply(this, args) : this.setStateDefault(...args);
+  }
+  setStateDefault(combatant, state, duration = 0, data = {}) {
     const previous = combatant.state;
     const oldData = combatant.data;
     const motions = [
@@ -259,8 +241,6 @@ export class CombatWorld {
       'critical',
       'heal',
       'parry',
-      'item',
-      'cast',
       'stagger',
       'guardbreak'
     ];
@@ -356,10 +336,16 @@ export class CombatWorld {
     this.lock = list[(list.indexOf(this.lock) + sign + list.length) % list.length];
     this.emit('lock', this.lock);
   }
-  weaponAR(combatant) {
+  weaponAR(...args) {
+    return this.witchMode ? this.witchMode.weaponAR.apply(this, args) : this.weaponARDefault(...args);
+  }
+  weaponARDefault(combatant) {
     return weaponAttack(combatant.weapon, combatant.player ? combatant.weaponLevels?.[combatant.weapon] || 1 : 1);
   }
-  startAttack(combatant, kind = 'light') {
+  startAttack(...args) {
+    return this.witchMode ? this.witchMode.startAttack.apply(this, args) : this.startAttackDefault(...args);
+  }
+  startAttackDefault(combatant, kind = 'light') {
     const riposteTarget = this.riposteState.attackTarget(combatant, kind);
     if (riposteTarget) return this.startCritical(combatant, riposteTarget, 'riposte') !== false;
     this.staminaState.observe();
@@ -397,10 +383,10 @@ export class CombatWorld {
         if (e.state === 'parried') {
           return e.canRiposte !== false && distance(combatant, e) < 1.65 && Math.abs(angleDelta(combatant.angle, facing(combatant, e))) < 0.7 && Math.abs(angleDelta(e.angle, facing(e, combatant))) < 1.3;
         }
-        return distance(combatant, e) < BACKSTAB.range && this.available(e) && Math.abs(angleDelta(e.angle + Math.PI, facing(e, combatant))) < BACKSTAB.rearHalfAngle && Math.abs(angleDelta(combatant.angle, e.angle)) < BACKSTAB.facingTolerance && !combatant.guard;
+        return false;
       });
       if (target) {
-        return this.startCritical(combatant, target, target.state === 'parried' ? 'riposte' : 'backstab') !== false;
+        return this.startCritical(combatant, target, 'riposte') !== false;
       }
     }
     const mapping = WEAPONS[combatant.weapon].inputMapping;
@@ -411,7 +397,10 @@ export class CombatWorld {
     const combo = this.clock < combatant.comboUntil ? combatant.combo : 0;
     return this.startMove(combatant, basicMoveId(combatant.weapon, kind === 'light' && combatant.guard && combatant.weapon === 'spear' && !combatant.twoHand ? 'shieldPoke' : kind, combatant.twoHand, combo));
   }
-  equip(combatant, changes) {
+  equip(...args) {
+    return this.witchMode ? this.witchMode.equip.apply(this, args) : this.equipDefault(...args);
+  }
+  equipDefault(combatant, changes) {
     if (this.staminaState.blocked(combatant, 'equip')) return false;
     const candidate = {
       ...combatant,
@@ -574,18 +563,21 @@ export class CombatWorld {
     this.emit('parrySwing', combatant);
     return true;
   }
-  startCritical(combatant, target, kind) {
+  startCritical(...args) {
+    return this.witchMode ? this.witchMode.startCritical.apply(this, args) : this.startCriticalDefault(...args);
+  }
+  startCriticalDefault(combatant, target, kind) {
+    if (kind !== 'riposte') return false;
     if (!this.staminaState.allowsCritical(combatant, target, kind)) return false;
     if (kind === 'riposte' && target.canRiposte === false) {
       return false;
     }
     const approach = this.riposteState.prepareCritical(combatant, target, kind);
     const targetForward = forward(target.angle);
-    combatant.angle = kind === 'backstab' ? target.angle : target.angle + Math.PI;
-    const placementSign = kind === 'backstab' ? -1 : 1;
+    combatant.angle = target.angle + Math.PI;
     const weapon = WEAPONS[combatant.weapon];
-    combatant.x = target.x + targetForward.x * weapon.criticalSpacing * placementSign;
-    combatant.z = target.z + targetForward.z * weapon.criticalSpacing * placementSign;
+    combatant.x = target.x + targetForward.x * weapon.criticalSpacing;
+    combatant.z = target.z + targetForward.z * weapon.criticalSpacing;
     this.setState(combatant, 'critical', CRITICAL_DURATION_SECONDS, {
       target,
       kind,
@@ -598,11 +590,14 @@ export class CombatWorld {
       criticalMotion: weapon.criticalMotion
     });
     this.emit('criticalStart', combatant, { kind });
-    this.say(kind === 'riposte' ? '致命の一撃' : 'バックスタブ');
+    this.say('致命の一撃');
     if (approach) this.riposteState.beginCritical(combatant, target, approach);
     return true;
   }
-  startRoll(combatant, rollDirection) {
+  startRoll(...args) {
+    return this.witchMode ? this.witchMode.startRoll.apply(this, args) : this.startRollDefault(...args);
+  }
+  startRollDefault(combatant, rollDirection) {
     if (this.staminaState.blocked(combatant, 'startRoll')) return false;
     const weightClass = rollClass(combatant.load);
     if (!weightClass) {
@@ -675,52 +670,10 @@ export class CombatWorld {
     this.setState(combatant, 'heal', 1.05, { healed: false });
     this.emit('drink', combatant);
   }
-  useItem(combatant) {
-    if (this.staminaState.blocked(combatant, 'useItem')) return false;
-    const item = ITEMS[this.itemIndex];
-    if (item.id === 'estus') {
-      this.heal(combatant);
-      return;
-    }
-    if (!this.available(combatant)) {
-      return;
-    }
-    if (!this.itemCounts[item.id]) {
-      this.emit('actionRejected', combatant, {
-        reason: 'アイテム残数なし',
-        state: combatant.state
-      });
-      return;
-    }
-    this.itemCounts[item.id]--;
-    this.setState(combatant, item.cast ? 'cast' : 'item', item.duration, {
-      item: item.id,
-      used: false
-    });
-    this.emit('cloth', combatant);
+  controls(...args) {
+    return this.witchMode ? this.witchMode.controls.apply(this, args) : this.controlsDefault(...args);
   }
-  applyItem(combatant, id) {
-    if (this.staminaState.blocked(combatant, 'applyItem')) return false;
-    if (id === 'blossom') {
-      combatant.staminaBuff = 60;
-    } else if (id === 'ironflesh') {
-      combatant.ironTimer = 30;
-      combatant.basePoise = combatant.maxPoise;
-      combatant.maxPoise = 121;
-      combatant.poise = 121;
-    } else if (id === 'defense') {
-      combatant.defenseBuff = 60;
-    } else {
-      combatant.buff = id;
-      combatant.buffTimer = 60;
-    }
-    this.emit('itemUsed', combatant, { item: id });
-    this.emit('motionConfirmed', combatant, {
-      motion: id,
-      result: '使用成功'
-    });
-  }
-  controls(input, deltaTime, cameraYaw) {
+  controlsDefault(input, deltaTime, cameraYaw) {
     if (this.finished) {
       return;
     }
@@ -769,10 +722,6 @@ export class CombatWorld {
     if (this.lock && (this.lock.hp <= 0 || distance(combatant, this.lock) > 20 || !this.lineOfSight(combatant, this.lock))) {
       this.lock = null;
       this.emit('lockReleased', combatant, { reason: '距離・視線・対象消滅' });
-    }
-    if (pressed.itemNext || pressed.itemPrev) {
-      this.itemIndex = (this.itemIndex + (pressed.itemNext ? 1 : -1) + ITEMS.length) % ITEMS.length;
-      this.emit('itemSelected', combatant, { item: ITEMS[this.itemIndex].label });
     }
     if (this.lock && Math.abs(input.camera?.x || 0) > 0.7 && this.clock > (this.switchAt || 0)) {
       this.switchLock(Math.sign(input.camera.x));
@@ -913,7 +862,7 @@ export class CombatWorld {
         combatant.twoHand = !combatant.twoHand;
         this.emit('cloth', combatant);
       } else if (action === 'heal') {
-        this.useItem(combatant);
+        this.heal(combatant);
       } else if (action === 'kick') {
         this.kick(combatant);
       } else {
@@ -930,7 +879,7 @@ export class CombatWorld {
         combatant.angle += clamp(angleDelta(combatant.angle, facing(combatant, this.lock)), -deltaTime * 9, deltaTime * 9);
       }
       const len = Math.hypot(dir.x, dir.z);
-      const speed = (combatant.ironTimer > 0 ? 1 : combatant.load > 100 ? 1.1 : combatant.guard ? 1.5 : sprint ? 5.2 : 2.65) * Math.min(1, len);
+      const speed = (combatant.load > 100 ? 1.1 : combatant.guard ? 1.5 : sprint ? 5.2 : 2.65) * Math.min(1, len);
       if (len > 0.08) {
         if (!this.lock) {
           combatant.angle += clamp(angleDelta(combatant.angle, Math.atan2(dir.x, dir.z)), -deltaTime * 9, deltaTime * 9);
@@ -1127,10 +1076,16 @@ export class CombatWorld {
     combatant.guard = combatant.stamina > 20 && playerDistance < 4 && Math.sin(this.clock * 0.8) > 0.15;
     combatant.state = combatant.guard ? 'guard' : 'idle';
   }
-  invulnerable(combatant, parryAttacker) {
+  invulnerable(...args) {
+    return this.witchMode ? this.witchMode.invulnerable.apply(this, args) : this.invulnerableDefault(...args);
+  }
+  invulnerableDefault(combatant, parryAttacker) {
     return this.rangedParryState.protects(combatant, parryAttacker) || ['critical', 'victim', 'dead'].includes(combatant.state) || combatant.state === 'roll' && combatant.time < combatant.data.invincible || combatant.player && this.enemies.some(e => e.hp > 0 && e.state === 'parried' && e.time < e.duration && e.data.parriedBy === combatant.id);
   }
-  hit(attacker, target, data, critical = false) {
+  hit(...args) {
+    return this.witchMode ? this.witchMode.hit.apply(this, args) : this.hitDefault(...args);
+  }
+  hitDefault(attacker, target, data, critical = false) {
     if (this.rangedParryState.parry(attacker, target, data, critical)) return true;
     this.staminaState.observe();
     const parryData = target.data;
@@ -1220,7 +1175,7 @@ export class CombatWorld {
       }
       return true;
     }
-    let amount = damage(data.ar, target.defense * (target.defenseBuff > 0 ? 1.5 : 1));
+    let amount = damage(data.ar, target.defense);
     if (target.state === 'guardbreak' || target.state === 'parried' && target.canRiposte === false || target.state === 'roll' && target.time >= target.data.invincible) {
       amount *= 1.4;
     }
@@ -1259,9 +1214,6 @@ export class CombatWorld {
       target.hp = Math.max(0, target.hp - Math.round(target.maxHp * 0.3));
       this.emit('bleed', target);
     }
-    if (attacker.type === 'torch') {
-      this.emit('element', target, { element: 'fire' });
-    }
     if (attacker.statusAttack) {
       const key = attacker.statusAttack;
       if (key === 'bleed') {
@@ -1271,7 +1223,7 @@ export class CombatWorld {
       }
     }
     if (attacker.buff !== 'none') {
-      this.emit('element', target, { element: attacker.buff });
+      this.emit('element', target, { element: attacker.buff, sourceType: attacker.type, visualOnly: !attacker.player });
     }
     this.emit('hit', target, {
       damage: amount,
@@ -1279,14 +1231,16 @@ export class CombatWorld {
       stagger,
       from: attacker.id,
       weapon: attacker.weapon,
+      actorType: attacker.type,
       projectile: data.projectile,
+      motion: data.motion,
       impactAngle: attacker.angle,
       damageType: data.damageType || 'normal'
     });
     if (attacker.player) {
       this.emit('motionConfirmed', attacker, {
         motion: attacker.state === 'critical' ? attacker.data.kind : data.kind || 'light',
-        result: critical ? attacker.data.kind === 'backstab' ? 'スタブ成功' : '致命命中成功' : '命中成功'
+        result: critical ? '致命命中成功' : '命中成功'
       });
     }
     this.hitstop = critical ? 0.067 : 0.035;
@@ -1333,7 +1287,7 @@ export class CombatWorld {
     advanceActorStatus(this, combatant, deltaTime);
     advanceActorAction(this, combatant, deltaTime);
     if (advanceGroundedActor(combatant, this, deltaTime)) {
-      this.emit('land', combatant, { weight: 'medium' });
+      this.emit('groundContact', combatant, { weight: 'medium' });
     }
     this.staminaState.afterActorUpdate(combatant);
     this.riposteState.afterActorUpdate(combatant);
@@ -1341,7 +1295,10 @@ export class CombatWorld {
   ground(x, z) {
     return 0;
   }
-  step(deltaTime, ...args) {
+  step(...args) {
+    return this.witchMode ? this.witchMode.step.apply(this, args) : this.stepDefault(...args);
+  }
+  stepDefault(deltaTime, ...args) {
     if (this.equipmentFault || this.equipmentPaused) return false;
     if (this.knightDrill?.mode === 'preview' || this.enemyDrill?.mode === 'preview') return true;
     const stamina = this.staminaState;

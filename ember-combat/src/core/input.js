@@ -17,7 +17,6 @@ const STANDARD_GAMEPAD_BUTTON_ACTIONS = {
   9: 'menu',
   11: 'lock',
   12: 'armorNext',
-  13: 'itemNext',
   14: 'shieldNext',
   15: 'weaponNext'
 };
@@ -42,8 +41,6 @@ const KEYBOARD_ACTIONS = {
   KeyH: 'help',
   Digit1: 'light',
   Digit2: 'heavy',
-  KeyV: 'itemNext',
-  KeyC: 'itemPrev',
   KeyZ: 'shieldNext'
 };
 const actionForKey = code => KEYBOARD_ACTIONS[code] || (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code) ? 'move' : code.startsWith('Arrow') ? 'camera' : 'unmapped');
@@ -302,7 +299,7 @@ export class Input {
           this.device = 'gamepad';
         }
       }
-      for (const [direction, action] of [['up','armorNext'], ['down','itemNext'], ['left','shieldNext'], ['right','weaponNext']]) {
+      for (const [direction, action] of [['up','armorNext'], ['left','shieldNext'], ['right','weaponNext']]) {
         const down = this.dpad[direction];
         if (down) {
           heldActions[action] = true;
