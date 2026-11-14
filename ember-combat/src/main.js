@@ -45,6 +45,7 @@ import { ProgressionMenu } from './ui/progression-menu.js';
 import { equipmentStats } from './data/equipment.js';
 import { installCutscenes } from '../scene/index.js';
 import { installPatch6 } from '../patch6.js';
+import { installPatch7 } from '../patch7.js';
 const $ = id => document.getElementById(id);
 const settings = {
   weapon: 'sword',
@@ -698,6 +699,6 @@ import('../boss.js').then(({ installBoss }) => installBoss({
 })).catch(error => { console.error('Boss mode failed to load', error); });
 
 gameContext.witchPlayer = createWitchPlayer(gameContext);
-import('../patch5.js').then(({ installPatch5 }) => { installPatch5(gameContext); installPatch6(gameContext); }).catch(error => console.error('Combat patches failed to load', error));
+import('../patch5.js').then(({ installPatch5 }) => { installPatch5(gameContext); installPatch6(gameContext); installPatch7(gameContext); }).catch(error => console.error('Combat patches failed to load', error));
 
 import('../test1-patch.js').then(({ installTest1Patch }) => installTest1Patch(gameContext)).catch(error => console.error('Test skip patch failed to load', error));
