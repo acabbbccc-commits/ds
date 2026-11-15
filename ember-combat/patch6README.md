@@ -1,6 +1,6 @@
 # patch6 パリィコンボ
 
-処理と表示はルートの `patch6.js` にまとめています。本体の変更は `src/main.js` のインポートと、patch5適用後の `installPatch6(gameContext)` 呼び出しです。
+処理と表示はルートの `patch6.js` にまとめています。本体の変更は `src/main.js` のインポートと、正式仕様の本体に対する `installPatch6(gameContext)` 呼び出しです。
 
 ## 操作
 

@@ -145,7 +145,7 @@ export class BlackKnightTest {
     }
     const d = attackFrame(enemy.data, enemy.time);
     const phase = enemy.state !== 'attack' ? enemy.state : enemy.time < d.windup ? '予備動作' : enemy.time < d.windup + d.active ? '攻撃判定' : '後隙';
-    $('knight-status').textContent = `HP ${ Math.ceil(enemy.hp) } / 710 · ${ enemy.data.label || '待機' } · ${ phase } ${ (enemy.time * 30).toFixed(1) }f`;
+    $('knight-status').textContent = `HP ${ Math.ceil(enemy.hp) } / ${ enemy.maxHp } · ${ enemy.data.label || '待機' } · ${ phase } ${ (enemy.time * 30).toFixed(1) }f`;
     $('knight-timing').textContent = preview ? `${ enemy.time.toFixed(2) } / ${ enemy.duration.toFixed(2) } 秒` : 'Q / LB ガード · R / LT パリィ · Tab / R3 ロック';
   }
 }

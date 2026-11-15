@@ -25,7 +25,7 @@ test('weapon switching cycles the complete catalog and wraps without resetting c
   const w = new CombatWorld();
   const p = w.player;
   const keys = Object.keys(WEAPONS);
-  p.hp = 123;
+  p.hp = 60;
   p.stamina = 42;
   for (let i = 1; i <= keys.length; i++) {
     w.controls({
@@ -33,7 +33,7 @@ test('weapon switching cycles the complete catalog and wraps without resetting c
       pressed: { weaponNext: true }
     }, 0, 0);
     assert.equal(p.weapon, keys[i % keys.length]);
-    assert.equal(p.hp, 123);
+    assert.equal(p.hp, 60);
     assert.equal(p.stamina, 42);
   }
 });
@@ -150,7 +150,7 @@ test('rolling immunity ends at 11f; recovery takes 1.4 damage', () => {
   p.time = 0.5;
   const hp = p.hp;
   w.hit(e, p, hit);
-  assert.equal(hp - p.hp, Math.round(damage(95, p.defense) * 1.4));
+  assert.equal(hp - p.hp, 14);
 });
 test('backstep has no iframe and overload cannot roll', () => {
   const w = fixture();
@@ -207,7 +207,7 @@ test('guard break locks input for 36f and raises damage 1.4x', () => {
   assert.equal(w.startAttack(p), false);
   const hp = p.hp;
   w.hit(e, p, hit);
-  assert.equal(hp - p.hp, Math.round(damage(95, p.defense) * 1.4));
+  assert.equal(hp - p.hp, 14);
 });
 test('parry is active on 0.5..9.5f and creates a 2.6s riposte opening', () => {
   const w = fixture();
@@ -413,7 +413,7 @@ test('jump attack is an unparryable descending overhead', () => {
   const d = attackData('sword', 'jump');
   assert.equal(d.motion, 'overhead');
   assert.equal(d.unparryable, true);
-  assert.equal(d.ar, 95 * 1.55);
+  assert.equal(d.ar, 10 * 1.55);
 });
 test('standing on the former plateau and ramp stays level and starts a normal attack', () => {
   for (const z of [-6, 0, 3]) {
@@ -558,16 +558,16 @@ test('gravity lands an idle actor without attack damage or recovery', () => {
 test('the heal input always drinks estus and interrupted healing consumes a charge without recovery', () => {
   const w = fixture();
   const p = w.player;
-  p.hp = 100;
+  p.hp = 20;
   w.controls({ ...empty, pressed: { heal: true } }, 1 / 120, 0);
   assert.equal(p.state, 'heal');
   assert.equal(w.flasks, 4);
   w.updateActor(p, 0.3);
   w.setState(p, 'stagger', 0.5);
   w.updateActor(p, 0.6);
-  assert.equal(p.hp, 100);
+  assert.equal(p.hp, 20);
   w.controls({ ...empty, pressed: { heal: true } }, 1 / 120, 0);
   w.updateActor(p, 0.6);
-  assert.equal(p.hp, 400);
+  assert.equal(p.hp, 80);
   assert.equal(w.flasks, 3);
 });

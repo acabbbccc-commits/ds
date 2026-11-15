@@ -1,3 +1,4 @@
+import { PLAYER_HP_SCALE } from '../src/data/combat-balance.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -22,14 +23,14 @@ test('poison buildup is decayed before the threshold and then damages on the tri
   world.updateActor(player, 0.1);
   assert.equal(player.poisonBuild, 0);
   assert.equal(player.poison, 44.9);
-  assert.ok(Math.abs(player.hp - (player.maxHp - 0.3)) < 1e-9);
+  assert.ok(Math.abs(player.hp - (player.maxHp - 0.3 * PLAYER_HP_SCALE)) < 1e-9);
   assert.equal(world.drainEvents().filter(event => event.type === 'status').length, 1);
 });
 test('lethal poison finishes the battle once and blocks subsequent curse and bleed damage', () => {
   const world = isolatedWorld();
   const player = world.player;
   Object.assign(player, {
-    hp: 1,
+    hp: 0.1,
     poison: 10,
     curseBuild: 100,
     bleed: 110
@@ -47,14 +48,14 @@ test('lethal poison finishes the battle once and blocks subsequent curse and ble
 test('healing waits past its contact boundary and applies exactly once', () => {
   const world = isolatedWorld();
   const player = world.player;
-  player.hp = 100;
+  player.hp = 20;
   world.heal(player);
   world.updateActor(player, 0.565);
-  assert.equal(player.hp, 100);
+  assert.equal(player.hp, 20);
   world.updateActor(player, 0.000001);
-  assert.equal(player.hp, 400);
+  assert.equal(player.hp, 80);
   world.updateActor(player, 1);
-  assert.equal(player.hp, 400);
+  assert.equal(player.hp, 80);
   assert.equal(player.state, 'idle');
   assert.equal(world.drainEvents().filter(event => event.type === 'heal').length, 1);
 });

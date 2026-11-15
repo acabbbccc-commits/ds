@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { Rig } from '../src/render/rig.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { CombatWorld } from '../src/combat/world.js';
-import { installPatch5 } from '../patch5.js';
 import { installPatch6, PATCH6_COMBO } from '../patch6.js';
 import { createCombatFixture } from './helpers/combat.js';
 import { FixedStepSimulation } from '../src/core/simulation.js';
@@ -12,11 +11,10 @@ const DT = 1 / 120;
 const empty = { move: { x: 0, y: 0 }, pressed: {}, held: {}, released: {} };
 const hit = { ar: 10, poise: 0, bleed: 0, kind: 'light' };
 
-function fixture(options = {}, patch5 = false, sceneFactory = null) {
+function fixture(options = {}, sceneFactory = null) {
   const world = new CombatWorld({ encounter: 'group', weapon: 'sword' });
   const context = { world };
   if (sceneFactory) context.scene = sceneFactory(world);
-  if (patch5) installPatch5(context);
   const values = [0.1, 0.9, 0.1];
   let index = 0;
   const patch = installPatch6(context, { random: () => values[index++ % values.length], ...options });
@@ -174,8 +172,8 @@ test('area scaling is configurable and evaluated from the player on each strike'
   assert.equal(f.far.hp, 10000);
 });
 
-test('patch5 critical multipliers are retained and popup totals add no extra damage', () => {
-  const f = fixture({}, true);
+test('native critical multipliers are retained and popup totals add no extra damage', () => {
+  const f = fixture();
   try {
     f.select();
     f.finish();
@@ -185,7 +183,6 @@ test('patch5 critical multipliers are retained and popup totals add no extra dam
     assert.equal(f.near.hp, 9900);
   } finally {
     f.patch.uninstall();
-    f.context.patch5.uninstall();
   }
 });
 
@@ -359,7 +356,7 @@ test('every partial result skips failed slots for every weapon and hand mode, an
 });
 
 test('partial combo poses blend into the next attack and idle without a reserved failed slot', () => {
-  const f = fixture({}, false, world => {
+  const f = fixture({}, world => {
     const rig = new Rig(world.player);
     return { rigs: [rig], update(dt) { rig.update(dt, world.clock); }, bind() {} };
   });

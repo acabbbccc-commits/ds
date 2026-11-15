@@ -1,3 +1,4 @@
+import { statusDamageScale } from '../data/combat-balance.js';
 import { staminaRecoveryRate } from './stamina.js';
 const WALK_PHASE_PER_DISTANCE = 3.7;
 const BLEED_DECAY_PER_SECOND = 2.5;
@@ -42,7 +43,7 @@ function advanceDamageOverTime(world, combatant, deltaTime) {
     }
     if (combatant[status] > 0 && combatant.hp > 0 && !world.finished) {
       combatant[status] = Math.max(0, combatant[status] - deltaTime);
-      combatant.hp = Math.max(0, combatant.hp - deltaTime * damagePerSecond);
+      combatant.hp = Math.max(0, combatant.hp - deltaTime * damagePerSecond * statusDamageScale(combatant.type, combatant.region, combatant.isFinalBoss));
       if (combatant.hp <= 0) {
         world.kill(combatant);
       }

@@ -1,3 +1,4 @@
+import { PLAYER_BALANCE } from './combat-balance.js';
 import { PLAYER } from './combat.js';
 export const PROGRESS_KEY = 'ember-progress';
 export const SAVE_VERSION = 1;
@@ -8,7 +9,7 @@ export const ATTRIBUTES = {
   vitality: {
     label: 'HP最大値',
     base: PLAYER.hp,
-    gain: 30,
+    gain: PLAYER_BALANCE.hpPerLevel,
     cap: 99,
     unit: 'HP'
   },
@@ -21,8 +22,8 @@ export const ATTRIBUTES = {
   },
   estus: {
     label: 'エスト瓶回復量',
-    base: 300,
-    gain: 30,
+    base: PLAYER_BALANCE.estusHeal,
+    gain: PLAYER_BALANCE.estusPerLevel,
     cap: 20,
     unit: 'HP / 本'
   }

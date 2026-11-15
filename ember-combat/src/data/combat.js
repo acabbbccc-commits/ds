@@ -1,3 +1,4 @@
+import { ENEMY_HP, PLAYER_BALANCE } from './combat-balance.js';
 import { KNIGHT_ENEMIES } from './knights.js';
 export const FRAME = 1 / 30;
 export const PARRY = {
@@ -6,9 +7,8 @@ export const PARRY = {
   duration: 0.8
 };
 export const PLAYER = {
-  hp: 594,
+  hp: PLAYER_BALANCE.maxHp,
   stamina: 140,
-  defense: 118,
   poise: 21,
   regen: 45,
   regenDelay: 1
@@ -42,8 +42,7 @@ export const ENEMIES = {
   ...KNIGHT_ENEMIES,
   blackKnight: {
     label: '黒騎士',
-    hp: 710,
-    defense: 180,
+    hp: ENEMY_HP.blackKnight,
     ar: 510,
     poise: 76,
     souls: 800,
@@ -52,8 +51,7 @@ export const ENEMIES = {
   },
   hollow: {
     label: '亡者',
-    hp: 69,
-    defense: 77,
+    hp: ENEMY_HP.hollow,
     ar: 108,
     poise: 0,
     souls: 20,
@@ -62,8 +60,7 @@ export const ENEMIES = {
   },
   soldier: {
     label: '亡者兵士',
-    hp: 85,
-    defense: 103,
+    hp: ENEMY_HP.soldier,
     ar: 172,
     poise: 0,
     souls: 60,
@@ -72,8 +69,7 @@ export const ENEMIES = {
   },
   hollowCrossbow: {
     label: '亡者クロスボウ兵',
-    hp: 85,
-    defense: 103,
+    hp: ENEMY_HP.hollowCrossbow,
     ar: 140,
     poise: 0,
     souls: 60,
@@ -83,8 +79,7 @@ export const ENEMIES = {
   },
   spear: {
     label: '亡者槍兵',
-    hp: 85,
-    defense: 103,
+    hp: ENEMY_HP.spear,
     ar: 180,
     poise: 0,
     souls: 80,
@@ -93,8 +88,7 @@ export const ENEMIES = {
   },
   axe: {
     label: '亡者斧兵',
-    hp: 85,
-    defense: 103,
+    hp: ENEMY_HP.axe,
     ar: 180,
     poise: 0,
     souls: 60,
@@ -103,8 +97,7 @@ export const ENEMIES = {
   },
   torch: {
     label: '松明亡者',
-    hp: 69,
-    defense: 77,
+    hp: ENEMY_HP.torch,
     ar: 108,
     poise: 0,
     souls: 20,

@@ -1,3 +1,4 @@
+import { REFERENCE_ATTACK_SCALE } from '../data/combat-balance.js';
 import { WITCH_LOADOUT, ASCENSION_PARRIES, WITCH_TIME_LIMIT } from '../data/witch.js';
 import { WITCH_BINDINGS, witchInput, down } from '../core/witch-input.js';
 import { readDpad } from '../core/input.js';
@@ -192,19 +193,20 @@ export function createWitchPlayer(context) {
   };
   worldActions.equip = function(actor, changes) {
     if (actor.witchPlayer && !WITCH_LOADOUT.equipmentEnabled && ('weapon' in changes || 'shield' in changes)) return false;
+    const fraction = actor.maxHp > 0 ? actor.hp / actor.maxHp : 0;
     const result = this.equipDefault.call(this, actor, changes);
     if(result && actor.witchPlayer && changes.armorSet && this.progression?.stats){
       actor.maxHp *= WITCH_LOADOUT.hpMultiplier;
       actor.maxStamina *= WITCH_LOADOUT.staminaMultiplier;
       this.rangedParryState.baseMaxStamina *= WITCH_LOADOUT.staminaMultiplier;
-      actor.hp = Math.min(actor.hp,actor.maxHp);
+      actor.hp = actor.maxHp * fraction;
       actor.stamina = Math.min(actor.stamina,actor.maxStamina);
       normalVitalReference={hp:actor.maxHp/WITCH_LOADOUT.hpMultiplier,stamina:this.rangedParryState.baseMaxStamina/WITCH_LOADOUT.staminaMultiplier};
       this.staminaState.observe();
     }
     return result;
   };
-  worldActions.weaponAR = function(actor) { return actor.witchPlayer ? WITCH_LOADOUT.criticalAR : this.weaponARDefault.call(this, actor); };
+  worldActions.weaponAR = function(actor) { return actor.witchPlayer ? Math.ceil(WITCH_LOADOUT.criticalAR * REFERENCE_ATTACK_SCALE) : this.weaponARDefault.call(this, actor); };
   worldActions.startRoll = function(actor,direction){
     if(actor!==this.player||!actor.witchPlayer)return this.startRollDefault.call(this,actor,direction);
     if(this.finished||this.staminaState.blocked(actor,'startRoll')||!this.available(actor))return false;

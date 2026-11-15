@@ -13,7 +13,7 @@ const next = {
 test('shield switching works while guarding and two handed without resetting combat', () => {
   const w = new CombatWorld();
   const p = w.player;
-  p.hp = 123;
+  p.hp = 60;
   p.stamina = 42;
   p.state = 'guard';
   p.guard = true;
@@ -31,7 +31,7 @@ test('shield switching works while guarding and two handed without resetting com
     w.controls(next, 0, 0);
   }
   assert.equal(p.shield, 'kite');
-  assert.equal(p.hp, 123);
+  assert.equal(p.hp, 60);
   assert.equal(p.stamina, 42);
   assert.equal(p.weapon, 'sword');
   assert.deepEqual(w.drainEvents().filter(e => e.type === 'shieldChanged').map(e => e.shield), [

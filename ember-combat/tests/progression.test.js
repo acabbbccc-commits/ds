@@ -38,9 +38,9 @@ test('allocation previews cumulative level costs, commits all three attributes a
   assert.equal(q.cost, levelCost(1) + levelCost(2) + levelCost(3));
   assert.equal(q.level, 4);
   assert.deepEqual(q.stats, {
-    maxHp: 624,
+    maxHp: 130,
     maxStamina: 145,
-    estusHeal: 330
+    estusHeal: 66
   });
   assert.equal(p.data.souls, 1000);
   assert.equal(p.level, 1, 'preview cannot spend souls');
@@ -90,15 +90,15 @@ test('stamina growth caps at 205, estus and HP have independent caps and ring bo
   p.equip('knight', 'favor');
   w.reset();
   assert.equal(w.player.maxStamina, 246);
-  assert.equal(w.player.maxHp, Math.round(654 * 1.2));
-  assert.equal(w.player.estusHeal, 360);
+  assert.equal(w.player.maxHp, Math.round(140 * 1.2));
+  assert.equal(w.player.estusHeal, 72);
   w.aiFrozen = true;
-  w.player.hp = 100;
+  w.player.hp = 20;
   w.heal(w.player);
   for (let i = 0; i < 80; i++) {
     w.step(1 / 120);
   }
-  assert.equal(w.player.hp, 460, 'actual estus animation uses upgraded healing');
+  assert.equal(w.player.hp, 92, 'actual estus animation uses upgraded healing');
 });
 test('souls from each enemy survive defeat, victory, retry, title and reload without duplicate rewards', () => {
   const saved = storage();
@@ -152,7 +152,7 @@ test('only finalized sets are sold; buying is once per whole set and equipping r
   });
   assert.equal(w.player.armorSet, 'havel');
   assert.equal(w.player.maxPoise, 161);
-  assert.equal(w.player.defense, 240);
+  assert.equal(w.player.maxHp, 270);
   assert.equal(w.player.load, 110);
   assert.equal(w.startRoll(w.player, {
     x: 1,
@@ -168,10 +168,10 @@ test('only finalized sets are sold; buying is once per whole set and equipping r
   p.equip('knight', 'none');
   w.reset();
   assert.equal(w.player.load, 35);
-  assert.equal(w.player.defense, 118);
+  assert.equal(w.player.maxHp, 120);
   assert.equal(w.player.maxPoise, 21);
 });
-test('Havel armor reduces actual physical damage and its rendered set has distinct geometry', () => {
+test('Havel armor adds HP without reducing physical damage and its rendered set has distinct geometry', () => {
   const knight = new CombatWorld({ armorSet: 'knight' });
   const havel = new CombatWorld({ armorSet: 'havel' });
   for (const w of [knight, havel]) {
@@ -185,7 +185,8 @@ test('Havel armor reduces actual physical damage and its rendered set has distin
       kind: 'light'
     });
   }
-  assert.ok(havel.player.maxHp - havel.player.hp < knight.player.maxHp - knight.player.hp);
+  assert.equal(havel.player.maxHp - havel.player.hp, knight.player.maxHp - knight.player.hp);
+  assert.equal(havel.player.maxHp - knight.player.maxHp, 150);
   assert.equal(knight.player.state, 'stagger');
   assert.equal(havel.player.state, 'idle');
   const rigs = [
@@ -280,8 +281,8 @@ test('corrupt saves and unavailable storage are handled without trusting injecte
   assert.equal(p.data.souls, 0);
   assert.equal(p.data.armor, 'knight');
   assert.equal(p.data.ring, 'none');
-  assert.equal(p.stats().maxHp, 594);
-  assert.equal(p.stats().estusHeal, 360);
+  assert.equal(p.stats().maxHp, 120);
+  assert.equal(p.stats().estusHeal, 72);
   assert.deepEqual(p.data.ownedArmor, ['knight', 'havel']);
   const broken = new Progression({
     getItem() {
@@ -295,5 +296,5 @@ test('corrupt saves and unavailable storage are handled without trusting injecte
   assert.equal(broken.data.souls, 800);
   assert.equal(broken.saveError, true);
   assert.equal(broken.data.ring, 'wolf');
-  assert.deepEqual(equipmentStats(p.stats(), 'knight', 'none').maxHp, 594);
+  assert.deepEqual(equipmentStats(p.stats(), 'knight', 'none').maxHp, 120);
 });

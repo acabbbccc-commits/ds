@@ -46,7 +46,7 @@ test('old saves start every weapon at level one; upgraded attacks use the separa
   assert.equal(w.player.data.poise, 22);
   assert.equal(w.weaponAR(w.enemies[0]), 95);
   w.player.weapon = 'axe';
-  assert.equal(w.weaponAR(w.player), 110);
+  assert.equal(w.weaponAR(w.player), 12);
   w.reset();
   assert.equal(w.player.weaponLevels.sword, 2);
 });

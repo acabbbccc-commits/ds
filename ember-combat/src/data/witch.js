@@ -1,7 +1,7 @@
+import { PLAYER_BALANCE } from './combat-balance.js';
 export const BOSS_CONFIG = Object.freeze({
   name: '蝕みの魔女 セレーネ',
-  hp: 1500,
-  defense: 85,
+  hp: PLAYER_BALANCE.bossHp,
   souls: 12000,
   keepAway: 5.8,
   warpDistance: 10,
@@ -11,7 +11,7 @@ export const BOSS_CONFIG = Object.freeze({
 export const ERIS_CONFIG = Object.freeze({
   ...BOSS_CONFIG,
   name: '争いの女神 エリス',
-  hp: 1500
+  hp: PLAYER_BALANCE.bossHp
 });
 export const BOSS_PATTERNS = Object.freeze([
   {

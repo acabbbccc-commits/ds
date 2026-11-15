@@ -76,7 +76,7 @@ test('beginner and intermediate waves can spawn hollow crossbows', t => {
     t.mock.method(Math, 'random', () => (pool.indexOf('hollowCrossbow') + 0.5) / pool.length);
     const world = new CombatWorld({ mode: 'wave', waveDifficulty });
     assert.equal(world.enemies[0].type, 'hollowCrossbow');
-    assert.equal(world.enemies[0].hp, 85);
+    assert.equal(world.enemies[0].hp, 40);
     assert.equal(world.enemies[0].ranged, true);
     t.mock.restoreAll();
   }

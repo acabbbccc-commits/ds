@@ -175,3 +175,11 @@ STが最大値の20%以下になると3秒間スタンし、進行中の攻撃�
 攻撃開始は `world.startMove(actor, moveId)`、装備交換は `world.equip(actor, changes)`。武器→技→各段のモーションが解決できない場合は、日本語の診断パネルを出して戦闘を停止します。`npm test` とビルド前にも全カタログを検証します。
 
 装備と技の整合性、入力・パリィ境界、着脱・セーブ復元の回帰は `npm test` で検証します。`npm run qa:equipment` は隔離Chromiumでの画面記録用で、`qa:equipment:static` と `qa:equipment:inputs` に分割できます。過去の資料照合記録は[実装とID対応](docs/equipment-motion-implementation-results.md)、[QA結果](qa/equipment-motion/RESULTS.md)、[実操作手順](qa/equipment-motion/MANUAL-TEST.md)を参照してください。
+
+## 正式な戦闘バランス
+
+patch5 の防御力なし仕様は本体へ統合済みです。実行時のインストール・解除は不要です。仕様値は `src/data/combat-balance.js`、防具の HP 計算は `equipmentStats()`、武器強化は `weaponAttack()` に集約しています。初期 HP120、エスト60、ハベル HP+150、ボス HP500。防具変更は HP 割合を維持します。
+
+敵・魔女の既存技データは資料由来の旧攻撃力単位を保持し、命中処理で一度だけ換算します。黒騎士の資料値逆算には固定の参照防御値118を使用し、プレイヤーの現行性能に依存させません。毒・猛毒と敵の回復量も旧 HP との比率を維持しています。防御力の軽減はなく、盾軽減・パリィ・強靭は維持します。
+
+`npm test` で正式仕様の回帰テスト、`npm run qa:balance` でビルド済み画面の HP・攻撃力・魔女装備変更を検証できます。既存のセーブは育成ポイントと武器レベルを新しい計算式で継続利用します。

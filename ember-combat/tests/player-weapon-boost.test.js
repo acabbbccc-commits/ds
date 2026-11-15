@@ -183,7 +183,7 @@ test('accelerated combos land every hit once with official AR at 120Hz', () => {
       assert.equal(hits.length, source.sequence?.length || 1, id);
       const expectedAR = WEAPONS[weapon].ar * (source.twoHanded ? 1.4 : 1) * (a.twoHand ? 1.08 : 1) * (weapon === 'blackKnightSword' && id === 'blackKnight.combo' ? 0.5 : 1);
       for (const hit of hits) {
-        assert.equal(hit.damage, Math.round(damage(expectedAR, target.defense)), id);
+        assert.equal(hit.damage, Math.round(expectedAR), id);
       }
     }
   }

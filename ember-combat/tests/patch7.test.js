@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { CombatWorld } from '../src/combat/world.js';
 import { Rig } from '../src/render/rig.js';
-import { installPatch5 } from '../patch5.js';
 import { installPatch6 } from '../patch6.js';
 import { installPatch7, PATCH7_CONFIG } from '../patch7.js';
 import { createCombatFixture } from './helpers/combat.js';
@@ -265,10 +264,9 @@ test('ordinary deaths keep their original rig animation', () => {
   for (const value of f.context.scene.rigs) value.dispose();
 });
 
-test('patch5 and patch6 player hits and splash hits also apply the enchantment', () => {
+test('native and patch6 player hits and splash hits also apply the enchantment', () => {
   const f = fixture();
   f.patch.uninstall();
-  installPatch5(f.context);
   installPatch6(f.context);
   f.patch = installPatch7(f.context);
   assert.deepEqual(f.patch.config.tickDamage, PATCH7_CONFIG.tickDamage);
@@ -278,5 +276,4 @@ test('patch5 and patch6 player hits and splash hits also apply the enchantment',
   assert.equal(f.patch.getStatus(f.target).element, 'fire');
   f.patch.uninstall();
   f.context.patch6.uninstall();
-  f.context.patch5.uninstall();
 });

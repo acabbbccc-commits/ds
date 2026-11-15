@@ -1,3 +1,4 @@
+import { ENEMY_HP, REGION_HP } from './combat-balance.js';
 import { legacyExecution } from './legacy-execution.js';
 export const KNIGHT_SOURCES = {
   balder: {
@@ -24,8 +25,7 @@ export const KNIGHT_ENEMIES = {
     label: 'バルデル騎士 / 貫通直剣',
     family: 'balder',
     equipment: 'バルデルの貫通直剣 + バルデルの盾',
-    hp: 129,
-    defense: 105,
+    hp: ENEMY_HP.balderSword,
     ar: 185,
     poise: 26,
     souls: 160,
@@ -43,8 +43,7 @@ export const KNIGHT_ENEMIES = {
     label: 'バルデル騎士 / レイピア',
     family: 'balder',
     equipment: 'レイピア + バックラー',
-    hp: 151,
-    defense: 105,
+    hp: ENEMY_HP.balderRapier,
     ar: 160,
     poise: 26,
     souls: 200,
@@ -62,8 +61,7 @@ export const KNIGHT_ENEMIES = {
     label: 'バルデル騎士 / クロスボウ',
     family: 'balder',
     equipment: 'ライトクロスボウ',
-    hp: 134,
-    defense: 105,
+    hp: ENEMY_HP.balderCrossbow,
     ar: 180,
     poise: 26,
     souls: 500,
@@ -79,8 +77,7 @@ export const KNIGHT_ENEMIES = {
     label: 'ヘビーナイト / メイス',
     family: 'heavy',
     equipment: 'メイス + タワーシールド',
-    hp: 372,
-    defense: 165,
+    hp: ENEMY_HP.heavyMace,
     ar: 300,
     poise: 100,
     souls: 800,
@@ -99,8 +96,7 @@ export const KNIGHT_ENEMIES = {
     label: 'ヘビーナイト / 大剣',
     family: 'heavy',
     equipment: '大剣 + タワーシールド',
-    hp: 686,
-    defense: 175,
+    hp: ENEMY_HP.heavyGreatsword,
     ar: 340,
     poise: 100,
     souls: 1300,
@@ -115,8 +111,7 @@ export const KNIGHT_ENEMIES = {
     label: 'シルバーナイト / 直剣',
     family: 'silver',
     equipment: 'シルバーナイトの直剣 + シルバーナイトの盾',
-    hp: 464,
-    defense: 155,
+    hp: ENEMY_HP.silverSword,
     ar: 320,
     poise: 60,
     souls: 1000,
@@ -131,8 +126,7 @@ export const KNIGHT_ENEMIES = {
     label: 'シルバーナイト / 槍',
     family: 'silver',
     equipment: 'シルバーナイトの槍 + シルバーナイトの盾',
-    hp: 464,
-    defense: 155,
+    hp: ENEMY_HP.silverSpear,
     ar: 350,
     poise: 60,
     souls: 1000,
@@ -147,8 +141,7 @@ export const KNIGHT_ENEMIES = {
     label: 'シルバーナイト / 大弓',
     family: 'silver',
     equipment: 'ドラゴン狩りの大弓 / 近接時は直剣と盾',
-    hp: 464,
-    defense: 155,
+    hp: ENEMY_HP.silverGreatbow,
     ar: 380,
     poise: 60,
     souls: 1300,
@@ -161,7 +154,8 @@ export const KNIGHT_ENEMIES = {
     image: 'silver-knight-greatbow.jpg'
   }
 };
-for (const spec of Object.values(KNIGHT_ENEMIES)) {
+for (const [id, spec] of Object.entries(KNIGHT_ENEMIES)) {
+  for (const region of spec.regions) region.hp = REGION_HP[id][region.id];
   spec.legacyScale = spec.scale;
   spec.scale = 1;
 }

@@ -128,6 +128,6 @@ export class EquipmentLab {
     const d = a.data;
     const frame = attackFrame(d, a.time);
     const stage = (d.windows || [d]).indexOf(frame) + 1;
-    this.$('status').textContent = `${ this.notice ? '実行不可: ' + this.notice + '\n' : '' }${ a.type } / ${ WEAPONS[a.weapon].label }\n${ d.moveId || '待機' }\n${ frame.motionId || '—' }${ a.state === 'attack' ? ' / 第' + stage + '段' : '' } / ${ a.state } ${ a.time.toFixed(3) }秒\n物理防御 ${ a.defense } / 強靭 ${ a.maxPoise } / 重量 ${ a.load.toFixed(1) }%${ ARMOR_SETS[a.armorSet]?.balanceStatus === 'provisional' ? '\n防具性能は騎士一式を仮使用。取得方法は未確定。' : '' }`;
+    this.$('status').textContent = `${ this.notice ? '実行不可: ' + this.notice + '\n' : '' }${ a.type } / ${ WEAPONS[a.weapon].label }\n${ d.moveId || '待機' }\n${ frame.motionId || '—' }${ a.state === 'attack' ? ' / 第' + stage + '段' : '' } / ${ a.state } ${ a.time.toFixed(3) }秒\n最大HP ${ a.maxHp } / 強靭 ${ a.maxPoise } / 重量 ${ a.load.toFixed(1) }%${ ARMOR_SETS[a.armorSet]?.balanceStatus === 'provisional' ? '\n防具性能は騎士一式を仮使用。取得方法は未確定。' : '' }`;
   }
 }

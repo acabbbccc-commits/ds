@@ -1,3 +1,4 @@
+import { REFERENCE_ATTACK_SCALE } from '../src/data/combat-balance.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -113,7 +114,7 @@ for (const [type, moves] of Object.entries(KNIGHT_ATTACKS)) {
       assert.equal(hits.length, expected, `${ type }/${ id }: ${ JSON.stringify(hits) }`);
       if (expected) {
         const powers = move.sequence?.map((s, i) => s.ar ?? move.powers?.[i] ?? move.ar) || [move.ar];
-        assert.deepEqual(hits.map(v => v.damage), powers.map(ar => Math.round(damage(ar, p.defense))), `${ type }/${ id }: attack power must use the shared defense formula`);
+        assert.deepEqual(hits.map(v => v.damage), powers.map(ar => Math.round(ar * REFERENCE_ATTACK_SCALE)), `${ type }/${ id }: attack power must use the reference conversion`);
       }
     }
   });

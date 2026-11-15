@@ -28,7 +28,7 @@ const KICK_HALF_ANGLE = 0.65;
 const KICK_GUARDBREAK_SECONDS = 1.2;
 const KICK_STAGGER_SECONDS = 0.7;
 const HEAL_CONTACT_SECONDS = 0.565;
-const DEFAULT_ESTUS_HEAL = 300;
+const DEFAULT_ESTUS_HEAL = 60;
 const PERSISTENT_ACTION_STATES = new Set(['idle', 'guard', 'dead']);
 
 function attackTargets(world, combatant) {

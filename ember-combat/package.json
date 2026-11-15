@@ -14,6 +14,7 @@
     "qa:motions": "electron scripts/check-upgraded-motions.cjs",
     "qa:critical": "electron scripts/check-critical-presentation.cjs",
     "qa:weapon-criticals": "electron scripts/check-weapon-criticals.cjs",
+    "qa:balance": "electron scripts/check-combat-balance.cjs",
     "qa:progression": "electron scripts/check-progression-ui.cjs",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "desktop": "npm run build && electron .",

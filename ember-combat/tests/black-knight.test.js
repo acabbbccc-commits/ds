@@ -48,11 +48,11 @@ function run(w, seconds, held = {}) {
   }
   return w.drainEvents();
 }
-test('black knight starts at 710 HP and awards 800 souls once', () => {
+test('black knight starts at 650 HP and awards 800 souls once', () => {
   const w = new CombatWorld({ mode: 'blackKnight' });
   const e = w.enemies[0];
   assert.equal(w.enemies.length, 1);
-  assert.equal(e.hp, 710);
+  assert.equal(e.hp, 650);
   w.hit(w.player, e, {
     ar: 50000,
     poise: 100,
@@ -65,14 +65,14 @@ test('black knight starts at 710 HP and awards 800 souls once', () => {
   assert.equal(w.souls, 800);
   w.reset();
   assert.equal(w.souls, 0);
-  assert.equal(w.enemies[0].hp, 710);
+  assert.equal(w.enemies[0].hp, 650);
 });
 for (const [id, move] of Object.entries(BLACK_KNIGHT_ATTACKS)) {
   test(`${ id }: real simulation hits once per contact with the specified physical damage`, () => {
     const {w, p, e} = fixture(id);
     const events = run(w, e.duration + 0.4).filter(v => v.type === 'hit' && v.id === p.id);
     assert.equal(events.length, id === 'combo' ? 4 : 1);
-    assert.ok(events.every(v => v.damage === move.referenceDamage), JSON.stringify(events));
+    assert.ok(events.every(v => v.damage === ({ combo: 54, pound: 57, golf: 57, stab: 54, charged: 54, running: 54, bash: 31 })[id]), JSON.stringify(events));
     assert.equal(e.state, 'idle');
   });
   test(`${ id }: frontal guard blocks HP damage and spends stamina`, () => {

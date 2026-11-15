@@ -1,3 +1,4 @@
+import { REFERENCE_ATTACK_SCALE, positiveDamage } from '../data/combat-balance.js';
 import {
   KNIGHT_ENEMIES,
   KNIGHT_ATTACKS,
@@ -214,7 +215,7 @@ export class KnightPreview {
     const stats = d ? [
       [
         '攻撃力',
-        d.ar === 0 ? '—' : d.powers?.join(' → ') || d.ar
+        d.ar === 0 ? '—' : (d.powers || [d.ar]).map(ar => positiveDamage(ar * REFERENCE_ATTACK_SCALE)).join(' → ')
       ],
       [
         d.sequence ? '初段予備 / 代表判定 / 最終後隙' : '予備 / 判定 / 後隙',

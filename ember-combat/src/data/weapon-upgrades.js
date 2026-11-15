@@ -3,7 +3,8 @@ export const ATTACK_GAIN_PER_LEVEL = 0.1;
 export const MAX_WEAPON_LEVEL = 34;
 
 export function weaponAttack(weapon, level = 1) {
-  return Math.round(WEAPONS[weapon].ar * (1 + ATTACK_GAIN_PER_LEVEL * (level - 1)));
+  if (!Object.hasOwn(WEAPONS, weapon)) throw new RangeError(`Unknown weapon: ${weapon}`);
+  return Number((WEAPONS[weapon].ar * (1 + ATTACK_GAIN_PER_LEVEL * (Math.max(1, Math.min(MAX_WEAPON_LEVEL, level)) - 1))).toFixed(6));
 }
 
 export function weaponUpgradeCost(level) {

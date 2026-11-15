@@ -699,6 +699,7 @@ import('../boss.js').then(({ installBoss }) => installBoss({
 })).catch(error => { console.error('Boss mode failed to load', error); });
 
 gameContext.witchPlayer = createWitchPlayer(gameContext);
-import('../patch5.js').then(({ installPatch5 }) => { installPatch5(gameContext); installPatch6(gameContext); installPatch7(gameContext); }).catch(error => console.error('Combat patches failed to load', error));
+installPatch6(gameContext);
+installPatch7(gameContext);
 
 import('../test1-patch.js').then(({ installTest1Patch }) => installTest1Patch(gameContext)).catch(error => console.error('Test skip patch failed to load', error));

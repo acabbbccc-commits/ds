@@ -58,7 +58,7 @@ export class ProgressionMenu {
       }
       const card = document.createElement('article');
       card.className = 'armor-card';
-      card.innerHTML = `<div><h3>${ armor.label }</h3><p>${ armor.description }</p><dl><div><dt>物理防御</dt><dd>${ armor.defense }</dd></div><div><dt>強靭</dt><dd>${ armor.poise }</dd></div><div><dt>重量比</dt><dd>${ armor.load }%</dd></div></dl><small>頭・胴・腕・脚 セット一式</small></div><button data-buy-armor="${ id }"></button>`;
+      card.innerHTML = `<div><h3>${ armor.label }</h3><p>${ armor.description }</p><dl><div><dt>最大HPボーナス</dt><dd>+${ armor.hpBonus }</dd></div><div><dt>強靭</dt><dd>${ armor.poise }</dd></div><div><dt>重量比</dt><dd>${ armor.load }%</dd></div></dl><small>頭・胴・腕・脚 セット一式</small></div><button data-buy-armor="${ id }"></button>`;
       card.querySelector('button').onclick = () => {
         if (this.progress.buyArmor(id)) {
           this.changed(`${ armor.label }を購入しました。着せ替え画面から装備できます。`);
@@ -160,13 +160,12 @@ export class ProgressionMenu {
       ['最大HP', 'maxHp'],
       ['最大ST', 'maxStamina'],
       ['エスト回復量', 'estusHeal'],
-      ['物理防御', 'defense'],
       ['強靭', 'maxPoise'],
       ['重量比 %', 'load']
     ];
     $('equipment-stats').innerHTML = rows.map(([label, key]) => `<div><dt>${ label }</dt><dd>${ format(current[key]) } → ${ format(stats[key]) }</dd></div>`).join('');
     const regen = (45 + stats.staminaRegen + (ring === 'chloranthy' ? 20 : 0)) * (stats.load > 100 ? 0.7 : stats.load > 50 ? 0.8 : 1);
-    $('equipment-warning').textContent = `${ rollName(stats.load) } · ST回復 ${ format(regen) }/秒${ id === 'havel' && stats.load > 100 ? '。ハベルの指輪などで重量を軽減できます。' : '' }${ ring === 'ninja' && stats.load > 25 ? '。暗い木目の効果は軽装時のみ。' : '' }`;
+    $('equipment-warning').textContent = `最大HP +${armor.hpBonus} · ${ rollName(stats.load) } · ST回復 ${ format(regen) }/秒${ id === 'havel' && stats.load > 100 ? '。ハベルの指輪などで重量を軽減できます。' : '' }${ ring === 'ninja' && stats.load > 25 ? '。暗い木目の効果は軽装時のみ。' : '' }`;
     $('equipment-confirm').disabled = id === this.progress.data.armor && ring === this.progress.data.ring;
     try {
       this.preview.show(id);

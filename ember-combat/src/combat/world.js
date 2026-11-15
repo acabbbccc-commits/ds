@@ -1,3 +1,4 @@
+import { PLAYER_BALANCE, REFERENCE_WEAPON_AR, incomingAttackPower, positiveDamage } from '../data/combat-balance.js';
 import { RangedParryState } from './ranged-parry.js';
 import { STAMINA_MULTIPLIER } from '../data/ranged-parry.js';
 import { RiposteState } from './riposte.js';
@@ -48,8 +49,7 @@ import {
   ENEMIES,
   ROLLS,
   PARRY,
-  rollClass,
-  damage
+  rollClass
 } from '../data/combat.js';
 import {
   clamp,
@@ -340,7 +340,7 @@ export class CombatWorld {
     return this.witchMode ? this.witchMode.weaponAR.apply(this, args) : this.weaponARDefault(...args);
   }
   weaponARDefault(combatant) {
-    return weaponAttack(combatant.weapon, combatant.player ? combatant.weaponLevels?.[combatant.weapon] || 1 : 1);
+    return combatant.player ? weaponAttack(combatant.weapon, combatant.weaponLevels?.[combatant.weapon] || 1) : REFERENCE_WEAPON_AR[combatant.weapon];
   }
   startAttack(...args) {
     return this.witchMode ? this.witchMode.startAttack.apply(this, args) : this.startAttackDefault(...args);
@@ -410,6 +410,8 @@ export class CombatWorld {
     if (combatant.state === 'attack') {
       this.setState(combatant, 'idle');
     }
+    const hpFraction = combatant.maxHp > 0 ? combatant.hp / combatant.maxHp : 0;
+    const baseHp = combatant.maxHp / (combatant.witchPlayer ? 0.25 : 1) / (combatant.ring === 'favor' ? 1.2 : 1) - (ARMOR_SETS[combatant.armorSet]?.hpBonus || 0);
     Object.assign(combatant, changes);
     if (combatant.player) {
       this.attackHolds = {};
@@ -423,13 +425,14 @@ export class CombatWorld {
     combatant.visualJump = 0;
     if (changes.armorSet && combatant.player) {
       Object.assign(combatant, equipmentStats(this.progression?.stats() || {
-        maxHp: combatant.maxHp / (combatant.ring === 'favor' ? 1.2 : 1),
+        maxHp: baseHp,
         maxStamina: this.rangedParryState.baseMaxStamina / (combatant.ring === 'favor' ? 1.2 : 1),
-        estusHeal: combatant.estusHeal || 300
+        estusHeal: combatant.estusHeal || PLAYER_BALANCE.estusHeal
       }, combatant.armorSet, combatant.ring));
       this.rangedParryState.baseMaxStamina = combatant.maxStamina;
       combatant.maxStamina *= STAMINA_MULTIPLIER ** this.rangedParryState.stages;
       combatant.poise = combatant.maxPoise;
+      combatant.hp = combatant.maxHp * hpFraction;
     }
     combatant.hp = Math.min(combatant.hp, combatant.maxHp);
     combatant.stamina = Math.min(combatant.stamina, combatant.maxStamina);
@@ -1134,6 +1137,7 @@ export class CombatWorld {
       this.say(attacker.canRiposte === false ? 'パリィ成功 — 隙に通常攻撃' : 'パリィ成功  —  RBで致命');
       return true;
     }
+    const power = incomingAttackPower(attacker, data.ar, critical);
     if (!critical && target.guard && isFrontal && !data.unguardable) {
       const shield = target.twoHand ? {
         cut: 0.65,
@@ -1142,7 +1146,7 @@ export class CombatWorld {
       target.stamina = Math.max(target.player ? 0 : -50, target.stamina - data.staminaDamage * (1 - shield.stability / 100));
       target.regenDelay = target.player ? PLAYER.regenDelay : 0.65;
       if (target.player) this.staminaState.recovering = false;
-      const chipDamage = Math.round(damage(data.ar, target.defense) * (1 - shield.cut));
+      const chipDamage = Math.max(0, Math.round(power * (1 - shield.cut)));
       target.hp = Math.max(0, target.hp - chipDamage);
       const knockbackDirection = forward(attacker.angle);
       const slide = 0.35 * (1 - shield.stability / 100);
@@ -1175,17 +1179,17 @@ export class CombatWorld {
       }
       return true;
     }
-    let amount = damage(data.ar, target.defense);
+    let amount = power;
     if (target.state === 'guardbreak' || target.state === 'parried' && target.canRiposte === false || target.state === 'roll' && target.time >= target.data.invincible) {
       amount *= 1.4;
     }
     if (attacker.buff === 'fire') {
-      amount += damage(45, 75);
+      amount += PLAYER_BALANCE.elementalBonus;
     }
     if (attacker.buff === 'lightning' || attacker.buff === 'magic') {
-      amount += damage(45, 75);
+      amount += PLAYER_BALANCE.elementalBonus;
     }
-    amount = Math.max(1, Math.round(amount));
+    amount = positiveDamage(amount);
     target.hp = Math.max(0, target.hp - amount);
     target.poise -= data.poise;
     target.poiseTimer = 4;
@@ -1222,7 +1226,8 @@ export class CombatWorld {
         target[key + 'Build'] = (target[key + 'Build'] || 0) + 42;
       }
     }
-    if (attacker.buff !== 'none') {
+    if (attacker.type === 'torch') this.emit('element', target, { element: 'fire', sourceType: attacker.type, visualOnly: true });
+    if (attacker.buff && attacker.buff !== 'none') {
       this.emit('element', target, { element: attacker.buff, sourceType: attacker.type, visualOnly: !attacker.player });
     }
     this.emit('hit', target, {

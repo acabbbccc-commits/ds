@@ -1,6 +1,6 @@
 # patch7 — 戦闘ドロップ・炎／毒エンチャント
 
-実行時の実装は `patch7.js` に集約。本体側は `src/main.js` の import と、patch5／patch6 インストール後の `installPatch7(gameContext)` のみ。
+実行時の実装は `patch7.js` に集約。本体側は `src/main.js` の import と、patch6 インストール後の `installPatch7(gameContext)` のみ。
 
 ## 動作
 

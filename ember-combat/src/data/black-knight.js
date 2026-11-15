@@ -1,15 +1,13 @@
 import { legacyExecution } from './legacy-execution.js';
-import {
-  damage,
-  PLAYER
-} from './combat.js';
+import { damage } from './combat.js';
+const REFERENCE_PLAYER_DEFENSE = 118;
 
 function attackPower(hp) {
   let low = 0;
   let high = 2000;
   for (let i = 0; i < 32; i++) {
     const mid = (low + high) / 2;
-    if (damage(mid, PLAYER.defense) < hp) {
+    if (damage(mid, REFERENCE_PLAYER_DEFENSE) < hp) {
       low = mid;
     } else {
       high = mid;

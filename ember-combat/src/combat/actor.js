@@ -1,3 +1,4 @@
+import { PLAYER_BALANCE, statusDamageScale } from '../data/combat-balance.js';
 import { ENEMY_LOADOUTS } from '../data/weapons.js';
 import {
   PLAYER,
@@ -28,7 +29,7 @@ export function actor(type, x, z, options = {}) {
     maxHp: baseStats.hp,
     stamina: isPlayer ? baseStats.stamina : 95,
     maxStamina: isPlayer ? baseStats.stamina : 95,
-    defense: baseStats.defense,
+    estusHeal: isPlayer ? PLAYER_BALANCE.estusHeal : Math.ceil(300 * statusDamageScale(type)),
     poise: baseStats.poise,
     maxPoise: baseStats.poise,
     poiseTimer: 0,
@@ -110,7 +111,7 @@ export function createPlayerForEncounter(options, progression) {
     Object.assign(player, equipmentStats({
       maxHp: PLAYER.hp,
       maxStamina: PLAYER.stamina,
-      estusHeal: 300
+      estusHeal: PLAYER_BALANCE.estusHeal
     }, options.armorSet, player.ring), { armorSet: options.armorSet });
     fillPlayerVitals(player);
   }
@@ -123,5 +124,6 @@ export function applyKnightRegion(combatant, regionId) {
     combatant.hp = combatant.maxHp = region.hp;
     combatant.soulReward = region.souls;
     combatant.region = region.id;
+    combatant.estusHeal = Math.ceil(300 * statusDamageScale(combatant.type, region.id));
   }
 }

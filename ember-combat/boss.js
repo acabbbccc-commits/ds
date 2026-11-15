@@ -455,7 +455,6 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     boss = actor('hollow', 0, -5.8, {
       hp: config.hp,
       maxHp: config.hp,
-      defense: config.defense,
       poise: 9999,
       maxPoise: 9999,
       hasShield: false,

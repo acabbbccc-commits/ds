@@ -70,7 +70,7 @@
     </main>
 
     <div id="hud" hidden>
-      <div class="vitals"><div class="humanity">00</div><div class="vital-bars"><div class="health bar"><div class="trail" id="hp-trail"></div><div class="fill" id="hp-fill"></div></div><div class="stamina bar"><div class="trail" id="stamina-trail"></div><div class="fill" id="stamina-fill"></div></div><div class="vital-meta"><span id="hp-number">594 / 594</span><span id="stance-label">片手持ち</span></div></div></div>
+      <div class="vitals"><div class="humanity">00</div><div class="vital-bars"><div class="health bar"><div class="trail" id="hp-trail"></div><div class="fill" id="hp-fill"></div></div><div class="stamina bar"><div class="trail" id="stamina-trail"></div><div class="fill" id="stamina-fill"></div></div><div class="vital-meta"><span id="hp-number">120 / 120</span><span id="stance-label">片手持ち</span></div></div></div>
       <span id="stamina-buff" hidden>↑</span><div id="status-meters"><div id="status-bleed" hidden><span>出血</span><b><i></i></b></div><div id="status-poison" hidden><span>毒</span><b><i></i></b></div><div id="status-toxic" hidden><span>猛毒</span><b><i></i></b></div></div>
       <div class="arena-caption"><span>01</span> 亡者の中庭 <small>THE UNDEAD COURTYARD</small></div>
       <div id="wave-status" hidden aria-live="polite"></div>
@@ -166,10 +166,10 @@
         <p class="enemy-lab-help">プレビューは攻撃によるダメージなし。実戦は Q / LB ガード、R / LT パリィ、Tab / R3 ロック。Escで一時停止。</p>
       </aside>
       <div id="enemy-stage"><div class="enemy-stage-top"><span id="enemy-stage-label">MODEL PREVIEW</span><span id="enemy-phase">待機</span></div><div class="enemy-playback" id="enemy-playback"><div class="enemy-timeline"><div id="enemy-timeline-bands"></div><input id="enemy-time" type="range" min="0" max="3" step="0.008333333333" value="0" aria-label="モーション再生位置"></div><div class="enemy-playback-buttons"><button id="enemy-pause" aria-pressed="false">一時停止</button><button id="enemy-step">1f進む</button><label><input id="enemy-loop" type="checkbox" checked> ループ</label><output id="enemy-time-label">0.00 / 0.00 秒</output></div><div class="enemy-phase-key"><i></i>予備動作 <i></i>攻撃判定 <i></i>後隙 <span>1f = 1/30秒</span></div></div></div>
-      <aside class="enemy-lab-reference" id="enemy-reference"><span class="eyebrow">REFERENCE / IMPLEMENTATION</span><h3>資料と見比べる</h3><figure><img id="enemy-reference-image" alt="装備別の参照画像"><figcaption id="enemy-reference-caption"></figcaption></figure><p id="enemy-appearance"></p><div class="enemy-reference-move"><h4 id="enemy-move-name"></h4><p id="enemy-move-note"></p><dl id="enemy-move-stats"></dl><p id="enemy-power-note"></p></div><div id="enemy-sources"></div><p class="enemy-source-note">HP・装備・攻撃の特徴はリンク先を照合。3Dと動作時間・リーチは資料をもとに制作した近似です。攻撃力は防御計算前の値。ガイド系の数値は提示値を使用し、原本とは未照合。画像 © FromSoftware / Bandai Namco。</p></aside>
+      <aside class="enemy-lab-reference" id="enemy-reference"><span class="eyebrow">REFERENCE / IMPLEMENTATION</span><h3>資料と見比べる</h3><figure><img id="enemy-reference-image" alt="装備別の参照画像"><figcaption id="enemy-reference-caption"></figcaption></figure><p id="enemy-appearance"></p><div class="enemy-reference-move"><h4 id="enemy-move-name"></h4><p id="enemy-move-note"></p><dl id="enemy-move-stats"></dl><p id="enemy-power-note"></p></div><div id="enemy-sources"></div><p class="enemy-source-note">HP・攻撃力は防御力なし版の換算値。盾の軽減・パリィ判定は維持。3Dと動作時間は資料をもとに制作した近似です。画像 © FromSoftware / Bandai Namco。</p></aside>
     </section>
     <aside id="black-knight-panel" hidden aria-label="黒騎士テスト操作">
-      <div class="knight-heading"><strong>黒騎士 <small>BLACK KNIGHT</small></strong><span>710 HP · 800 SOULS</span></div>
+      <div class="knight-heading"><strong>黒騎士 <small>BLACK KNIGHT</small></strong><span>650 HP · 800 SOULS</span></div>
       <p id="knight-status" aria-live="off"></p>
       <details open><summary>攻撃・再生設定</summary>
         <label for="knight-mode">テスト方法</label><select id="knight-mode"><option value="combat">自由戦闘 / 距離に応じたAI</option><option value="repeat">選択攻撃を反復 / 実際の戦闘判定</option><option value="preview">モーション確認 / 接触判定停止</option></select>

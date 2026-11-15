@@ -201,7 +201,7 @@ test('official rules apply without a patch installation in every encounter mode'
   for (const mode of [undefined, 'wave', 'blackKnight', 'knight']) {
     const world = new CombatWorld({ mode, weapon: 'blackKnightSword' });
     assert.equal(world.player.maxStamina, 140);
-    assert.equal(perform(world).data.ar, 65);
+    assert.equal(perform(world).data.ar, 7);
     assert.equal(Object.hasOwn(world, 'step'), false);
     assert.equal(Object.hasOwn(world, 'spend'), false);
   }

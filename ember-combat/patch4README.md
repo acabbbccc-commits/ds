@@ -22,7 +22,7 @@ patch4.jsは撤去し、魔女プレイヤーをsrc/combat/witch-player.jsへ統
 
 既存のscripts/check-patch4.cjs、check-patch4-wave-timer.cjs、check-patch4-wave-timer-static.cjsは正式APIと新しいDOM IDを使用する。check-witch-audio.cjsで音声も検証する。旧patch4というスクリプト名は検証手順の互換性のため残す。
 
-魔女単体のビルドQAはscripts/witch-regression.cjsを使い、別途追加された実験用patch5の起動処理を検証ビルドだけで除外する。通常のゲーム起動と配布ビルドにはこの除外を適用しない。共通弾幕の発射数、音声回数、敵専用速度、所有配列のリセット、上限と入力はtests/witch-magic.test.jsで検証する。
+魔女単体のビルドQAも通常起動・配布ビルドと同じ正式バランス仕様を使用する。scripts/witch-regression.cjs は互換用のプラグイン名だけを保持し、起動処理を除外しない。共通弾幕の発射数、音声回数、敵専用速度、所有配列のリセット、上限と入力はtests/witch-magic.test.jsで検証する。
 
 ## 現状の適用範囲
 

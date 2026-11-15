@@ -220,7 +220,7 @@ test('landing media are absent and active source never emits the old landing eve
   const files = await readdir(new URL('../sound/', import.meta.url), { recursive: true });
   assert.deepEqual(files.filter(path => /land/i.test(path) && /\.(wav|ogg|mp3|flac|m4a|aac|mkv|mp4|webm)$/i.test(path)), []);
   const roots = ['src/', 'scene/'];
-  const sources = ['boss.js', 'patch5.js', 'test1-patch.js'];
+  const sources = ['boss.js', 'test1-patch.js'];
   for (const root of roots) {
     const paths = await readdir(new URL(`../${root}`, import.meta.url), { recursive: true });
     sources.push(...paths.map(path => path.replaceAll('\\', '/')).filter(path => path.endsWith('.js') && !/(^|\/)(qa|tests|assets|dist|node_modules)\//.test(path)).map(path => root + path));
@@ -369,7 +369,7 @@ test('torch light and heavy attacks and actual impacts play exactly the ordinary
     events.push(...world.drainEvents());
     assert.ok(events.some(e => e.type === 'swing' && e.actorType === 'torch'));
     assert.ok(events.some(e => e.type === 'hit' && e.actorType === 'torch'));
-    assert.equal(events.filter(e => e.type === 'element').length, 0);
+    assert.ok(events.filter(e => e.type === 'element').every(e => e.visualOnly && e.element === 'fire'));
     const actual = allSamplesFixture();
     for (const event of events) actual.sound.play(event);
     const reference = allSamplesFixture();

@@ -10,10 +10,10 @@ const empty = {
   pressed: {},
   held: {}
 };
-test('armor cycles through every set and updates stats without changing item or health', () => {
+test('armor cycles through every set and updates stats while preserving health ratio', () => {
   const w = new CombatWorld();
   const p = w.player;
-  p.hp = 123;
+  p.hp = 60;
   p.stamina = 42;
   for (const id of [
       ...Object.keys(ARMOR_SETS).slice(1),
@@ -21,9 +21,9 @@ test('armor cycles through every set and updates stats without changing item or 
     ]) {
     w.controls(next, 0, 0);
     assert.equal(p.armorSet, id);
-    assert.equal(p.defense, ARMOR_SETS[id].defense);
+    assert.equal(Object.hasOwn(p, 'defense'), false);
     assert.equal(p.load, ARMOR_SETS[id].load);
-    assert.equal(p.hp, 123);
+    assert.equal(p.hp / p.maxHp, 0.5);
     assert.equal(p.stamina, 42);
   }
 });

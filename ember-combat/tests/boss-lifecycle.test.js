@@ -100,14 +100,14 @@ test('the real boss starts through the standard wave button and restores native 
   assert.equal(app.mode, 'title');
 });
 
-test('Eris launches with witch2, 1500 HP and eclipse, survives retry, and switches back to Selene', async context => {
+test('Eris launches with witch2, 500 HP and eclipse, survives retry, and switches back to Selene', async context => {
   const { boss, world, app, doc } = await setupBoss(context);
   assert.equal(doc.getElementById('boss2-mode-button'), boss.erisButton);
   assert.match(boss.erisButton.textContent, /ラスボス2モード/);
   assert.ok(app.enemyPreview.buttons.includes(boss.erisButton));
   boss.erisButton.click();
   assert.equal(boss.config, ERIS_CONFIG);
-  assert.equal(world.enemies[0].hp, 1500);
+  assert.equal(world.enemies[0].hp, 500);
   assert.equal(boss.snapshot().phase, 2);
   assert.equal(world.enemies[0].bossName, '争いの女神 エリス');
   assert.equal(doc.getElementById('boss-hud').children[0].children[0].textContent, ERIS_CONFIG.name);
@@ -132,9 +132,9 @@ test('Eris melee speed is double then quadruple, and AR doubles at half HP', asy
   const { boss, world, app } = await setupBoss(context);
   boss.start('eris');
   const enemy = world.enemies[0];
-  for (const hp of [1500, 751, 750, 300]) {
+  for (const hp of [500, 251, 250, 100]) {
     enemy.hp = hp;
-    const multiplier = hp <= 750 ? 4 : 2;
+    const multiplier = hp <= 250 ? 4 : 2;
     for (const index of [7, 8, 9]) {
       enemy.stamina = enemy.maxStamina;
       boss.forcePattern(index);
@@ -144,7 +144,7 @@ test('Eris melee speed is double then quadruple, and AR doubles at half HP', asy
       assert.equal(enemy.data.windup, pattern.windup / multiplier);
       assert.equal(enemy.data.active, pattern.active / multiplier);
       assert.equal(enemy.data.recovery, pattern.recovery / multiplier);
-      assert.equal(enemy.data.ar, pattern.ar * (hp <= 750 ? 2 : 1));
+      assert.equal(enemy.data.ar, pattern.ar * (hp <= 250 ? 2 : 1));
       enemy.time = enemy.data.windup + enemy.data.active * .5;
       app.scene.update(1 / 120);
       app.scene.scene.updateMatrixWorld(true);
@@ -161,7 +161,7 @@ test('crossing half HP accelerates an in-progress Eris melee without resetting i
   world.ai(enemy, .63);
   enemy.time = .2;
   const duration = enemy.duration;
-  enemy.hp = 750;
+  enemy.hp = 250;
   world.ai(enemy, .001);
   assert.equal(enemy.time, .1);
   assert.equal(enemy.duration, duration / 2);
@@ -174,7 +174,7 @@ test('Eris projectile velocity matches eclipse Selene and magic AR doubles at ha
     app.home();
     boss.start(mode);
     const enemy = world.enemies[0];
-    if (mode === 'selene') enemy.hp = 750;
+    if (mode === 'selene') enemy.hp = 250;
     boss.forcePattern(0);
     const positions = [];
     const root = app.scene.scene.getObjectByName('boss-magic');
@@ -203,11 +203,11 @@ test('Eris projectile velocity matches eclipse Selene and magic AR doubles at ha
   const hits = [];
   world.resolveHit = (source, target, data) => { if (target === world.player) hits.push(data.ar); };
   const enemy = world.enemies[0];
-  for (const hp of [751, 750]) {
+  for (const hp of [251, 250]) {
     enemy.hp = hp;
     boss.forcePattern(3);
     for (let i = 0; i < 264; i++) world.step(1 / 120);
-    assert.ok(hits.includes(BOSS_PATTERNS[3].ar * (hp > 750 ? 1 : 2)));
+    assert.ok(hits.includes(BOSS_PATTERNS[3].ar * (hp > 250 ? 1 : 2)));
   }
 });
 
@@ -251,7 +251,7 @@ test('Eris completes repeated natural attack cycles with bounded threats, includ
     return emit(event, actor, data);
   };
   for (let i = 0; i < 120 * 90; i++) {
-    if (i === 120 * 45) world.enemies[0].hp = 750;
+    if (i === 120 * 45) world.enemies[0].hp = 250;
     world.step(1 / 120);
     if (i % 60 === 0) {
       app.scene.update(.5);

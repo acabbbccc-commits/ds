@@ -261,7 +261,7 @@ test('upgrades affect every combo window and armor swaps do not compound the fav
     assert.deepEqual([
       p.maxHp,
       p.maxStamina
-    ], maxima);
+    ], [maxima[0] + (armorSet === 'havel' ? 180 : 0), maxima[1]]);
   }
   p.stamina = 1000;
   w.startMove(p, 'blackKnight.combo');

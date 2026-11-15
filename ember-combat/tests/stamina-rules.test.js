@@ -31,7 +31,7 @@ test('the four Black Knight light hits are funded at their preparation boundarie
   const execution = player.data;
   assert.equal(player.stamina, 965);
   assert.equal(execution.cost, 140);
-  assert.equal(execution.ar, 65);
+  assert.equal(execution.ar, 7);
   for (let hitIndex = 1; hitIndex < execution.windows.length; hitIndex++) {
     const boundary = execution.windows[hitIndex].poseStart;
     world.updateActor(player, boundary - player.time);

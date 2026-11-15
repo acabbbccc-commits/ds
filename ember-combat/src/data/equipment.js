@@ -1,19 +1,20 @@
+import { PLAYER_BALANCE } from './combat-balance.js';
 export const ARMOR_SETS = {
   knight: {
     label: '騎士の防具一式',
     price: 0,
-    defense: 118,
+    hpBonus: 0,
     poise: 21,
     load: 35,
     regen: 0,
     color: 7897216,
     cloth: 3357502,
-    description: '最初から所持。防御と回避の釣り合いがよい中装。'
+    description: '最初から所持。最大HPの基準となる中装。'
   },
   havel: {
     label: 'ハベルの防具一式',
     price: 5000,
-    defense: 240,
+    hpBonus: PLAYER_BALANCE.havelHpBonus,
     poise: 121,
     load: 110,
     regen: -5,
@@ -81,9 +82,8 @@ export function equipmentStats(base, armorId = 'knight', ring = 'none') {
   const armor = Object.hasOwn(ARMOR_SETS, armorId) ? ARMOR_SETS[armorId] : ARMOR_SETS.knight;
   return {
     ...base,
-    maxHp: Math.round(base.maxHp * (ring === 'favor' ? 1.2 : 1)),
+    maxHp: Math.round((base.maxHp + armor.hpBonus) * (ring === 'favor' ? 1.2 : 1)),
     maxStamina: Math.round(base.maxStamina * (ring === 'favor' ? 1.2 : 1)),
-    defense: armor.defense,
     maxPoise: armor.poise + (ring === 'wolf' ? 40 : 0),
     load: armor.load / (ring === 'havel' ? 1.5 : ring === 'favor' ? 1.2 : 1),
     staminaRegen: armor.regen

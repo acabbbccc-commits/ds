@@ -12,9 +12,9 @@ app.whenReady().then(async () => {
     await win.loadFile(path.join(outDir, 'index.html'));
     console.log(await win.webContents.executeJavaScript("JSON.stringify({error:document.getElementById('error')?.textContent,title:document.title})"));
     const result = await win.webContents.executeJavaScript(`(async () => {
-      for(let i=0;i<100&&!window.__ember?.patch5;i++) await new Promise(r=>setTimeout(r,50));
+      for(let i=0;i<100&&!window.__ember?.world;i++) await new Promise(r=>setTimeout(r,50));
       const e=window.__ember, w=e.world;
-      if(!e.patch5) throw Error('patch5 not installed');
+      if(!e.world) throw Error('game not initialized');
       e.start(); w.aiFrozen=true;
       const p=w.player; p.hp=1;
       w.controls({pressed:{heal:true},held:{},move:{x:0,y:0}},1/120,0);
