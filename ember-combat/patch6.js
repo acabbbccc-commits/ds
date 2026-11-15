@@ -1,3 +1,4 @@
+import { createContinuousCombo } from './patch6_1.js';
 import { MOVES, instantiateMove } from './src/data/moves.js';
 import { WEAPONS, basicMoveId } from './src/data/weapons.js';
 import { facing, forward } from './src/core/math.js';
@@ -9,16 +10,19 @@ export const PATCH6_COMBO = Object.freeze({
   segmentSeconds: 0.5,
   finisherSeconds: 1,
   strikeSeconds: 0.5,
+  postComboInvulnerabilitySeconds: 1.5,
   splashRadius: 5,
   splashDamageRatio: 1
 });
+
+export const PATCH6_CUE_OFFSETS = Object.freeze({ light: 0, heavy: 0 });
 
 const buttons = ['light', 'heavy'];
 const label = button => button === 'light' ? 'R1' : 'R2';
 const countSuccesses = session => session.results.filter(result => result === true).length;
 const formatDamage = amount => Math.round(amount).toLocaleString();
 
-export function createComboGauge(doc) {
+export function createComboGauge(doc, input = null) {
   if (!doc?.getElementById('hud')) return null;
   const element = (tag, attributes = {}, text) => {
     const node = tag === 'svg' || tag === 'path' || tag === 'text' ?
@@ -41,25 +45,38 @@ export function createComboGauge(doc) {
     svg.append(tick);
     return tick;
   });
-  const segments = Array.from({ length: 3 }, (_, i) => {
+  let segments = [];
+  function rebuildSegments(count) {
+    for (const segment of segments) { for (const tick of segment.ticks) tick.remove(); segment.divider.remove(); segment.text.remove(); }
+    segments = Array.from({ length: count }, (_, i) => {
     const ticks = Array.from({ length: 32 }, (_, j) => {
-      const start = i / 3 + j / 96 + 0.0025;
-      const path = element('path', { d: arc(94, start, start + 0.0054), class: 'patch6-segment' });
+      const start = i / count + (j + 0.18) / (count * 32);
+      const path = element('path', { d: arc(94, start, start + 0.64 / (count * 32)), class: 'patch6-segment' });
       svg.append(path);
       return path;
     });
-    const [x, y] = point(94, (i + 0.5) / 3);
+    const [x, y] = point(94, (i + 0.5) / count);
+    const divider = element('path', { d: `M ${point(81, i / count)} L ${point(107, i / count)}`,
+      class: 'patch6-divider', 'vector-effect': 'non-scaling-stroke' });
     const text = element('text', { x, y: y + 5, 'text-anchor': 'middle', class: 'patch6-button' });
-    svg.append(text);
-    return { ticks, text };
-  });
+    svg.append(divider, text);
+    return { ticks, divider, text };
+    });
+  }
+  rebuildSegments(3);
   const copy = element('div', { class: 'patch6-copy' });
   const title = element('strong');
   const detail = element('span');
+  const finisherKey = element('kbd', { class: 'patch6-finisher-key' });
+  finisherKey.id = 'patch6-finisher-key';
+  finisherKey.hidden = true;
   const time = element('small');
+  const status = element('small', { class: 'patch6-combo-status' });
+  status.id = 'patch6-combo-status';
+  status.hidden = true;
   const total = element('div', { class: 'patch6-running-total' });
   const hint = element('div', { class: 'patch6-hint' }, '上から時計回り · R1 / J・R2 / K · 移動・見送り可');
-  copy.append(title, detail, time);
+  copy.append(title, finisherKey, detail, status, time);
   gauge.append(svg, copy, total, hint);
   doc.getElementById('hud').append(gauge);
   const styles = element('style');
@@ -71,15 +88,24 @@ export function createComboGauge(doc) {
     .patch6-outer{fill:none;stroke:#f4b955;stroke-width:7;filter:drop-shadow(0 0 4px #fcae38)}
     .patch6-outer.elapsed{opacity:.08;filter:none}
     .patch6-segment{fill:none;stroke:#8251a3;stroke-width:11;opacity:.9;filter:drop-shadow(0 0 3px #bd80ef) drop-shadow(0 0 6px #975ee0)}
-    .patch6-segment.active{stroke:#efc274;filter:drop-shadow(0 0 6px #efb453)}
-    .patch6-segment.success{stroke:#52cfa9}
-    .patch6-segment.failed{stroke:#a64259;opacity:.5}
+    .patch6-segment.r1{stroke:#4cbaff;filter:drop-shadow(0 0 3px #258dff) drop-shadow(0 0 6px #258dff)}
+    .patch6-segment.r2{stroke:#ff6375;filter:drop-shadow(0 0 3px #f13655) drop-shadow(0 0 6px #f13655)}
+    .patch6-segment.active{stroke-width:14;opacity:1}
+    .patch6-segment.success{opacity:1;stroke-width:13}
+    .patch6-segment.failed{opacity:.3}
+    .patch6-button.r1{fill:#9cddff}.patch6-button.r2{fill:#ffacb7}
     .patch6-segment.elapsed{opacity:0;filter:none}
+    .patch6-divider{fill:none;stroke:#eee9d9;stroke-width:1;opacity:.85;filter:drop-shadow(0 0 2px #000)}
     .patch6-button{fill:#fff5d8;font:700 17px sans-serif;paint-order:stroke;stroke:#21131f;stroke-width:3px}
     .patch6-copy{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center}
     .patch6-copy strong{font-size:18px;letter-spacing:2px}
     .patch6-copy span{font-size:17px;font-weight:700}
+    .patch6-copy .patch6-combo-status{font-size:11px;line-height:1.35;letter-spacing:1px;color:#f5d58c;white-space:pre-line}
+    .patch6-combo-status[hidden]{display:none}
     .patch6-copy small{font-size:12px;color:#ead2a7}
+    .patch6-finisher-key{display:block;min-width:56px;padding:3px 10px;border:2px solid #7bcaff;border-radius:8px;background:#102538e8;color:#bce8ff;font:700 32px sans-serif;box-shadow:0 0 14px #258dff88;text-shadow:0 0 8px #258dff}
+    .patch6-finisher-key[hidden]{display:none}
+    .patch6-copy.finisher span{font-size:14px;color:#bce8ff}
     .patch6-running-total{position:absolute;top:100%;width:100%;text-align:center;font-size:18px;color:#ffe4a1;white-space:nowrap}
     .patch6-hint{position:absolute;top:calc(100% + 30px);left:50%;transform:translateX(-50%);text-align:center;font-size:11px;color:#e2d2bd;white-space:nowrap}
     .damage-number.patch6-total{color:#ffe7a8;font-size:28px;white-space:nowrap;text-shadow:0 2px 5px #000,0 0 10px #e3a83c}
@@ -91,26 +117,44 @@ export function createComboGauge(doc) {
     update(session, config, active) {
       gauge.hidden = !active || !session;
       if (gauge.hidden) return;
+      const count = session.sequence.length;
+      const gamepad = input?.pad?.connected === true;
+      const buttonLabel = button => gamepad ? label(button) : button === 'light' ? 'J' : 'K';
+      const segmentSeconds = session.segmentSeconds || config.segmentSeconds;
+      if (segments.length !== count) rebuildSegments(count);
       const preview = session.phase === 'preview';
       const selecting = session.phase === 'segments';
       const finisher = session.phase === 'finisher';
+      finisherKey.hidden = !finisher;
+      finisherKey.textContent = buttonLabel('light');
+      copy.setAttribute('class', `patch6-copy${finisher ? ' finisher' : ''}`);
+      hint.textContent = gamepad ? '上から時計回り · R1・R2 · 移動・見送り可' : '上から時計回り · J・Kキー · 移動・見送り可';
       const remaining = preview ? config.previewSeconds - session.elapsed : selecting ?
-        config.previewSeconds + (session.index + 1) * config.segmentSeconds - session.elapsed :
-        config.previewSeconds + 3 * config.segmentSeconds + config.finisherSeconds - session.elapsed;
+        config.previewSeconds + (session.index + 1) * segmentSeconds - session.elapsed :
+        config.previewSeconds + count * segmentSeconds + config.finisherSeconds - session.elapsed;
       const progress = preview ? session.elapsed / config.previewSeconds : 1;
       for (let i = 0; i < outer.length; i++) outer[i].setAttribute('class', `patch6-outer${i / outer.length < progress ? ' elapsed' : ''}`);
       for (let i = 0; i < segments.length; i++) {
         const result = session.results[i];
         const state = result === true ? 'success' : result === false ? 'failed' : selecting && session.index === i ? 'active' : '';
-        const consumed = Math.max(0, Math.min(1, (session.elapsed - config.previewSeconds - i * config.segmentSeconds) / config.segmentSeconds));
-        segments[i].ticks.forEach((tick, j) => tick.setAttribute('class', `patch6-segment ${state}${j / 32 < consumed ? ' elapsed' : ''}`));
-        segments[i].text.textContent = `${i + 1} ${label(session.sequence[i])}${result === true ? ' ✓' : result === false ? ' ×' : ''}`;
+        const consumed = Math.max(0, Math.min(1, (session.elapsed - config.previewSeconds - i * segmentSeconds) / segmentSeconds));
+        const color = session.sequence[i] === 'light' ? 'r1' : 'r2';
+        segments[i].text.setAttribute('class', `patch6-button ${color}`);
+        segments[i].ticks.forEach((tick, j) => tick.setAttribute('class', `patch6-segment ${color} ${state}${j / 32 < consumed ? ' elapsed' : ''}`));
+        segments[i].text.textContent = `${i + 1} ${buttonLabel(session.sequence[i])}${result === true ? ' ✓' : result === false ? ' ×' : ''}`;
       }
-      title.textContent = preview ? 'コンボ準備' : selecting ? `入力 ${session.index + 1} / 3` : finisher ? '最後の一撃' : '連撃コンボ';
-      detail.textContent = preview ? session.sequence.map(label).join(' → ') : selecting ? `${label(session.sequence[session.index])} を押す` :
-        finisher ? `R1 · ${countSuccesses(session)} / 3 成功` : `${session.strike} / ${session.hits} HIT`;
+      title.textContent = preview ? count > 3 ? `${count}連撃準備` : 'コンボ準備' : selecting ? `入力 ${session.index + 1} / ${count}` : finisher ? '最後の一撃' : '連撃コンボ';
+      detail.textContent = preview ? count > 3 ? '表示順に入力する' : session.sequence.map(buttonLabel).join(' → ') : selecting ? `${buttonLabel(session.sequence[session.index])} を押す` :
+        finisher ? 'を押して致命の一撃' : `${session.strike} / ${session.hits} HIT`;
       time.textContent = session.phase === 'executing' ? '無敵' : selecting ?
-        `表示通りに入力 · ${Math.max(0, remaining).toFixed(1)} 秒` : `${Math.max(0, remaining).toFixed(1)} 秒 · 無敵`;
+        `表示通りに入力 · ${Math.max(0, remaining).toFixed(1)} 秒` : finisher ?
+        `残り ${Math.max(0, remaining).toFixed(1)} 秒 · ${countSuccesses(session)}/${count} 成功` : `${Math.max(0, remaining).toFixed(1)} 秒 · 無敵`;
+      const perfected = session.phase === 'executing' && session.results.length === count + 1 && session.results.every(result => result === true);
+      const messages = [];
+      if (perfected || preview && count > 3) messages.push('コンボ成功');
+      if (count > 3) messages.push('連続コンボ発動');
+      status.textContent = messages.join('\n');
+      status.hidden = messages.length === 0;
       const damage = session.totals.get(session.target)?.damage || 0;
       total.textContent = session.phase === 'executing' ? `累計 ${formatDamage(damage)}` : '';
     },
@@ -124,15 +168,19 @@ export function installPatch6(context, options = {}) {
   let comboSource = null;
   const config = { ...PATCH6_COMBO, ...options };
   const random = options.random || Math.random;
-  for (const key of ['previewSeconds', 'segmentSeconds', 'finisherSeconds', 'strikeSeconds']) {
+  const continuous = createContinuousCombo({ radius: config.splashRadius, enabled: options.continuousCombos !== false });
+  for (const key of ['previewSeconds', 'segmentSeconds', 'finisherSeconds', 'strikeSeconds', 'postComboInvulnerabilitySeconds']) {
     if (!Number.isFinite(config[key]) || config[key] <= 0) throw new RangeError(`Invalid combo timing: ${key}`);
   }
   for (const key of ['splashRadius', 'splashDamageRatio']) {
     if (!Number.isFinite(config[key]) || config[key] < 0) throw new RangeError(`Invalid combo area setting: ${key}`);
   }
-  const presentation = createComboGauge(context.document || globalThis.document);
+  const presentation = createComboGauge(context.document || globalThis.document, context.input);
   const layers = [];
   let session = null;
+  let transitioningPlayer = null;
+  let recoveryPlayer = null, recoveryUntil = 0;
+  let parryForecastDepth = 0;
   let startingStrike = false;
   let resolving = null;
   let parrySource = null;
@@ -142,9 +190,15 @@ export function installPatch6(context, options = {}) {
   const layer = (target, method, implementation) => {
     if (typeof target?.[method] === 'function') layers.push(installMethodLayer(target, method, implementation));
   };
-  const inputDuration = () => config.previewSeconds + 3 * config.segmentSeconds + config.finisherSeconds;
+  const inputDuration = () => config.previewSeconds + (session?.sequence.length || 3) * (session?.segmentSeconds || config.segmentSeconds) + config.finisherSeconds;
   const ownsSession = () => session && session.player === world.player && session.player.hp > 0 && world.enemies.includes(session.target);
   const clearAttackInput = () => { world.buffer = null; world.attackHolds = {}; };
+  const grantRecovery = player => {
+    if (installed && player === world.player && player.hp > 0) {
+      recoveryPlayer = player;
+      recoveryUntil = world.clock + config.postComboInvulnerabilitySeconds;
+    }
+  };
   const releaseTarget = current => {
     if (current.target.hp <= 0) return;
     if (current.target.state === 'parried' && current.target.data.parriedBy === current.player.id) {
@@ -154,34 +208,55 @@ export function installPatch6(context, options = {}) {
   function finish(reason = 'complete', showTotals = true) {
     if (!session) return;
     const current = session;
-    session = null;
-    resolving = null;
-    if (current.player.state === 'attack' && current.player.data.comboExecution ||
-      current.player.state === 'critical' && current.player.data.target === current.target) world.setState(current.player, 'idle');
-    releaseTarget(current);
-    clearAttackInput();
-    if (showTotals) {
+    if (installed && reason === 'complete' && current.phase === 'executing' && current.hits > 0 && current.player.hp > 0) {
+      grantRecovery(current.player);
+    }
+    const previousTransition = transitioningPlayer;
+    if (reason === 'complete' && current.player === world.player && current.player.hp > 0) transitioningPlayer = current.player;
+    try {
+      session = null;
+      resolving = null;
+      if (current.player.state === 'attack' && current.player.data.comboExecution ||
+        current.player.state === 'critical' && current.player.data.target === current.target) world.setState(current.player, 'idle');
+      releaseTarget(current);
+      clearAttackInput();
+      if (showTotals) {
+        for (const [target, total] of current.totals) {
+          world.emit('comboTotal', target, { damage: total.damage, hits: total.hits, from: current.player.id, reason });
+        }
+        world.emit('comboEnd', current.player, { successes: countSuccesses(current), reason });
+      }
       for (const [target, total] of current.totals) {
-        world.emit('comboTotal', target, { damage: total.damage, hits: total.hits, from: current.player.id, reason });
+        if (total.lethal && world.enemies.includes(target) && target.state !== 'dead') {
+          target.hp = 0;
+          world.kill(target, true);
+        }
       }
-      world.emit('comboEnd', current.player, { successes: countSuccesses(current), reason });
-    }
-    for (const [target, total] of current.totals) {
-      if (total.lethal && world.enemies.includes(target) && target.state !== 'dead') {
-        target.hp = 0;
-        world.kill(target, true);
+      stopComboSound();
+      presentation?.update(null, config, false);
+      const continuation = installed && continuous.next(current, world, reason);
+      if (continuation) {
+        world.emit('comboStreak', current.player, { segments: continuation.segments });
+        begin(continuation.target, continuation.segments, continuation.inputSeconds);
       }
+    } finally {
+      transitioningPlayer = previousTransition;
     }
-    stopComboSound();
-    presentation?.update(null, config, false);
   }
-  function begin(target) {
+
+  function begin(target, segments = 3, inputSeconds = null) {
     finish('replaced');
+    if (segments > 3) {
+      startingStrike = true;
+      try { world.setState(target, 'parried', 2.6, { parriedBy: world.player.id }); }
+      finally { startingStrike = false; }
+    }
     session = {
       player: world.player, target, originalDuration: target.duration,
-      phase: 'preview', elapsed: 0, index: 0,
-      sequence: Array.from({ length: 3 }, () => random() < 0.5 ? 'light' : 'heavy'),
-      results: [null, null, null, null], totals: new Map(), strike: 0, hits: 0
+      phase: 'preview', elapsed: 0, index: 0, demonstrationIndex: 0,
+      segmentSeconds: inputSeconds === null ? config.segmentSeconds : inputSeconds / segments,
+      sequence: Array.from({ length: segments }, () => random() < 0.5 ? 'light' : 'heavy'),
+      results: Array(segments + 1).fill(null), totals: new Map(), strike: 0, hits: 0
     };
     target.duration = Math.max(target.duration, target.time + inputDuration() + 0.15);
     clearAttackInput();
@@ -191,7 +266,7 @@ export function installPatch6(context, options = {}) {
     if (!ownsSession() || session.target.hp <= 0 || world.finished) { finish('interrupted'); return; }
     if (session.strike >= session.hits) { finish(); return; }
     const p = session.player;
-    if (session.hits === 4 && session.strike === 3) {
+    if (session.hits === session.sequence.length + 1 && session.strike === session.sequence.length) {
       session.strike++;
       session.finalCritical = true;
       world.setState(p, 'idle');
@@ -225,10 +300,13 @@ export function installPatch6(context, options = {}) {
       const data = instantiateMove(MOVES[moveId], player);
       return { data, duration: data.windows?.length > 1 ? data.duration : config.strikeSeconds };
     });
-    session.normalDuration = session.plans.slice(0, session.hits === 4 ? 3 : session.hits).reduce((sum, plan) => sum + plan.duration, 0);
+    session.normalDuration = session.plans.slice(0, session.hits === session.sequence.length + 1 ? session.sequence.length : session.hits).reduce((sum, plan) => sum + plan.duration, 0);
     session.phase = 'executing';
     session.cameraAction = { target: session.target, kind: 'riposte' };
     session.executionStarted = world.clock;
+    if (session.results.length === session.sequence.length + 1 && session.results.every(result => result === true)) {
+      world.emit('comboSuccess', session.player, { segments: session.sequence.length });
+    }
     clearAttackInput();
     const p = session.player, target = session.target;
     const dir = forward(target.angle), spacing = WEAPONS[p.weapon].criticalSpacing;
@@ -257,24 +335,33 @@ export function installPatch6(context, options = {}) {
 
   function advanceInput(dt, pressed) {
     session.elapsed += dt;
+    const count = session.sequence.length;
+    while (session.demonstrationIndex < count && session.elapsed + 1e-8 >=
+      config.previewSeconds * (session.demonstrationIndex + 0.5) / count) {
+      const index = session.demonstrationIndex++;
+      world.emit('comboCue', session.player, { button: session.sequence[index], index, demonstration: true });
+    }
     if (session.elapsed + 1e-8 < config.previewSeconds) return;
     const inputTime = Math.max(0, session.elapsed - config.previewSeconds);
-    const index = Math.min(3, Math.floor((inputTime + 1e-8) / config.segmentSeconds));
+    const index = Math.min(count, Math.floor((inputTime + 1e-8) / session.segmentSeconds));
     for (let i = 0; i < index; i++) if (session.results[i] === null) session.results[i] = false;
     session.index = index;
-    session.phase = index < 3 ? 'segments' : 'finisher';
+    session.phase = index < count ? 'segments' : 'finisher';
     if (session.elapsed + 1e-8 >= inputDuration()) {
-      session.results[3] = false;
+      session.results[count] = false;
       execute();
       return;
     }
     const light = !!pressed.light, heavy = !!pressed.heavy;
-    if (index < 3 && session.results[index] === null && (light || heavy)) {
+    for (const button of buttons) {
+      if (index < count && pressed[button]) world.emit('comboCue', session.player, { button, index, demonstration: false });
+    }
+    if (index < count && session.results[index] === null && (light || heavy)) {
       session.results[index] = light !== heavy && !!pressed[session.sequence[index]];
       world.emit('comboInput', session.player, { index, success: session.results[index] });
-    } else if (index === 3 && light && !heavy) {
-      session.results[3] = true;
-      world.emit('comboInput', session.player, { index: 3, success: true });
+    } else if (index === count && light && !heavy) {
+      session.results[count] = true;
+      world.emit('comboInput', session.player, { index: count, success: true });
       execute();
     }
   }
@@ -331,7 +418,13 @@ export function installPatch6(context, options = {}) {
     return next.call(this, message, ...args);
   });
   layer(world, 'invulnerable', next => function(actor, ...args) {
-    return !!(ownsSession() && actor === session.player) || next.call(this, actor, ...args);
+    return !!(actor === this.player && actor.hp > 0 && (session?.player === actor || transitioningPlayer === actor ||
+      recoveryPlayer === actor && this.clock < recoveryUntil && parryForecastDepth === 0)) || next.call(this, actor, ...args);
+  });
+  layer(hud?.parryGauge, 'update', next => function(...args) {
+    parryForecastDepth++;
+    try { return next.apply(this, args); }
+    finally { parryForecastDepth--; }
   });
   layer(world, 'emit', next => function(type, actor, extra = {}) {
     if (type === 'parry' && actor === this.player && extra.ranged && parrySource?.hp > 0 &&
@@ -352,6 +445,13 @@ export function installPatch6(context, options = {}) {
       if (total) total.lethal = true;
       actor.hp = 1;
       return;
+    }
+    const current = session;
+    if (current && actor === current.target && actor.hp <= 0) {
+      grantRecovery(current.player);
+      const result = next.call(this, actor, ...args);
+      if (session === current) finish('targetDied');
+      return result;
     }
     return next.call(this, actor, ...args);
   });
@@ -503,6 +603,10 @@ export function installPatch6(context, options = {}) {
     if (comboSource) { try { comboSource.stop(); } catch {} comboSource.disconnect(); comboSource = null; }
   };
   layer(sound, 'play', next => function(event) {
+    if (event.type === 'comboCue') {
+      if (buttons.includes(event.button)) this.playSample(`combo:${event.button}`, PATCH6_CUE_OFFSETS[event.button]);
+      return;
+    }
     if (!event.combo || event.type !== 'hit') return next.call(this, event);
     if (event.comboSplash) return;
     stopComboSound();
@@ -518,6 +622,8 @@ export function installPatch6(context, options = {}) {
       config.strikeSeconds * (event.comboIndex === event.comboHits ? 0.55 : 1)));
   });
   layer(world, 'reset', next => function(...args) {
+    recoveryPlayer = null;
+    recoveryUntil = 0;
     finish('reset', false);
     return next.apply(this, args);
   });
@@ -547,11 +653,13 @@ export function installPatch6(context, options = {}) {
     return next.apply(this, args);
   });
   const api = {
-    config, presentation,
+    config, presentation, continuous,
     get session() { return session; },
     uninstall() {
       if (!installed) return;
       installed = false;
+      recoveryPlayer = null;
+      recoveryUntil = 0;
       finish('uninstalled');
       stopComboSound();
       for (const remove of poseLayers) remove();

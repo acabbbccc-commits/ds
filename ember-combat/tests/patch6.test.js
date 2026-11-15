@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ParryGauge } from '../src/ui/parry-gauge.js';
 import { Rig } from '../src/render/rig.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { CombatWorld } from '../src/combat/world.js';
@@ -17,7 +18,7 @@ function fixture(options = {}, sceneFactory = null) {
   if (sceneFactory) context.scene = sceneFactory(world);
   const values = [0.1, 0.9, 0.1];
   let index = 0;
-  const patch = installPatch6(context, { random: () => values[index++ % values.length], ...options });
+  const patch = installPatch6(context, { continuousCombos: false, random: () => values[index++ % values.length], ...options });
   const player = world.player;
   const [target, near, far] = world.enemies;
   world.aiFrozen = true;
@@ -139,6 +140,10 @@ test('the player is invulnerable during selection, travel, all strikes and recov
     f.world.step(DT, empty, 0);
   }
   assert.equal(f.player.hp, hp);
+  assert.equal(f.world.invulnerable(f.player), true);
+  f.advance(1.4);
+  assert.equal(f.world.hit(f.near, f.player, hit), false);
+  f.advance(0.11);
   assert.equal(f.world.invulnerable(f.player), false);
   assert.equal(f.world.hit(f.near, f.player, hit), true);
 });
@@ -239,9 +244,9 @@ test('the gauge shows both rings and three labelled sectors, then hides on pause
   const gauge = doc.getElementById('patch6-combo-gauge');
   assert.equal(gauge.hidden, false);
   assert.equal(gauge.children[0].children.filter(child => child.attributes.class === 'patch6-outer').length, 96);
-  assert.ok(gauge.textContent.includes('1 R2'));
-  assert.ok(gauge.textContent.includes('2 R2'));
-  assert.ok(gauge.textContent.includes('3 R2'));
+  assert.ok(gauge.textContent.includes('1 K'));
+  assert.ok(gauge.textContent.includes('2 K'));
+  assert.ok(gauge.textContent.includes('3 K'));
   hud.update(DT, world, null, false);
   assert.equal(gauge.hidden, true);
   patch.uninstall();
@@ -299,7 +304,7 @@ test('combo camera calls the same critical camera path while preserving the real
   const cameraRig = { event(event, world) { this.impactAction = world.player.data; this.impactAge = 0; }, impactAge: 0, update() { throw Error('normal camera must be bypassed'); },
     updateCritical(view) { views.push(view); impacts.push({ critical: view.player.state === 'critical', active: this.impactAction === view.player.data }); } };
   f.context.scene = { cameraRig };
-  const patch = installPatch6(f.context, { random: () => 0.9 });
+  const patch = installPatch6(f.context, { continuousCombos: false, random: () => 0.9 });
   f.world.setState(f.target, 'parried', 2.6, { parriedBy: f.player.id });
   patch.session.results = [true,true,true,null];
   patch.session.elapsed = 3.05;
@@ -396,4 +401,84 @@ test('full success preserves all black knight R1 stages before the final critica
   assert.equal(events.filter(e => e.type === 'hit' && e.id === f.target.id).length, 10);
   assert.equal(events.filter(e => e.type === 'criticalStart').length, 1);
   assert.ok(f.world.clock - started >= normal + 2.25 - DT);
+});
+
+
+test('partial combos receive exactly 1.5 seconds of post-motion protection and reset clears it', () => {
+  const f=fixture();
+  f.select([true,false,false]);
+  f.finish();
+  assert.equal(f.world.invulnerable(f.player),true);
+  const ended=f.world.clock;
+  f.world.clock=ended+1.5-1e-6;
+  assert.equal(f.world.invulnerable(f.player),true);
+  f.world.clock=ended+1.5;
+  assert.equal(f.world.invulnerable(f.player),false);
+  const g=fixture();g.select();g.finish();
+  assert.equal(g.world.invulnerable(g.player),true);
+  g.world.reset({encounter:'soldier'});
+  assert.equal(g.world.invulnerable(g.world.player),false);
+  const h=fixture();h.select();h.finish();h.patch.uninstall();
+  assert.equal(h.world.invulnerable(h.player),false);
+});
+
+
+test('target DoT death during preparation, normal strikes or the critical motion grants 1.5 seconds of protection', () => {
+  for (const phase of ['preview','attack','critical']) for (const status of ['poison','toxic']) {
+    const f=fixture();
+    if(phase!=='preview')f.select();
+    if(phase==='critical')f.advance(1.55);
+    assert.equal(phase==='preview'?f.patch.session.phase:f.player.state,phase);
+    f.world.drainEvents();
+    f.target.hp=.00001;
+    f.target[status]=1;
+    f.world.step(DT,empty,0);
+    const died=f.world.clock;
+    assert.equal(f.target.hp,0);
+    assert.equal(f.target.state,'dead');
+    assert.equal(f.patch.session,null);
+    assert.equal(f.player.state,'idle');
+    assert.equal(f.world.invulnerable(f.player),true);
+    assert.equal(f.world.hit(f.near,f.player,hit),false);
+    const events=f.world.drainEvents();
+    assert.equal(events.filter(e=>e.type==='death'&&e.id===f.target.id).length,1);
+    assert.equal(events.filter(e=>e.type==='comboEnd'&&e.reason==='targetDied').length,1);
+    f.world.clock=died+1.5-1e-6;
+    assert.equal(f.world.invulnerable(f.player),true);
+    f.world.clock=died+1.5;
+    assert.equal(f.world.invulnerable(f.player),false);
+    assert.equal(f.world.hit(f.near,f.player,hit),true);
+  }
+});
+
+
+test('parry gauge forecasts the next attack during post-combo invulnerability without removing protection', () => {
+  const f=fixture();f.patch.uninstall();
+  const gauge={el:{hidden:true,dataset:{},classList:{toggle(){}}},options:{parryGauge:true},
+    label:{},hint:{},pointer:{setAttribute(){}},segments:Array.from({length:96},()=>({setAttribute(){}})),
+    hide:ParryGauge.prototype.hide,update:ParryGauge.prototype.update};
+  const hud={parryGauge:gauge,update(dt,world,scene,active){gauge.update(world,active);}};
+  f.context.hud=hud;
+  const patch=installPatch6(f.context,{continuousCombos:false});
+  f.world.setState(f.target,'parried',2.6,{parriedBy:f.player.id});
+  patch.session.results=[true,true,true,true];patch.session.elapsed=3.03;
+  f.world.step(DT,{...empty,pressed:{light:true}},0);
+  for(let i=0;patch.session;i++){assert.ok(i<1000);f.world.step(DT,empty,0);}
+  Object.assign(f.near,{x:f.player.x,z:f.player.z+1.5,y:0,angle:Math.PI,weapon:'sword'});
+  f.world.setState(f.near,'idle');
+  assert.equal(f.world.startAttack(f.near,'light'),true);
+  assert.equal(f.world.invulnerable(f.player),true);
+  hud.update(DT,f.world,null,true);
+  assert.equal(gauge.el.hidden,false);
+  const hp=f.player.hp;
+  assert.equal(f.world.hit(f.near,f.player,hit),false);
+  assert.equal(f.player.hp,hp);
+  assert.equal(f.world.invulnerable(f.player),true);
+  gauge.options.parryGauge=false;hud.update(DT,f.world,null,true);
+  assert.equal(gauge.el.hidden,true);
+  gauge.options.parryGauge=true;hud.update(DT,f.world,null,false);
+  assert.equal(gauge.el.hidden,true);
+  f.world.setState(f.player,'roll',.6,{invincible:.3});
+  hud.update(DT,f.world,null,true);
+  assert.equal(gauge.el.hidden,true);
 });

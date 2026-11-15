@@ -49,6 +49,7 @@ async function run() {
     window.requestAnimationFrame = () => 0;
     Object.defineProperty(navigator, 'getGamepads', {value: () => [], writable: true});
     const c = window.__ember;
+    c.patch6.continuous.enabled = false;
     c.start();
     const w = c.world;
     w.reset({encounter:'group',weapon:'sword'});
@@ -100,8 +101,15 @@ async function run() {
       assert.equal(snapshot.hp, 9999);
       assert.equal(snapshot.state, 'idle');
       await screenshot('finisher');
+      assert.equal(await js('document.getElementById("patch6-finisher-key").textContent'), 'J');
+      assert.equal(await js('document.getElementById("patch6-finisher-key").hidden'), false);
+      await js('window.__ember.input.pad={connected:true,index:0,id:"Preview QA"};void 0');
+      await screenshot('finisher-gamepad');
+      assert.equal(await js('document.getElementById("patch6-finisher-key").textContent'), 'R1');
+      await js('window.__ember.input.pad=null;void 0');
       await js(`(() => {
         const c=window.__ember;
+        c.input.clear();
         const pad={connected:true,index:0,id:'Combo QA',mapping:'standard',axes:[0,0,0,0],buttons:Array.from({length:16},(_,i)=>({pressed:i===5,value:i===5?1:0}))};
         navigator.getGamepads=()=>[pad];
         window.patch6Step(c.input.poll());
@@ -114,6 +122,8 @@ async function run() {
   }
   await js(`(() => {for(let i=0;i<140;i++)window.patch6Step();})()`);
   await screenshot('strike');
+  assert.equal(await js('document.getElementById("patch6-combo-status").hidden'), false);
+  assert.ok(await js('document.getElementById("patch6-combo-status").textContent.includes("コンボ成功")'));
   await js(`(() => {for(let i=0;i<120;i++)window.patch6Step();})()`);
   assert.equal(await js('window.__ember.world.player.state'), 'critical');
   await screenshot('critical-finisher');
@@ -237,9 +247,87 @@ async function run() {
     }
     return rows;
   })()`);
+  await js(`(() => {
+    const c=window.__ember,w=c.world;
+    c.patch6.continuous.enabled=true;
+    w.reset({encounter:'group',weapon:'sword'});w.aiFrozen=true;
+    const p=w.player,[target,near,far]=w.enemies;
+    Object.assign(p,{x:0,y:0,z:0,angle:0});
+    Object.assign(target,{x:0,y:0,z:2,angle:Math.PI,hp:999999,maxHp:999999});
+    Object.assign(near,{x:9,z:9});Object.assign(far,{x:-9,z:-9});
+    c.scene.bind(w);c.hud.reset(w);window.patch6Events=[];
+    w.setState(target,'parried',2.6,{parriedBy:p.id});
+  })()`);
+  const chain=[];
+  for(const count of [3,4,5]) {
+    const gauge = await js(`(() => {
+      const c=window.__ember,current=c.patch6.session;
+      if(current.sequence.length!==${count})throw Error('Wrong continuation length');
+      current.sequence=Array.from({length:${count}},(_,i)=>i%2?'heavy':'light');
+      c.hud.update(0,c.world,c.scene,true);
+      return {segments:document.querySelectorAll('#patch6-combo-gauge .patch6-button').length,
+        seconds:current.segmentSeconds,blue:getComputedStyle(document.querySelector('.patch6-segment.r1')).stroke,
+        red:getComputedStyle(document.querySelector('.patch6-segment.r2')).stroke};
+    })()`);
+    assert.equal(gauge.segments,count);
+    assert.equal(gauge.seconds,1.5/count);
+    assert.equal(gauge.blue,'rgb(76, 186, 255)');
+    assert.equal(gauge.red,'rgb(255, 99, 117)');
+    if(count>3) {
+      assert.equal(await js('document.getElementById("patch6-combo-status").hidden'),false);
+      assert.ok(await js('document.getElementById("patch6-combo-status").textContent.includes("連続コンボ発動")'));
+    }
+    await screenshot('continuous-'+count);
+    const row=await js(`(() => {
+      const c=window.__ember,current=c.patch6.session,start=window.patch6Events.length;
+      for(let i=0;i<current.sequence.length;i++) {
+        window.patch6Until(1.5+i*current.segmentSeconds+.03);
+        window.patch6Step({move:{x:0,y:0},pressed:{[current.sequence[i]]:true},held:{},released:{}});
+      }
+      window.patch6Until(3.03);
+      window.patch6Step({move:{x:0,y:0},pressed:{light:true},held:{},released:{}});
+      for(let i=0;c.patch6.session===current;i++) {
+        if(i>2500)throw Error('Continuation timeout');window.patch6Step();
+        if(i%2===0)c.scene.update(1/60,c.world.clock,{move:{x:0,y:0},camera:{x:0,y:0}},false);
+      }
+      const events=window.patch6Events.slice(start);
+      return {normal:events.filter(e=>e.type==='attackStart'&&e.combo).length,
+        critical:events.filter(e=>e.type==='criticalStart').length,
+        next:c.patch6.session?.sequence.length||null};
+    })()`);
+    assert.equal(row.normal,count);assert.equal(row.critical,1);
+    assert.equal(row.next,count===5?null:count+1);
+    chain.push({count,...gauge,...row});
+  }
+  const postComboGauge=await js(`(() => {
+    const c=window.__ember,w=c.world,p=w.player,enemy=w.enemies[1];
+    Object.assign(enemy,{x:p.x,y:0,z:p.z+1.5,angle:Math.PI,weapon:'sword'});
+    w.setState(enemy,'idle');w.startAttack(enemy,'light');
+    c.hud.parryGauge.options.parryGauge=true;
+    c.hud.update(0,w,c.scene,true);
+    const hp=p.hp,blocked=w.hit(enemy,p,{ar:1000,poise:10,kind:'light',bleed:0})===false;
+    return {visible:!c.hud.parryGauge.el.hidden,invulnerable:w.invulnerable(p),blocked,hpUnchanged:p.hp===hp};
+  })()`);
+  assert.deepEqual(postComboGauge,{visible:true,invulnerable:true,blocked:true,hpUnchanged:true});
+  await screenshot('post-combo-parry-gauge');
+  const cueAudio = await js(`(async () => {
+    const c=window.__ember,s=c.sound;
+    await s.unlock();
+    const volume=s.master.gain.value;
+    s.master.gain.value=0;
+    const original=s.playSample,played=[];
+    s.playSample=function(name,...args){const ok=original.call(this,name,...args);played.push({name,offset:args[0]||0,ok});return ok;};
+    try {
+      s.play({type:'comboCue',button:'light',demonstration:true});
+      s.play({type:'comboCue',button:'heavy',demonstration:false});
+      return {played,durations:['combo:light','combo:heavy'].map(name=>s.samples.get(name).duration)};
+    } finally {s.playSample=original;s.master.gain.value=volume;}
+  })()`);
+  assert.deepEqual(cueAudio.played,[{name:'combo:light',offset:0,ok:true},{name:'combo:heavy',offset:0,ok:true}]);
+  assert.deepEqual(cueAudio.durations,[1,1]);
   assert.deepEqual(errors, []);
-  await writeFile(path.join(out, 'result.json'), JSON.stringify({ ...result, witch, partial, errors }, null, 2));
-  console.log(JSON.stringify({ motions: result.motions, hits: result.targetHits.length, splashHits: result.splashHits.length, totals: result.popups, witch, partial, errors }));
+  await writeFile(path.join(out, 'result.json'), JSON.stringify({ ...result, witch, partial, chain, postComboGauge, cueAudio, errors }, null, 2));
+  console.log(JSON.stringify({ motions: result.motions, hits: result.targetHits.length, splashHits: result.splashHits.length, totals: result.popups, witch, partial, chain, errors }));
   app.quit();
 }
 

@@ -1,4 +1,6 @@
 export const COMBAT_SAMPLE_URLS = {
+  'combo:light': new URL('../../sound/in_game/combo/r1.wav', import.meta.url).href,
+  'combo:heavy': new URL('../../sound/in_game/combo/r2.wav', import.meta.url).href,
   'witch:astral': new URL('../../sound/in_game/witch/astral.wav', import.meta.url).href,
   'witch:lotus': new URL('../../sound/in_game/witch/lotus.wav', import.meta.url).href,
   'witch:frost': new URL('../../sound/in_game/witch/frost.wav', import.meta.url).href,
