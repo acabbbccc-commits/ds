@@ -14,7 +14,7 @@ function parry(world, data = arrow, attacker = world.enemies[0]) {
 }
 
 test('native ranged parries refill stamina, cap at ten stages and refresh three seconds of protection', () => {
-  const world = new CombatWorld({ encounter: 'silverGreatbow' });
+  const world = new CombatWorld({ encounter: 'silverGreatbow', combo: false });
   const base = world.player.maxStamina;
   const hp = world.player.hp;
   for (let index = 1; index <= 12; index++) {
@@ -56,7 +56,7 @@ test('ranged bonuses survive armor changes without compounding and reset per wor
 });
 
 test('only the open parry interval grants ranged bonuses, with boss magic and melee exceptions', () => {
-  const world = new CombatWorld();
+  const world = new CombatWorld({ combo: false });
   for (const time of [PARRY.start - 0.001, PARRY.end]) {
     world.reset();
     world.setState(world.player, 'parry', 1, {});

@@ -16,7 +16,7 @@ export function startKnightAttack(world, knight, id) {
   return world.startKnightAttack(knight, id);
 }
 
-export function knightAI(world, knight, deltaTime) {
+export function knightAI(world, knight, deltaTime, target) {
   const knightDefinition = KNIGHT_ENEMIES[knight.type];
   const drill = world.enemyDrill;
   if (drill?.mode === 'repeat') {
@@ -40,12 +40,12 @@ export function knightAI(world, knight, deltaTime) {
     }
     return;
   }
-  if (!world.available(knight) || world.player.hp <= 0) {
+  if (!world.available(knight) || !target) {
     return;
   }
   const reachScale = knightDefinition.legacyScale;
-  const scaledPlayerDistance = distance(knight, world.player) * reachScale;
-  const turn = angleDelta(knight.angle, facing(knight, world.player));
+  const scaledPlayerDistance = distance(knight, target) * reachScale;
+  const turn = angleDelta(knight.angle, facing(knight, target));
   knight.angle += clamp(turn, -deltaTime * (knightDefinition.family === 'heavy' ? 1.3 : 2.5), deltaTime * (knightDefinition.family === 'heavy' ? 1.3 : 2.5));
   knight.brain -= deltaTime;
   knight.speed = 0;
@@ -153,16 +153,19 @@ export function updateProjectiles(world, deltaTime) {
     movingProjectile.x += movingProjectile.vx * deltaTime;
     movingProjectile.z += movingProjectile.vz * deltaTime;
     movingProjectile.age += deltaTime;
-    const player = world.player;
-    if (player.hp > 0 && !movingProjectile.data.hit.has(player.id) && segmentDistance(player, last, movingProjectile) < 0.38 && movingProjectile.y > player.y + 0.12 && movingProjectile.y < player.y + 1.95) {
+    const target = world.attackTargets(movingProjectile.owner)
+      .filter(actor => !movingProjectile.data.hit.has(actor.id) && segmentDistance(actor, last, movingProjectile) < 0.38 &&
+        movingProjectile.y > actor.y + 0.12 && movingProjectile.y < actor.y + 1.95)
+      .sort((first, second) => distance(first, last) - distance(second, last))[0];
+    if (target) {
       const from = {
         ...movingProjectile.owner,
         x: last.x,
         z: last.z,
         angle: movingProjectile.angle
       };
-      world.hit(from, player, movingProjectile.data);
-      movingProjectile.data.hit.add(player.id);
+      world.hit(from, target, movingProjectile.data);
+      movingProjectile.data.hit.add(target.id);
       movingProjectile.age = movingProjectile.life;
     }
     if (world.ground(movingProjectile.x, movingProjectile.z) > movingProjectile.y) {

@@ -12,12 +12,38 @@ import { BOSS_CONFIG, ERIS_CONFIG } from '../src/data/witch.js';
 
 test('the native specification is present before any world or UI is constructed', () => {
   assert.equal(PLAYER.hp, 120);
-  assert.equal(ENEMIES.blackKnight.hp, 650);
-  assert.deepEqual(KNIGHT_ENEMIES.balderSword.regions.map(r => r.hp), [70, 190]);
+  assert.equal(ENEMIES.blackKnight.hp, 750);
+  assert.deepEqual(KNIGHT_ENEMIES.balderSword.regions.map(r => r.hp), [150, 230]);
   assert.equal(BOSS_CONFIG.hp, 500);
   assert.equal(ERIS_CONFIG.hp, 500);
   assert.equal(Object.hasOwn(PLAYER, 'defense'), false);
   for (const spec of Object.values(ENEMIES)) assert.equal(Object.hasOwn(spec, 'defense'), false);
+});
+
+test('all Balder loadouts have distinctly higher durability and attack damage than hollows', () => {
+  const hollowMaxHp = Math.max(...['hollow', 'torch', 'soldier', 'hollowCrossbow', 'spear', 'axe'].map(type => ENEMIES[type].hp));
+  for (const type of ['balderSword', 'balderRapier', 'balderCrossbow']) {
+    for (const region of KNIGHT_ENEMIES[type].regions) {
+      const { enemies: [enemy] } = new CombatWorld({ encounter: type, knightRegion: region.id });
+      assert.ok(enemy.maxHp >= hollowMaxHp * 3, type);
+      assert.ok(enemy.poise >= 36, type);
+    }
+  }
+
+  function hitDamage(type, kind = 'light') {
+    const world = new CombatWorld({ encounter: type });
+    const enemy = world.enemies[0];
+    assert.ok(world.startAttack(enemy, kind), type);
+    const { player } = world;
+    const hp = player.hp;
+    world.hit(enemy, player, enemy.data);
+    return hp - player.hp;
+  }
+
+  const hollowHeavy = hitDamage('axe', 'heavy');
+  assert.ok(hitDamage('balderSword') > hollowHeavy);
+  assert.ok(hitDamage('balderRapier') > hollowHeavy);
+  assert.ok(hitDamage('balderCrossbow') >= hitDamage('hollowCrossbow') * 1.7);
 });
 
 test('armor HP and favor apply once, preserve damage ratio, and survive repeated switches', () => {

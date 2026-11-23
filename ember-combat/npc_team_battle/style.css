@@ -1,0 +1,89 @@
+#npc-team-battle-button {
+  flex: 0 0 120px;
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid #776e63;
+  background: linear-gradient(115deg, #3b2824, #252b30 68%, #233844);
+  color: #ead9bf;
+  font-size: 11px;
+  text-align: left;
+  line-height: 1.4;
+}
+
+#npc-team-battle-button:hover {
+  border-color: #d6ac7e;
+}
+
+#npc-team-battle-button small {
+  color: #c1c0b9;
+  font-size: 9px;
+}
+
+#npc-team-battle-status {
+  position: absolute;
+  inset: 22px auto auto 50%;
+  transform: translateX(-50%);
+  min-width: 275px;
+  padding: 12px 18px;
+  text-align: center;
+  border: 1px solid #80715c;
+  background: #151a1bec;
+  color: #efdabb;
+  box-shadow: 0 5px 22px #09090870;
+}
+
+#npc-team-battle-status > div {
+  display: grid;
+  grid-template-columns: 1fr 58px 1fr;
+  align-items: center;
+  gap: 12px;
+}
+
+#npc-team-battle-status strong {
+  font-size: 17px;
+  white-space: nowrap;
+}
+
+#npc-team-battle-status time {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+#npc-team-battle-status > span {
+  display: block;
+  margin-top: 7px;
+  font-size: 11px;
+}
+
+.npc-team-red {
+  color: #ff9c87;
+}
+
+.npc-team-blue {
+  color: #9bd7ff;
+}
+
+.npc-team-battle #hud .vitals,
+.npc-team-battle #hud .equipment,
+.npc-team-battle #hud .souls,
+.npc-team-battle #hud .bottom-hints,
+.npc-team-battle #hud #combat-message,
+.npc-team-battle #hud #damage-flash,
+.npc-team-battle #hud #status-meters,
+.npc-team-battle #hud #stamina-buff,
+.npc-team-battle #hud #reticle {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  #npc-team-battle-button {
+    flex-basis: 104px;
+    padding-inline: 7px;
+  }
+
+  #npc-team-battle-status {
+    inset-block-start: 76px;
+  }
+}

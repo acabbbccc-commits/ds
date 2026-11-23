@@ -1,3 +1,5 @@
+import { COMBO_BUTTONS } from '../data/combo.js';
+
 const STICK_DEADZONE = 0.18;
 const STICK_ACTIVE_RANGE = 0.82;
 const RAW_HAT_AXIS_INDEX = 9;
@@ -39,6 +41,7 @@ const KEYBOARD_ACTIONS = {
   Tab: 'lock',
   Escape: 'menu',
   KeyH: 'help',
+  KeyC: 'summon',
   Digit1: 'light',
   Digit2: 'heavy',
   KeyZ: 'shieldNext'
@@ -110,8 +113,9 @@ export class Input {
       this.keys.add(event.code);
       if (!event.repeat) {
         this.device = 'keyboard';
-        if (KEYBOARD_ACTIONS[event.code]) {
-          this.queuedPressed[KEYBOARD_ACTIONS[event.code]] = true;
+        const action = KEYBOARD_ACTIONS[event.code];
+        if (action) {
+          this.queuedPressed[action] = (this.queuedPressed[action] ?? 0) + 1;
         }
         this.rememberMove();
         if (['light', 'heavy'].includes(KEYBOARD_ACTIONS[event.code])) {
@@ -160,7 +164,7 @@ export class Input {
       event.preventDefault();
       this.mouseLight = true;
       this.device = 'keyboard';
-      this.queuedPressed.light = true;
+      this.queuedPressed.light = (this.queuedPressed.light ?? 0) + 1;
       this.rememberMove();
       this.actionMove = this.keyMove();
       this.record('MOUSE', 'LEFT', 'DOWN', 'light');
@@ -216,6 +220,7 @@ export class Input {
       this.padAxes = [];
     }
     const heldActions = {};
+    const attackPressCounts = Object.fromEntries(COMBO_BUTTONS.map(button => [button, this.queuedPressed[button] ?? 0]));
     for (const [key, name] of Object.entries(KEYBOARD_ACTIONS)) {
       if (this.keys.has(key)) {
         heldActions[name] = true;
@@ -271,7 +276,9 @@ export class Input {
       this.pad.buttons.forEach((button, i) => {
         const down = button.pressed || button.value > 0.4;
         if (down !== !!this.padButtons[i]) {
-          this.record('PAD', buttonLabels[i] || `B${ i }`, down ? 'DOWN' : 'UP', buttonMap[i] || 'navigation');
+          const action = buttonMap[i];
+          if (down && COMBO_BUTTONS.includes(action)) attackPressCounts[action]++;
+          this.record('PAD', buttonLabels[i] || `B${ i }`, down ? 'DOWN' : 'UP', action || 'navigation');
         }
         this.padButtons[i] = down;
       });
@@ -299,7 +306,7 @@ export class Input {
           this.device = 'gamepad';
         }
       }
-      for (const [direction, action] of [['up','armorNext'], ['left','shieldNext'], ['right','weaponNext']]) {
+      for (const [direction, action] of [['up','armorNext'], ['down','summon'], ['left','shieldNext'], ['right','weaponNext']]) {
         const down = this.dpad[direction];
         if (down) {
           heldActions[action] = true;
@@ -328,7 +335,7 @@ export class Input {
         ...Object.values(STANDARD_GAMEPAD_BUTTON_ACTIONS),
         'armorNext'
       ])) {
-      this.pressed[name] = this.queuedPressed[name] || !!heldActions[name] && !this.previous[name];
+      this.pressed[name] = !!this.queuedPressed[name] || !!heldActions[name] && !this.previous[name];
       this.released[name] = this.queuedReleased[name] || !heldActions[name] && !!this.previous[name];
     }
     this.held = heldActions;
@@ -352,6 +359,7 @@ export class Input {
       },
       held: heldActions,
       pressed: this.pressed,
+      attackPressCounts,
       released: this.released,
       ...special
     };

@@ -210,7 +210,7 @@ test('guard break locks input for 36f and raises damage 1.4x', () => {
   assert.equal(hp - p.hp, 14);
 });
 test('parry is active on 0.5..9.5f and creates a 2.6s riposte opening', () => {
-  const w = fixture();
+  const w = fixture({ combo: false });
   const p = w.player;
   const e = w.enemies[0];
   w.setState(p, 'parry', 0.8);

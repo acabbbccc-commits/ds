@@ -127,6 +127,18 @@ function createDropFocus(scene, world, config) {
   };
 }
 
+export function createPatch7LootPresentation(context, options) {
+  const { scene, world } = context;
+  if (!scene?.scene || !scene.camera) return null;
+  const doc = context.document || globalThis.document;
+  return Patch7LootReference.createLootDropPreview({
+    THREE, scene: scene.scene, camera: scene.camera, mount: doc?.body || null,
+    bounds: { minX: -11.7, maxX: 11.7, minZ: -11.7, maxZ: 11.7 },
+    findFocus: createDropFocus(scene, world, PATCH7_CONFIG),
+    ...options
+  });
+}
+
 export function installPatch7(context, options = {}) {
   if (context.patch7) return context.patch7;
   const { world, scene, hud } = context;
@@ -154,7 +166,7 @@ export function installPatch7(context, options = {}) {
   let renderDelta = 0;
   let popupIndex = 0;
   const active = () => (context.mode === undefined || context.mode === 'play') &&
-    !world.equipmentFault && !world.equipmentPaused &&
+    !world.equipmentFault && !world.equipmentPaused && !world.npcTeamBattle &&
     world.knightDrill?.mode !== 'preview' && world.enemyDrill?.mode !== 'preview';
   const layer = (target, name, implementation) => {
     if (typeof target?.[name] === 'function') layers.push(installMethodLayer(target, name, implementation));
@@ -278,7 +290,7 @@ export function installPatch7(context, options = {}) {
     return true;
   }
 
-  function onDeath(actor) {
+  function onDeath(actor, elementOverride) {
     if (actor.player) {
       enchantment = null;
       presentation?.update(null, config);
@@ -286,13 +298,16 @@ export function installPatch7(context, options = {}) {
     }
     if (deaths.has(actor)) return;
     const status = statuses.get(actor);
-    if (status) {
-      elementalDeaths.set(actor, status.element);
-      beginDeathVisual(actor, status.element);
+    const element = Object.hasOwn(PATCH7_ELEMENTS, elementOverride) ? elementOverride : status?.element;
+    if (element) {
+      elementalDeaths.set(actor, element);
+      beginDeathVisual(actor, element);
     }
     deaths.add(actor);
     statuses.delete(actor);
-    if (active() && random() < config.dropChance) spawnDrop(random() < config.fireChance ? 'fire' : 'poison', actor);
+    if (active() && !actor.summonOwner && random() < config.dropChance) {
+      spawnDrop(random() < config.fireChance ? 'fire' : 'poison', actor);
+    }
   }
 
   function advance(dt, currentStatuses) {
@@ -349,7 +364,7 @@ export function installPatch7(context, options = {}) {
     if (type === 'hit' && extra.from === this.player.id && actor !== this.player && enchantment && !this.finished) {
       applyStatus(actor, enchantment.element);
     }
-    if (type === 'death') onDeath(actor);
+    if (type === 'death') onDeath(actor, extra.elementalDeath);
     return next.call(this, type, actor, extra);
   });
   layer(world, 'step', next => function(dt, ...args) {
@@ -520,7 +535,7 @@ function createLootDropPreview(options) {
     THREE, scene, camera, cameraRoot,
     getTerrainHeight = () => 0, createModel = () => null, disposeModel = disposeObject,
     describeItem = describeLootItem, onFocusChange = () => {}, bounds = null,
-    range = 12, focusInterval = 0.1, hoverHeight = 0.9,
+    range = 12, focusInterval = 0.1, hoverHeight = 0.9, popupPosition = {},
     mount = typeof document === 'undefined' ? null : document.body
   } = options;
   if (!THREE || !scene || !camera) throw new TypeError('THREE, scene, camera は必須です。');
@@ -587,6 +602,7 @@ function createLootDropPreview(options) {
     popup = doc.createElement('aside'); popup.hidden = true;
     popup.setAttribute('aria-label', '地面のアイテム');
     popup.style.cssText = 'position:fixed;z-index:90;top:6vh;right:4vw;width:min(340px,46vw);max-height:88vh;overflow:auto;box-sizing:border-box;pointer-events:none;background:rgba(11,17,21,.96);border:2px solid #72808a;border-radius:6px;box-shadow:0 4px 20px #0009;color:#e4ecee;padding:10px;font:12px/1.35 sans-serif;';
+    Object.assign(popup.style, popupPosition);
     mount.appendChild(popup);
     const Observer = win.ResizeObserver;
     observer = Observer ? new Observer(drawPreview) : null;

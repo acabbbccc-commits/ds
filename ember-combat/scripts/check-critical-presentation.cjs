@@ -44,6 +44,7 @@ async function run() {
       w.lock=e;s.bind(w);a.hud.reset(w);
       for(let i=0;i<180;i++)s.cameraRig.update(1/60,i/60,w);
       w.drainEvents();
+      w.comboState.enabled=false;
       if(${JSON.stringify(scenario.kind)}==='riposte') w.setState(e,'parried',2.6,{parriedBy:p.id});
       w.startCritical(p,e,${JSON.stringify(scenario.kind)});
       for(const event of w.drainEvents())s.event(event);

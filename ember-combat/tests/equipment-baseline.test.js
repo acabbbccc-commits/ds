@@ -10,7 +10,13 @@ import {
 } from '../src/data/weapons.js';
 import { attackFrame } from '../src/combat/attack-motion.js';
 const baseline = JSON.parse(await readFile(new URL('../qa/equipment-motion/baseline-comparison.json', import.meta.url), 'utf8'));
-test('58 enemy actions preserve powers and poses with doubled enemy rapier timings and recorded corrections', () => {
+const balderSwordPowers = { thrust: 280, doubleThrust: 280, heavySlash: 320, doubleSlash: 250, tripleSlash: 250 };
+const rebalancedPowers = {
+  balderSword: balderSwordPowers,
+  balderRapier: { quickThrust: 250, doubleThrust: 250 },
+  balderCrossbow: { ...balderSwordPowers, shot: 260 }
+};
+test('58 enemy actions match reference poses, adjusted rapier timing, and rebalanced Balder power', () => {
   assert.equal(baseline.rows.length, 58);
   for (const row of baseline.rows) {
     const w = new CombatWorld({ encounter: row.type });
@@ -25,7 +31,8 @@ test('58 enemy actions preserve powers and poses with doubled enemy rapier timin
     assert.equal(SHIELDS[a.shield].stability, row.beforeShield.stability);
     const timeScale = row.type === 'balderRapier' ? 2 : 1;
     for (const [key, value] of Object.entries(row.before)) {
-      const expected = ['windup', 'active', 'recovery', 'duration', 'parryOpen', 'parryClose'].includes(key) ? value * timeScale : value;
+      const expected = key === 'ar' ? rebalancedPowers[row.type]?.[row.id] ?? value :
+        ['windup', 'active', 'recovery', 'duration', 'parryOpen', 'parryClose'].includes(key) ? value * timeScale : value;
       assert.equal(a.data[key], expected, `${ row.type }/${ row.id }: ${ key }`);
     }
     const rig = new Rig(a);

@@ -131,7 +131,7 @@ test('official rules survive wave transitions, retry, title resets and standard 
   assert.equal(perform(world).data.cost, MOVES['blackKnight.combo'].player.cost);
 });
 test('official combat preserves ordinary move costs and makes parries and criticals free', () => {
-  const {world, waveStarts} = fixture();
+  const {world, waveStarts} = fixture({ combo: false });
   waveStarts[0].click();
   for (const weapon of LEGACY_WEAPON_IDS) {
     const a = perform(world, weapon);

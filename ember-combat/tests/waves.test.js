@@ -27,7 +27,7 @@ test('seven waves wait for all kills and award victory only after the final blac
         assert.equal(new Set(enemies.map(e => e.type)).size, count);
         if (index === 6) {
           assert.equal(enemies[0].type, 'blackKnight');
-          assert.equal(enemies[0].hp, 650);
+          assert.equal(enemies[0].hp, 750);
           assert.equal(world.blackKnightMode, false);
           assert.equal(world.knightDrill, null);
         } else {
@@ -37,7 +37,7 @@ test('seven waves wait for all kills and award victory only after the final blac
               assert.equal(enemy.hp, 520);
             }
             if (enemy.type === 'balderSword') {
-              assert.equal(enemy.hp, 190);
+              assert.equal(enemy.hp, 230);
             }
           }
         }

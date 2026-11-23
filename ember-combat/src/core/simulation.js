@@ -1,9 +1,12 @@
+import { COMBO_BUTTONS } from '../data/combo.js';
+
 export const SIMULATION_HZ = 120;
 export const SIMULATION_STEP_SECONDS = 1 / SIMULATION_HZ;
 const MAX_FRAME_ELAPSED_SECONDS = 0.5;
 const emptyInputEdges = () => ({
   pressed: {},
-  released: {}
+  released: {},
+  attackPressCounts: {}
 });
 
 export class FixedStepSimulation {
@@ -25,6 +28,11 @@ export class FixedStepSimulation {
           this.pendingInputEdges[edge][action] = true;
         }
       }
+    }
+    const counts = this.pendingInputEdges.attackPressCounts;
+    for (const button of COMBO_BUTTONS) {
+      const count = inputFrame.attackPressCounts?.[button] ?? Number(Boolean(inputFrame.pressed?.[button]));
+      if (count) counts[button] = (counts[button] ?? 0) + count;
     }
   }
   advance(elapsedSeconds, inputFrame, timeScale, consumeStep) {

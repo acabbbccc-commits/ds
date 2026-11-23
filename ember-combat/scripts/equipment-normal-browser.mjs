@@ -1,7 +1,6 @@
 import { WEAPONS } from '../src/data/weapons.js';
 import { MOVES } from '../src/data/moves.js';
 import { reportEquipmentError } from '../src/ui/equipment-diagnostics.js';
-import { CombatWorld } from '../src/combat/world.js';
 import { Rig } from '../src/render/rig.js';
 const controls = document.createElement('aside');
 controls.id = 'normal-browser-qa';
@@ -27,7 +26,7 @@ document.getElementById('normal-run-fault').onclick = () => {
   const game = window.__ember;
   game.start();
   const w = game.world;
-  Object.assign(w, new CombatWorld({ encounter: type === 'player' ? 'hollow' : type }));
+  w.reset({ encounter: type === 'player' ? 'hollow' : type });
   const a = type === 'player' ? w.player : w.enemies[0];
   w.aiFrozen = true;
   w.equip(a, { weapon: 'blackKnightSword' });

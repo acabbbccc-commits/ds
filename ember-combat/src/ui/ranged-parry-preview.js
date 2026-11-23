@@ -4,6 +4,7 @@ const ARCHER = 'silverGreatbow';
 function createTitleWorld(world) {
   const preview = new CombatWorld({
     ...world.options,
+    combo: false,
     mode: 'normal',
     encounter: ARCHER
   });

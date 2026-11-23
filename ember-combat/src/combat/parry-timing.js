@@ -122,5 +122,5 @@ export function parryCueFor(world, receiver, enemies) {
 }
 
 export function incomingParryCue(world) {
-  return parryCueFor(world, world.player, world.enemies);
+  return parryCueFor(world, world.player, world.live());
 }

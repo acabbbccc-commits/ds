@@ -13,6 +13,7 @@
     "qa:parries": "electron scripts/check-knight-parries.cjs",
     "qa:motions": "electron scripts/check-upgraded-motions.cjs",
     "qa:critical": "electron scripts/check-critical-presentation.cjs",
+    "qa:combo": "electron scripts/check-combo.cjs",
     "qa:weapon-criticals": "electron scripts/check-weapon-criticals.cjs",
     "qa:balance": "electron scripts/check-combat-balance.cjs",
     "qa:progression": "electron scripts/check-progression-ui.cjs",

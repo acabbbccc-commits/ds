@@ -24,6 +24,25 @@ Object.defineProperty(globalThis, 'navigator', {
   configurable: true
 });
 const input = new Input();
+
+test('D-pad down triggers summoning once per press without switching equipment', () => {
+  input.clear();
+  const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
+  pads = [{ index: 0, connected: true, mapping: 'standard', id: 'test pad', buttons, axes: [0, 0, 0, 0] }];
+  input.poll();
+  buttons[13] = { pressed: true, value: 1 };
+  const frame = input.poll();
+  assert.equal(frame.pressed.summon, true);
+  assert.equal(frame.pressed.armorNext, false);
+  assert.equal(frame.pressed.shieldNext, false);
+  assert.equal(frame.pressed.weaponNext, false);
+  assert.equal(input.poll().pressed.summon, false);
+  buttons[13] = { pressed: false, value: 0 };
+  assert.equal(input.poll().released.summon, true);
+  pads = [];
+  input.clear();
+});
+
 test('menu transitions do not replay held controller input after clearing', () => {
   for (const mapping of ['standard', '']) {
     for (const [transition, button, action] of [
@@ -290,6 +309,31 @@ test('very short key taps retain both down and up edges before a render poll', (
   assert.equal(!!f.held.light, false);
   assert.equal(input.drainHistory().filter(e => e.key === 'KeyJ').length, 2);
   assert.equal(!!input.poll().pressed.light, false);
+});
+test('two attack taps before one poll preserve both presses', () => {
+  input.clear();
+  key('keydown', 'KeyJ');
+  key('keyup', 'KeyJ');
+  key('keydown', 'KeyJ');
+  key('keyup', 'KeyJ');
+  const frame = input.poll();
+  assert.equal(frame.pressed.light, true);
+  assert.equal(frame.attackPressCounts.light, 2);
+  assert.equal(input.poll().attackPressCounts.light, 0);
+});
+test('a keyboard attack and the same gamepad attack both count in one poll', () => {
+  input.clear();
+  const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
+  buttons[5] = { pressed: true, value: 1 };
+  pads = [{ connected: true, mapping: 'standard', id: 'test pad', buttons, axes: [0, 0, 0, 0] }];
+  key('keydown', 'KeyJ');
+  const frame = input.poll();
+  assert.equal(frame.pressed.light, true);
+  assert.equal(frame.attackPressCounts.light, 2);
+  assert.equal(input.poll().attackPressCounts.light, 0);
+  key('keyup', 'KeyJ');
+  pads = [];
+  input.poll();
 });
 test('keyboard repeat does not create extra attack edges', () => {
   input.clear();

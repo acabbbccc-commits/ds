@@ -40,7 +40,9 @@ export class StaminaState {
     const player = world.player;
     if (!this.isStunned()) return;
     const riposte = player.state === 'critical' && player.data.kind === 'riposte' && player.data.target === this.parryTarget;
-    if (['attack', 'guard', 'roll', 'backstep', 'kick', 'heal', 'stance'].includes(player.state) || player.state === 'critical' && !riposte) {
+    const combo = (player.state === 'attack' && player.data.comboExecution || player.state === 'critical' && player.data.kind === 'riposte') &&
+      world.isComboExecution(player, player.data.target);
+    if (!combo && (['attack', 'guard', 'roll', 'backstep', 'kick', 'heal', 'stance'].includes(player.state) || player.state === 'critical' && !riposte)) {
       world.setState(player, 'idle');
     }
     player.guard = false;
@@ -109,7 +111,8 @@ export class StaminaState {
   }
   allowsCritical(combatant, target, kind) {
     this.observe();
-    return !this.isStunned(combatant) || kind === 'riposte' && target === this.parryTarget && this.riposteOpening();
+    return !this.isStunned(combatant) || kind === 'riposte' &&
+      (this.world.isComboExecution(combatant, target) || target === this.parryTarget && this.riposteOpening());
   }
   beforeActorUpdate(combatant, deltaTime) {
     if (combatant !== this.world.player) return;

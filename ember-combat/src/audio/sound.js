@@ -1,6 +1,8 @@
 export const CRITICAL_SAMPLE_IMPACT_SECONDS = 0.18;
 import { COMBAT_SAMPLE_URLS } from './samples.js';
 import { WEAPONS } from '../data/weapons.js';
+import { COMBO, COMBO_BUTTONS } from '../data/combo.js';
+import { CRITICAL_CONTACT_SECONDS, CRITICAL_DURATION_SECONDS } from '../data/critical.js';
 export { COMBAT_SAMPLE_URLS };
 
 const WEAPON_AUDIO = {
@@ -117,6 +119,18 @@ export class Sound {
     this.noise(0.07, 0.2 * intensity, 3800);
   }
   play(event) {
+    if (event.type === 'comboCue') {
+      if (COMBO_BUTTONS.includes(event.button)) this.playSample(`combo:${event.button}`, 0);
+      return;
+    }
+    if (event.type === 'comboEnd') {
+      this.stopComboHit();
+      return;
+    }
+    if (event.type === 'hit' && event.combo) {
+      if (!event.comboSplash) this.playComboHit(event);
+      return;
+    }
     if (!this.ctx || this.muted) {
       return;
     }
@@ -219,6 +233,30 @@ export class Sound {
       this.noise(0.35, 0.5, 500, 'lowpass');
       break;
     }
+  }
+  stopComboHit() {
+    const source = this.comboSource;
+    if (!source) return;
+    this.comboSource = null;
+    try { source.stop(); } catch {}
+    source.disconnect();
+  }
+  playComboHit(event) {
+    this.stopComboHit();
+    const buffer = this.samples.get('critical');
+    if (!this.ctx || this.muted || !buffer) return;
+    const source = this.ctx.createBufferSource();
+    this.comboSource = source;
+    source.buffer = buffer;
+    source.connect(this.master);
+    source.onended = () => {
+      source.disconnect();
+      if (this.comboSource === source) this.comboSource = null;
+    };
+    const duration = event.comboFinisher ? CRITICAL_DURATION_SECONDS - CRITICAL_CONTACT_SECONDS :
+      COMBO.strikeSeconds * (event.comboIndex === event.comboHits ? 0.55 : 1);
+    source.start(this.ctx.currentTime, CRITICAL_SAMPLE_IMPACT_SECONDS);
+    source.stop(this.ctx.currentTime + duration);
   }
   update(player, clock) {
     if (!this.ctx || this.muted) {

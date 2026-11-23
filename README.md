@@ -4,7 +4,7 @@
 
 - [現在の正式戦闘仕様](reference/SPEC_combat.md)：ST140・段階別支払い・3秒スタンと無料パリィ／致命。
 - [現在の実装状態と参考仕様](reference/SPEC.md)：0章が現在の実装、1〜6章が再現元の参考仕様。
-- [黒騎士の仕様・モデル・7攻撃](reference/SPEC_black_knight.md)：スタート画面の「入力テストモード(黒騎士)」から検証。HP710・800ソウル、全技ガード・パリィ可能。[アニメーション入りGLB](reference/models/black_knight.glb)も同梱。
+- [黒騎士の仕様・モデル・7攻撃](reference/SPEC_black_knight.md)：スタート画面の「入力テストモード(黒騎士)」から検証。HP750・800ソウル、全技ガード・パリィ可能。[アニメーション入りGLB](reference/models/black_knight.glb)も同梱。
 - [バルデル・ヘビー・シルバーナイトの8装備と全攻撃](reference/SPEC_knights.md)：個別プレビュー、参照画像との比較、スロー・コマ送り、地域別HP、反復・自由戦闘。[資料・設定一覧](reference/knights.sources.json)。
 - [ゲームの起動方法・操作](ember-combat/README.md)
 - `ember-combat/src/`：戦闘、入力、描画、音響、UI。

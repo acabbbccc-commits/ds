@@ -1,5 +1,6 @@
 import { RangedParryState } from '../src/combat/ranged-parry.js';
 import { RiposteState } from '../src/combat/riposte.js';
+import { ComboState } from '../src/combat/combo.js';
 import { StaminaState } from '../src/combat/stamina-rules.js';
 import { CombatWorld } from '../src/combat/world.js';
 import { MOVES } from '../src/data/moves.js';
@@ -98,6 +99,7 @@ export function auditOrange(c, variation = {}) {
         const copy = Object.assign(Object.create(CombatWorld.prototype), structuredClone(w));
         copy.staminaState = Object.assign(new StaminaState(copy), copy.staminaState);
         copy.riposteState = Object.assign(new RiposteState(copy), copy.riposteState);
+        copy.comboState = Object.assign(new ComboState(copy), copy.comboState);
         copy.rangedParryState = Object.assign(new RangedParryState(copy), copy.rangedParryState);
         copy.drainEvents();
         const attacker = c.actor === 'player' ? copy.player : copy.enemies[0];

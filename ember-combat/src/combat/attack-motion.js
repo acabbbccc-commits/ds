@@ -23,7 +23,7 @@ export function attackAngle(attacker, target, time, deltaTime, drill, lockTarget
     return turnTowardTarget(attacker, lockTarget, deltaTime, PLAYER_TURN_SPEED);
   }
   const trackingEnd = Math.min(KNIGHT_TRACKING_SECONDS, attacker.data.windup * KNIGHT_TRACKING_WINDUP_RATIO);
-  if (KNIGHT_ENEMIES[attacker.type] && !drill && time < trackingEnd) {
+  if (target && KNIGHT_ENEMIES[attacker.type] && !drill && time < trackingEnd) {
     return turnTowardTarget(attacker, target, deltaTime, KNIGHT_TURN_SPEED);
   }
   return attacker.angle;

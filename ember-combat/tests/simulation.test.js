@@ -30,6 +30,17 @@ test('sub-tick render frames retain press and release edges until a simulation t
   assert.deepEqual(received[0].frame.pressed, { light: true });
   assert.deepEqual(received[0].frame.released, { light: true });
 });
+test('attack press counts accumulate across render frames and clear after consumption', () => {
+  const simulation = new FixedStepSimulation();
+  const counts = [];
+  const consume = (_deltaTime, frame) => counts.push(frame.attackPressCounts);
+  const press = { ...inputFrame({ light: true }), attackPressCounts: { light: 2 } };
+  simulation.advance(SIMULATION_STEP_SECONDS / 2, press, 1, consume);
+  assert.deepEqual(counts, []);
+  simulation.advance(SIMULATION_STEP_SECONDS / 2, inputFrame({ light: true }), 1, consume);
+  simulation.advance(SIMULATION_STEP_SECONDS, inputFrame(), 1, consume);
+  assert.deepEqual(counts, [{ light: 3 }, {}]);
+});
 test('a rejected step retries edges and successful substeps consume them exactly once', () => {
   const simulation = new FixedStepSimulation();
   const frames = [];

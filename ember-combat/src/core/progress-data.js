@@ -67,4 +67,5 @@ export function applySavedProgress(progress, saved) {
   }
   restoreAttributes(progress, saved);
   restoreEquipment(progress, saved);
+  if (saved.comboParts && typeof saved.comboParts === 'object') progress.comboParts = saved.comboParts;
 }

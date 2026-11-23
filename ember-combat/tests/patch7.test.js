@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { CombatWorld } from '../src/combat/world.js';
 import { Rig } from '../src/render/rig.js';
-import { installPatch6 } from '../patch6.js';
 import { installPatch7, PATCH7_CONFIG } from '../patch7.js';
 import { createCombatFixture } from './helpers/combat.js';
 
@@ -264,16 +263,19 @@ test('ordinary deaths keep their original rig animation', () => {
   for (const value of f.context.scene.rigs) value.dispose();
 });
 
-test('native and patch6 player hits and splash hits also apply the enchantment', () => {
+test('a combo strike applies enchantment to the primary target and nearby enemies', () => {
   const f = fixture();
-  f.patch.uninstall();
-  installPatch6(f.context);
-  f.patch = installPatch7(f.context);
-  assert.deepEqual(f.patch.config.tickDamage, PATCH7_CONFIG.tickDamage);
-  const drop = f.patch.spawnDrop('fire', f.world.player);
+  const { world, target } = f;
+  const nearby = world.enemies[1];
+  const drop = f.patch.spawnDrop('fire', world.player);
   f.patch.collect(drop);
-  f.world.emit('hit', f.target, { from: f.world.player.id, damage: 10, combo: true, comboSplash: true });
-  assert.equal(f.patch.getStatus(f.target).element, 'fire');
+  world.setState(target, 'parried', 2.6, { parriedBy: world.player.id });
+  const session = world.comboState.session;
+  session.results = [true, false, false, null];
+  session.elapsed = 3.04;
+  world.step(1 / 120, { ...frame, pressed: { light: true } });
+  f.advance(0.3);
+  assert.equal(f.patch.getStatus(target).element, 'fire');
+  assert.equal(f.patch.getStatus(nearby).element, 'fire');
   f.patch.uninstall();
-  f.context.patch6.uninstall();
 });

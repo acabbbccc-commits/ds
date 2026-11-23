@@ -178,9 +178,10 @@ export function createWitchPlayer(context) {
     clean();timeRemaining=WITCH_TIME_LIMIT;timeExpired=false;parryCount=0;goddess=false;discardModel();modelReferenceHeight=null;
     const result = this.resetDefault.apply(this, args);
     selected=panel.querySelector('[name="witch-player"][value="witch"]').checked;
-    this.player.witchPlayer = selected;
+    const useWitch = selected && this.options.mode !== 'npcTeamBattle';
+    this.player.witchPlayer = useWitch;
     normalVitalReference={hp:this.player.maxHp,stamina:this.player.maxStamina};
-    if (selected) {
+    if (useWitch) {
       this.player.hasShield = false; this.player.twoHand = false;
       this.player.maxHp *= WITCH_LOADOUT.hpMultiplier;
       this.player.hp = this.player.maxHp;
@@ -277,7 +278,7 @@ export function createWitchPlayer(context) {
   }
   function startSpell(id) {
     const p = world.player, pattern = BOSS_PATTERNS.find(p => p.id === id);
-    if (!pattern || world.finished || !world.available(p) || world.staminaState.isStunned(p)) return false;
+    if (!pattern || world.finished || world.comboState.session || !world.available(p) || world.staminaState.isStunned(p)) return false;
     if (pattern.parryable) {
       const target = world.riposteState.attackTarget(p, 'light');
       if (target) return world.startCritical(p, target, 'riposte',pattern.id);
@@ -323,6 +324,10 @@ export function createWitchPlayer(context) {
     if (pendingParry) { pressed.parry = true; pendingParry = false; }
     const gaugeVisible=hud.parryGauge.options.parryGauge!==false&&!hud.parryGauge.el.hidden;
     if(gaugeVisible&&down(input.pad,6)&&!previous.has('l2'))pressed.parry=true;
+    if (this.comboState.session?.phase === 'executing') {
+      delete pressed.parry;
+      delete held.parry;
+    }
     if(pressed.parry){
       ids.length=0;
       if(gaugeVisible&&['witchCast','attack','kick'].includes(this.player.state)){
@@ -455,6 +460,19 @@ export function createWitchPlayer(context) {
       const pose=model.userData.parryRig;
       pose.spine.rotation.y=0;pose.lArm.rotation.y=0;pose.lArm.rotation.z=0;pose.lElbow.rotation.x=0;
       if(world.player.state==='parry')applyParryPose(pose,world.player.time);
+      const combo = world.comboState.session;
+      if (world.player.state === 'attack' && world.player.data.comboExecution && combo) {
+        const player = world.player;
+        const window = player.data.windows?.findLast(frame => player.time >= (frame.poseStart || 0));
+        const progress = window ? (player.time - window.poseStart) / (window.windup - window.poseStart + window.active + window.recovery) :
+          combo.strikeElapsed / combo.currentStrikeDuration;
+        const t = clamp(progress, 0, 1);
+        const swing = Math.sin(t * Math.PI);
+        pose.spine.rotation.y = Math.sin((t - 0.45) * Math.PI) * swing * 0.8;
+        pose.lArm.rotation.x = -1.8 * swing;
+        pose.lArm.rotation.z = (combo.attacks[combo.strike - 1] === 'heavy' ? 0.2 : 1) * swing;
+        pose.lElbow.rotation.x = -0.6 * swing;
+      }
       if(criticalVisual){
         const prepare=ease(world.player.time/0.65),swing=ease((world.player.time-0.65)/0.17);
         pose.lArm.rotation.set(-1.2*prepare,-0.35+0.7*swing,0.2*prepare);
@@ -513,7 +531,7 @@ export function createWitchPlayer(context) {
   }
   
   worldActions.step = function(dt,...args){
-    const counting=active()&&context.mode==='play'&&!this.finished&&!this.equipmentPaused&&!this.equipmentFault&&this.enemyDrill?.mode!=='preview'&&this.knightDrill?.mode!=='preview';
+    const counting=active()&&context.mode==='play'&&!context.patch9?.choosing&&!this.finished&&!this.equipmentPaused&&!this.equipmentFault&&this.enemyDrill?.mode!=='preview'&&this.knightDrill?.mode!=='preview';
     const result=worldActions.stepCombat.call(this,dt,...args);
     if(counting){
       timeRemaining=Math.max(0,timeRemaining-Math.max(0,dt));

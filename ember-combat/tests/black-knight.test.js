@@ -48,11 +48,11 @@ function run(w, seconds, held = {}) {
   }
   return w.drainEvents();
 }
-test('black knight starts at 650 HP and awards 800 souls once', () => {
+test('black knight starts at 750 HP and awards 800 souls once', () => {
   const w = new CombatWorld({ mode: 'blackKnight' });
   const e = w.enemies[0];
   assert.equal(w.enemies.length, 1);
-  assert.equal(e.hp, 650);
+  assert.equal(e.hp, 750);
   w.hit(w.player, e, {
     ar: 50000,
     poise: 100,
@@ -65,7 +65,7 @@ test('black knight starts at 650 HP and awards 800 souls once', () => {
   assert.equal(w.souls, 800);
   w.reset();
   assert.equal(w.souls, 0);
-  assert.equal(w.enemies[0].hp, 650);
+  assert.equal(w.enemies[0].hp, 750);
 });
 for (const [id, move] of Object.entries(BLACK_KNIGHT_ATTACKS)) {
   test(`${ id }: real simulation hits once per contact with the specified physical damage`, () => {

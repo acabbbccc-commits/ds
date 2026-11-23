@@ -36,8 +36,9 @@ export class CombatCamera {
   }
   event(event, world) {
     if (event.type === 'hit' && event.critical && event.from === world?.player.id) {
+      if (event.combo && (!event.comboFinisher || event.comboSplash)) return;
       this.impactAge = 0;
-      this.impactAction = world.player.data;
+      this.impactAction = event.combo ? world.comboState.session?.cameraAction : world.player.data;
     }
   }
   constrain(world, position) {
@@ -45,14 +46,13 @@ export class CombatCamera {
     position.z = clamp(position.z, -11.6, 11.6);
     position.y = Math.max(position.y, world.ground(position.x, position.z) + 0.65);
   }
-  updateCritical(world, shake) {
+  updateCritical(world, shake, action = world.player.data, time = world.player.time || 0) {
     const player = world.player;
-    const target = player.data.target;
-    const time = player.time || 0;
-    if (this.criticalShot?.action !== player.data) {
+    const target = action.target;
+    if (this.criticalShot?.action !== action) {
       const bearing = facing(player, target);
       this.criticalShot = {
-        action: player.data,
+        action,
         position: this.camera.position.clone(),
         playerPosition: new THREE.Vector3(player.x, player.y, player.z),
         focus: this.focus.clone(),
@@ -64,7 +64,7 @@ export class CombatCamera {
     const shot = this.criticalShot;
     const enter = smooth(time / 0.28);
     const circle = smooth((time - 0.18) / 0.62);
-    const hasImpact = this.impactAction === player.data;
+    const hasImpact = this.impactAction === action;
     const impactDrive = hasImpact ? 1 - (1 - clamp(this.impactAge / 0.085, 0, 1)) ** 3 : 0;
     const impactSettle = hasImpact ? smooth((this.impactAge - 0.11) / 0.22) : 0;
     const impact = impactDrive * (1 - impactSettle * 0.16);
@@ -106,6 +106,12 @@ export class CombatCamera {
   update(deltaTime, clock, world, input, title = false, shake = 0) {
     const player = world.player;
     this.impactAge += deltaTime;
+    const combo = world.comboState?.session;
+    if (!title && combo?.phase === 'executing') {
+      if (!combo.finalCritical) this.impactAction = null;
+      this.updateCritical(world, shake, combo.cameraAction, clamp(world.clock - combo.executionStarted, 0, 1.3));
+      return;
+    }
     const critical = !title && player.state === 'critical' && player.data?.target;
     if (critical) {
       this.updateCritical(world, shake);

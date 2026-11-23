@@ -141,7 +141,7 @@ test('each weapon deals exactly one critical hit after its contact boundary in b
 });
 
 test('long spear riposte assistance stages inside the arena and delays contact until approach completes', () => {
-  const world = new CombatWorld({ weapon: 'silverKnightSpear', encounter: 'soldier-solo' });
+  const world = new CombatWorld({ weapon: 'silverKnightSpear', encounter: 'soldier-solo', combo: false });
   const player = world.player;
   const target = world.enemies[0];
   Object.assign(target, { x: 11, z: 11, angle: Math.PI / 4, hp: 99999, maxHp: 99999 });

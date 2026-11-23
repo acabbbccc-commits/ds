@@ -26,8 +26,8 @@ export const KNIGHT_ENEMIES = {
     family: 'balder',
     equipment: 'バルデルの貫通直剣 + バルデルの盾',
     hp: ENEMY_HP.balderSword,
-    ar: 185,
-    poise: 26,
+    ar: 280,
+    poise: 36,
     souls: 160,
     weapon: 'sword',
     shield: true,
@@ -44,8 +44,8 @@ export const KNIGHT_ENEMIES = {
     family: 'balder',
     equipment: 'レイピア + バックラー',
     hp: ENEMY_HP.balderRapier,
-    ar: 160,
-    poise: 26,
+    ar: 250,
+    poise: 36,
     souls: 200,
     weapon: 'sword',
     shield: true,
@@ -62,8 +62,8 @@ export const KNIGHT_ENEMIES = {
     family: 'balder',
     equipment: 'ライトクロスボウ',
     hp: ENEMY_HP.balderCrossbow,
-    ar: 180,
-    poise: 26,
+    ar: 260,
+    poise: 36,
     souls: 500,
     weapon: 'sword',
     shield: false,
@@ -206,22 +206,22 @@ function combo(label, ar, motion, count, gap, windup, active, recovery, range, l
   });
 }
 const balderSword = {
-  thrust: move('突き / 単発', 185, 'thrust', 0.54, 0.18, 0.56, 2.05, 0.36, 62, '上体を前に乗せ、細い剣をまっすぐ伸ばす。'),
-  doubleThrust: combo('突きコンボ / 2回', 185, 'thrust', 2, 0.68, 0.54, 0.18, 0.64, 2.05, 0.3, 62, '同じ直線上へ二段。各段に独立した接触判定。'),
-  heavySlash: move('両手持ちの大振り斬り', 235, 'slash', 1, 0.28, 0.86, 2.25, 0.35, 90, '盾を腕の外へ下げ、左手を柄に添えて大きく振りかぶる。', {
+  thrust: move('突き / 単発', KNIGHT_ENEMIES.balderSword.ar, 'thrust', 0.54, 0.18, 0.56, 2.05, 0.36, 62, '上体を前に乗せ、細い剣をまっすぐ伸ばす。'),
+  doubleThrust: combo('突きコンボ / 2回', KNIGHT_ENEMIES.balderSword.ar, 'thrust', 2, 0.68, 0.54, 0.18, 0.64, 2.05, 0.3, 62, '同じ直線上へ二段。各段に独立した接触判定。'),
+  heavySlash: move('両手持ちの大振り斬り', 320, 'slash', 1, 0.28, 0.86, 2.25, 0.35, 90, '盾を腕の外へ下げ、左手を柄に添えて大きく振りかぶる。', {
     twoHanded: true,
     poise: 45
   }),
-  doubleSlash: combo('連続斬り / 2回', 155, 'slash', 2, 0.62, 0.5, 0.23, 0.64, 2, 0.24, 48, '横斬りを左右へ交互に二回。'),
-  tripleSlash: combo('連続斬り / 3回', 155, 'slash', 3, 0.62, 0.5, 0.23, 0.78, 2, 0.24, 48, '腰の回転から三段。最後の振り終わりに隙。'),
+  doubleSlash: combo('連続斬り / 2回', 250, 'slash', 2, 0.62, 0.5, 0.23, 0.64, 2, 0.24, 48, '横斬りを左右へ交互に二回。'),
+  tripleSlash: combo('連続斬り / 3回', 250, 'slash', 3, 0.62, 0.5, 0.23, 0.78, 2, 0.24, 48, '腰の回転から三段。最後の振り終わりに隙。'),
   bash: move('盾バッシュ', 70, 'shieldBash', 0.48, 0.2, 0.65, 1.05, 0.28, 155, '盾面を前へ押し出す。低威力・高スタミナ削り。', {
     damageType: 'strike',
     poise: 45
   })
 };
 const balderRapier = {
-  quickThrust: move('高速突き / 単発', 150, 'thrust', 0.26, 0.13, 0.38, 1.98, 0.28, 45, '細いレイピアを短い予備動作から突き出す。'),
-  doubleThrust: combo('高速突き / 2回', 150, 'thrust', 2, 0.42, 0.26, 0.13, 0.5, 1.98, 0.24, 45, '肘を引き、短い間隔で二段突き。'),
+  quickThrust: move('高速突き / 単発', KNIGHT_ENEMIES.balderRapier.ar, 'thrust', 0.26, 0.13, 0.38, 1.98, 0.28, 45, '細いレイピアを短い予備動作から突き出す。'),
+  doubleThrust: combo('高速突き / 2回', KNIGHT_ENEMIES.balderRapier.ar, 'thrust', 2, 0.42, 0.26, 0.13, 0.5, 1.98, 0.24, 45, '肘を引き、短い間隔で二段突き。'),
   parryStance: move('パリィ構え', 0, 'parryStance', 0.32, 1.7, 0.4, 0, 0, 0, '剣先を高くし、小円盾を前に置く。正面の近接攻撃を待ち、弾いた時だけリポスト。', {
     parryStance: true,
     parryOpen: 0.32,
@@ -358,7 +358,7 @@ export const KNIGHT_ATTACKS = {
   balderSword,
   balderRapier,
   balderCrossbow: {
-    shot: move('ボルト射撃', 180, 'crossbow', 0.88, 0.1, 1.05, 18, 0, 70, '両腕で照準を定めてボルトを射出し、装填に戻る。', {
+    shot: move('ボルト射撃', KNIGHT_ENEMIES.balderCrossbow.ar, 'crossbow', 0.88, 0.1, 1.05, 18, 0, 70, '両腕で照準を定めてボルトを射出し、装填に戻る。', {
       projectile: 'bolt',
       projectileSpeed: 13,
       unparryable: true

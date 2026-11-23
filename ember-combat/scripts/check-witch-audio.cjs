@@ -82,6 +82,7 @@ app.whenReady().then(async () => {
       const w = a.world, p = w.player, enemy = w.enemies[0];
       Object.assign(p, { x: 0, z: 0, angle: 0 });
       Object.assign(enemy, { x: 0, z: 1.2, angle: Math.PI, hp: 10000, maxHp: 10000 });
+      w.comboState.enabled = false;
       w.setState(enemy, 'parried', 3, { parriedBy: p.id });
       const before = starts.length;
       if (!a.witchPlayer.startSpell(pattern) || p.state !== 'critical') throw new Error('Critical failed');

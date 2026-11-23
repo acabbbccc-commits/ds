@@ -186,6 +186,19 @@ export class Rig {
   }
   update(deltaTime, clock) {
     const actorState = this.actor;
+    const comboStrike = actorState.state === 'attack' && actorState.data.comboExecution;
+    if (this.previousAction !== actorState.data && (comboStrike || this.previousComboStrike)) {
+      const joints = [this.body, this.spine, this.head, this.rArm, this.lArm, this.rElbow, this.lElbow,
+        this.rHand, this.lHand, this.rLeg, this.lLeg, this.rKnee, this.lKnee, this.weapon];
+      this.comboPoseBlend = {
+        elapsed: 0,
+        poses: joints.map(node => ({
+          node, parent: node.parent, position: node.position.clone(), quaternion: node.quaternion.clone()
+        }))
+      };
+    }
+    this.previousAction = actorState.data;
+    this.previousComboStrike = comboStrike;
     this.setEquipment();
     this.root.position.set(actorState.x, actorState.y + (actorState.visualJump || 0), actorState.z);
     this.root.rotation.y = actorState.angle;
@@ -401,6 +414,21 @@ export class Rig {
       this.cape.rotation.x = 0.12 + Math.sin(clock * 2.4 + actorState.id) * 0.025 + Math.abs(this.spine.rotation.y) * 0.12 + actorState.speed * 0.035;
       this.cape.rotation.z = Math.sin(clock * 2) * 0.03;
     }
+    this.blendComboPose(deltaTime);
+  }
+  blendComboPose(deltaTime) {
+    const transition = this.comboPoseBlend;
+    if (!transition) return;
+    transition.elapsed += Math.max(0, deltaTime);
+    const t = Math.min(1, transition.elapsed / 0.075);
+    const weight = smooth(t);
+    for (const { node, parent, position, quaternion } of transition.poses) {
+      if (node.parent !== parent) continue;
+      node.position.lerp(position, 1 - weight);
+      node.quaternion.slerp(quaternion, 1 - weight);
+    }
+    this.root.updateMatrixWorld(true);
+    if (t === 1) this.comboPoseBlend = null;
   }
   poseBasicAttack(preload = false) {
     const actorState = this.actor;

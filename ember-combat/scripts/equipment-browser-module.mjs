@@ -14,6 +14,10 @@ import { ARMOR_SETS } from '../src/data/equipment.js';
 import { PARRY } from '../src/data/combat.js';
 import { parryCueFor } from '../src/combat/parry-timing.js';
 import { CombatWorld } from '../src/combat/world.js';
+import { ComboState } from '../src/combat/combo.js';
+import { StaminaState } from '../src/combat/stamina-rules.js';
+import { RangedParryState } from '../src/combat/ranged-parry.js';
+import { RiposteState } from '../src/combat/riposte.js';
 import {
   equipmentCases,
   enemyCases,
@@ -184,6 +188,10 @@ export function installEquipmentQA(e) {
     };
     if (!c.parryable) {
       const shadow = Object.assign(Object.create(CombatWorld.prototype), structuredClone(f.w));
+      shadow.staminaState = Object.assign(new StaminaState(shadow), shadow.staminaState);
+      shadow.rangedParryState = Object.assign(new RangedParryState(shadow), shadow.rangedParryState);
+      shadow.riposteState = Object.assign(new RiposteState(shadow), shadow.riposteState);
+      shadow.comboState = Object.assign(new ComboState(shadow), shadow.comboState);
       const source = c.actor === 'player' ? shadow.player : shadow.enemies[0];
       let impact;
       shadow.hit = function (from, to, data, ...args) {

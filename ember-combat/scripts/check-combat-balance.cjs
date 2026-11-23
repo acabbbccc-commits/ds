@@ -49,7 +49,7 @@ app.whenReady().then(async () => {
       e.progressionMenu.refreshEquipment();
       return { card, selectedAR, resetAR, armored, switched, witchVitals, witchSwitched, equipment: document.getElementById('equipment-stats').textContent, patch5: !!e.patch5 };
     })()`);
-    assert.match(result.card, /HP 70 \/ 190/);
+    assert.match(result.card, /HP 150 \/ 230/);
     assert.equal(result.selectedAR, '14.4');
     assert.equal(result.resetAR, '14.4');
     assert.deepEqual(result.armored, { hp: 324, ar: 14.4 });

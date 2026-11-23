@@ -8,6 +8,7 @@ import {
 } from '../data/combat.js';
 import { WAVE_COUNTS } from '../combat/world.js';
 import { ParryGauge } from './parry-gauge.js';
+import { createComboGauge } from './combo-gauge.js';
 import { updateWeaponIcon } from './weapon-icons.js';
 import { updateShieldIcon } from './shield-icons.js';
 import { updateArmorIcon } from './armor-icons.js';
@@ -15,8 +16,9 @@ import { ARMOR_SETS } from '../data/equipment.js';
 const $ = id => document.getElementById(id);
 
 export class HUD {
-  constructor(options = {}) {
+  constructor(options = {}, input = null) {
     this.parryGauge = new ParryGauge($('parry-gauge'), options);
+    this.comboGauge = createComboGauge(document, input);
     this.rangedParry = new RangedParryDisplay(document, this);
     this.hpTrail = 1;
     this.stTrail = 1;
@@ -34,6 +36,7 @@ export class HUD {
   resetDefault(world) {
     this.rangedParry.reset(world);
     this.parryGauge.hide();
+    this.comboGauge?.update(null, null, false);
     this.stunGauge?.update(world, false);
     this.hpTrail = 1;
     this.stTrail = 1;
@@ -67,28 +70,30 @@ export class HUD {
     $('wave-status').textContent = world.waveMode ? `${ waveLabel(world.waveDifficulty, world.waveStage) } · WAVE ${ world.wave } / ${ WAVE_COUNTS.length } · 残り ${ world.live().length }体` : '';
   }
   event(combatEvent, world, scene) {
-    if (combatEvent.type === 'hit') {
+    const comboTotal = combatEvent.type === 'comboTotal';
+    if (combatEvent.type === 'hit' || comboTotal) {
       const combatant = [
         world.player,
         ...world.enemies
       ].find(a => a.id === combatEvent.id);
       if (combatant) {
         const damageElement = document.createElement('span');
-        damageElement.className = 'damage-number' + (combatEvent.critical ? ' critical' : '');
-        damageElement.textContent = combatEvent.damage;
+        damageElement.className = 'damage-number' + (comboTotal ? ' critical combo-total' : combatEvent.critical ? ' critical' : '');
+        damageElement.textContent = comboTotal ?
+          `合計 ${Math.round(combatEvent.damage).toLocaleString()} (${combatEvent.hits} HIT)` : combatEvent.damage;
         $('damage-numbers').append(damageElement);
         this.numbers.push({
           el: damageElement,
           actor: combatant,
-          impact: combatEvent.critical ? {
+          impact: comboTotal || combatEvent.critical ? {
             x: combatEvent.x - Math.sin(combatEvent.impactAngle || 0) * 0.3,
-            y: combatEvent.y,
+            y: combatEvent.y + (comboTotal ? 0.9 : 0),
             z: combatEvent.z - Math.cos(combatEvent.impactAngle || 0) * 0.3
           } : null,
           t: 0
         });
       }
-      if (combatEvent.id === world.player.id) {
+      if (!comboTotal && combatEvent.id === world.player.id) {
         this.flash = 0.65;
       }
     }
@@ -101,8 +106,11 @@ export class HUD {
     this.updateWave(world);
     rangedCue = this.rangedParry.update(world, scene, active, this.parryGauge.options.parryGauge !== false) || rangedCue;
     const preview = world.knightDrill?.mode === 'preview' || world.enemyDrill?.mode === 'preview';
-    this.parryGauge.update(world, active && !preview, rangedCue);
-    this.stunGauge?.update(world, active && !preview, !this.parryGauge.el.hidden);
+    const combo = world.comboState;
+    const showCombo = active && !preview && !world.finished && world.player.hp > 0 && !!combo?.session;
+    this.comboGauge?.update(combo?.session, combo?.config, showCombo);
+    this.parryGauge.update(world, active && !preview && !showCombo, rangedCue);
+    this.stunGauge?.update(world, active && !preview && !showCombo, !this.parryGauge.el.hidden);
     const player = world.player;
     const healthRatio = player.hp / player.maxHp;
     const staminaRatio = Math.max(0, player.stamina / player.maxStamina);

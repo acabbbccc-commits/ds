@@ -70,8 +70,8 @@ class Element {
   }
 }
 
-export function createCombatFixture() {
-  const world = new CombatWorld({ weapon: 'blackKnightSword' });
+export function createCombatFixture(options = {}) {
+  const world = new CombatWorld({ weapon: 'blackKnightSword', ...options });
   const doc = {
     activeElement: null,
     createElement(tag) {

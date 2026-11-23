@@ -261,6 +261,7 @@ app.whenReady().then(async () => {
     await js(`(()=>{
       const c=window.__ember,w=c.world;c.start();w.aiFrozen=true;w.equipmentPaused=false;
       const p=w.player,e=w.enemies[0];Object.assign(p,{x:0,z:0,angle:0});Object.assign(e,{x:0,z:1.2,angle:Math.PI,hp:10000,maxHp:10000});
+      w.comboState.enabled=false;
       w.setState(e,'parried',3,{parriedBy:p.id});
       if(!c.witchPlayer.startSpell('${id}')||p.state!=='critical')throw Error('Witch critical did not start ${id}');
       const frame={move:{x:0,y:0},held:{},pressed:{},released:{}};

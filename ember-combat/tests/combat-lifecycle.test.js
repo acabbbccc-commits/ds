@@ -10,8 +10,8 @@ const STEP = 1 / 120;
 function advance(world, seconds) {
   for (let tick = 0; tick < Math.round(seconds / STEP); tick++) world.step(STEP);
 }
-function fixture() {
-  const world = new CombatWorld({ weapon: 'blackKnightSword' });
+function fixture(options = {}) {
+  const world = new CombatWorld({ weapon: 'blackKnightSword', ...options });
   world.enemies = [];
   world.aiFrozen = true;
   return world;
@@ -64,7 +64,7 @@ test('removing the upper method layer first preserves the lower layer and exact 
   assert.deepEqual(Object.getOwnPropertyDescriptor(target, 'method'), descriptor);
 });
 test('native stunned riposte completes one critical and keeps the stun clock', () => {
-  const world = fixture();
+  const world = fixture({ combo: false });
   const player = world.player;
   const target = actor('hollow', 0, 1, { angle: Math.PI, hp: 9999, maxHp: 9999 });
   Object.assign(player, { x: 0, z: 0, angle: 0, stamina: 0 });

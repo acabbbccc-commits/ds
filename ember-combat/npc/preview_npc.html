@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>人型 NPC プレビュー | EMBER</title>
+  <link rel="stylesheet" href="./preview.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="wordmark" href="../game.html">EMBER</a>
+    <span class="divider" aria-hidden="true"></span>
+    <span class="section">人型 NPC プレビュー</span>
+    <a class="back" href="../game.html">対戦へ戻る ↗</a>
+  </header>
+  <main class="workspace">
+    <aside class="roster">
+      <div class="roster-heading"><h1>人型 NPC</h1><span id="npc-count"></span></div>
+      <label class="search"><span class="visually-hidden">NPC を検索</span><input id="npc-search" type="search" placeholder="名前・武器で検索" autocomplete="off"></label>
+      <nav id="npc-list" aria-label="NPC 一覧"></nav>
+    </aside>
+    <section class="content" aria-labelledby="npc-title">
+      <header class="identity"><div><p id="npc-alias"></p><h2 id="npc-title"></h2></div><p id="npc-stats"></p></header>
+      <div class="comparison">
+        <section class="panel model-panel" aria-labelledby="model-title">
+          <div class="panel-heading"><h3 id="model-title">3Dモデル</h3><div class="views"><button type="button" id="front-view">正面</button><button type="button" id="back-view">背面</button></div></div>
+          <div id="viewport" aria-label="3Dモデル。ドラッグで回転、スクロールで拡大"></div>
+        </section>
+        <section class="panel reference-panel" aria-labelledby="reference-title">
+          <div class="panel-heading"><h3 id="reference-title">実物の参照画像</h3><a id="reference-source" target="_blank" rel="noopener noreferrer">所蔵元 ↗</a></div>
+          <figure><img id="reference-image" alt=""><div id="image-error" hidden>画像を読み込めません。所蔵元のページで確認できます。</div><figcaption><strong id="reference-name"></strong><span id="reference-detail"></span><small id="reference-credit"></small></figcaption></figure>
+        </section>
+      </div>
+      <section class="panel motion-panel" aria-labelledby="motion-title">
+        <div class="panel-heading"><h3 id="motion-title">モーション</h3><a href="#motion-references">参考資料 ↓</a></div>
+        <div class="transport"><label for="motion-select">動作</label><select id="motion-select"></select><button id="motion-play" type="button" aria-pressed="true">一時停止</button><label for="motion-time" class="visually-hidden">再生位置</label><input id="motion-time" type="range" min="0" max="1" step=".001" value="0"><output id="motion-clock" for="motion-time"></output></div>
+        <div id="attack-info" class="attack-info"></div>
+      </section>
+      <div class="details">
+        <section class="panel" aria-labelledby="equipment-title"><div class="panel-heading"><h3 id="equipment-title">装備</h3></div><dl id="equipment-list" class="equipment-list"></dl></section>
+        <section class="panel" aria-labelledby="check-title"><div class="panel-heading"><h3 id="check-title">3点チェック</h3></div><table><thead><tr><th scope="col">項目</th><th scope="col">検証結果</th></tr></thead><tbody id="qc-list"></tbody></table></section>
+      </div>
+      <section class="panel" id="motion-references" aria-labelledby="video-title"><div class="panel-heading"><h3 id="video-title">モーション・特殊技の参考資料</h3></div><div id="video-list" class="video-list"></div></section>
+    </section>
+  </main>
+  <script type="module" src="./preview.js"></script>
+</body>
+</html>

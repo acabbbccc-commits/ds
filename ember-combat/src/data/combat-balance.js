@@ -1,14 +1,14 @@
 export const ENEMY_HP = Object.freeze({
   hollow: 30, torch: 30, soldier: 40, hollowCrossbow: 40, spear: 40, axe: 40,
-  balderSword: 70, balderRapier: 80, balderCrossbow: 70,
-  heavyMace: 310, heavyGreatsword: 580,
-  silverSword: 360, silverSpear: 360, silverGreatbow: 360, blackKnight: 650
+  balderSword: 150, balderRapier: 160, balderCrossbow: 140,
+  heavyMace: 480, heavyGreatsword: 580,
+  silverSword: 360, silverSpear: 360, silverGreatbow: 360, blackKnight: 750
 });
 export const REGION_HP = Object.freeze({
-  balderSword: Object.freeze({ parish: 70, sens: 190 }),
-  balderRapier: Object.freeze({ parish: 80, sens: 190 }),
-  balderCrossbow: Object.freeze({ sens: 70 }),
-  heavyMace: Object.freeze({ parish: 310, sens: 520 }),
+  balderSword: Object.freeze({ parish: ENEMY_HP.balderSword, sens: 230 }),
+  balderRapier: Object.freeze({ parish: ENEMY_HP.balderRapier, sens: 230 }),
+  balderCrossbow: Object.freeze({ sens: ENEMY_HP.balderCrossbow }),
+  heavyMace: Object.freeze({ parish: ENEMY_HP.heavyMace, sens: 520 }),
   heavyGreatsword: Object.freeze({ painted: 580 }),
   silverSword: Object.freeze({ anor: 360 }),
   silverSpear: Object.freeze({ anor: 360 }),

@@ -283,6 +283,7 @@ test('all shields remain upright in their grip, and the greatbow spans a differe
 test('heavy knights can be riposted after parry with normal and running input', () => {
   for (const kind of ['light', 'running']) {
     const {w, e, p} = fixture('heavyMace', 'swing');
+    w.comboState.enabled = false;
     w.setState(e, 'parried', 2.6, { parriedBy: p.id });
     w.setState(p, 'idle');
     p.z = 8;

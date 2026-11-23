@@ -135,7 +135,7 @@ test('stun expires during hitstop and recovers immediately without an extra dela
   assert.equal(events.filter(event => event.type === 'stunEnded').length, 1);
 });
 test('native stun parry reserves a free riposte', context => {
-  const {world} = testWave(context);
+  const {world} = testWave(context, { combo: false });
   const player = world.player;
   const target = actor('hollow', 0, 1, {
     angle: Math.PI,

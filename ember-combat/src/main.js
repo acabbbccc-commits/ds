@@ -44,8 +44,13 @@ import { Progression } from './core/progression.js';
 import { ProgressionMenu } from './ui/progression-menu.js';
 import { equipmentStats } from './data/equipment.js';
 import { installCutscenes } from '../scene/index.js';
-import { installPatch6 } from '../patch6.js';
 import { installPatch7 } from '../patch7.js';
+import { installPatch8_1 } from '../patch8_1.js';
+import { installPatch9 } from '../patch9.js';
+import { installPatch10 } from '../patch10.js';
+import { installPatch10_1 } from '../patch10_1.js';
+import '../npc_team_battle/style.css';
+import './ui/combo-gauge.css';
 const $ = id => document.getElementById(id);
 const settings = {
   weapon: 'sword',
@@ -99,7 +104,7 @@ try {
 }
 const input = new Input();
 const sound = new Sound();
-const hud = new HUD(settings);
+const hud = new HUD(settings, input);
 const debug = new DebugPanel();
 input.bindCombatMouse($('game'), () => mode === 'play' && !dialog);
 addEventListener('error', event => {
@@ -232,7 +237,7 @@ $('weapon-upgrade-button').onclick = () => {
 };
 
 function dialogElements() {
-  return [...dialog.querySelectorAll('select,button:not(.close-dialog),button.text-button')].filter(el => !el.disabled && el.getClientRects().length);
+  return [...dialog.querySelectorAll('select,[data-dialog-control],button:not(.close-dialog),button.text-button')].filter(el => !el.disabled && el.getClientRects().length);
 }
 
 function closeDialog() {
@@ -255,6 +260,7 @@ function openDialog(id) {
   closeDialog();
   dialog = $(id);
   if (id === 'controls-dialog') gameContext.witchPlayer.refreshGuide();
+  if (id === 'pause-dialog') gameContext.patch8?.refreshWaveDropMenu();
   dialog.showModal();
   document.body.classList.add('modal');
   dialogElements()[0]?.focus();
@@ -262,6 +268,7 @@ function openDialog(id) {
 
 function start() {
   closeDialog();
+  sound.stopComboHit();
   world.reset({
     ...settings,
     progression,
@@ -285,9 +292,15 @@ function start() {
   simulation.reset();
 }
 
+function startMode(nextMode) {
+  gameMode = nextMode;
+  start();
+}
+
 function home() {
   gameMode = 'normal';
   closeDialog();
+  sound.stopComboHit();
   mode = 'title';
   enemyPreview.close();
   document.body.classList.remove('playing');
@@ -334,14 +347,25 @@ function apply() {
 }
 
 function result() {
+  const battle = world.npcTeamBattle;
   if (world.knightCatalogMode) {
     enemyPreview.close();
   }
   const victory = world.outcome === 'victory';
-  world.restoreAfterBattle();
+  if (!battle) world.restoreAfterBattle();
   mode = 'result';
   $('result').hidden = false;
   $('retry-button').focus();
+  if (battle) {
+    const teams = { red: '赤軍', blue: '青軍' };
+    $('result').classList.toggle('victory', battle.winner !== 'draw');
+    $('result-en').textContent = battle.winner === 'draw' ? '引き分け' : `${teams[battle.winner]}の勝利`;
+    $('result-jp').textContent = `参戦 ${battle.spawned}体`;
+    $('result-restored').textContent = '';
+    $('retry-button').firstChild.textContent = 'もう一度観戦 ';
+    return;
+  }
+  $('retry-button').firstChild.textContent = 'もう一度挑む ';
   $('result').classList.toggle('victory', victory);
   $('result-en').textContent = victory ? 'VICTORY ACHIEVED' : 'YOU DIED';
   $('result-jp').textContent = `${ victory ? `${ world.waveMode ? `${ waveLabel(world.waveDifficulty, world.waveStage) } · 全${ WAVE_COUNTS.length }ウェーブクリア · ` : '' }${ world.kills }体の敵を撃破` : '心が折れぬ限り、再び。' } · 獲得 ${ world.souls.toLocaleString() } / 所持 ${ world.totalSouls.toLocaleString() } SOULS`;
@@ -386,7 +410,7 @@ $('progression-button').onclick = () => {
 };
 $('test-mode-button').onclick = () => {
   debug.setEnabled(true);
-  gameMode = 'normal';
+  gameMode = 'inputTest';
   start();
 };
 $('black-knight-button').onclick = () => {
@@ -486,6 +510,7 @@ addEventListener('keydown', event => {
     ...cutscenes.buttons,
     ...waveButtons,
     $('progression-button'),
+    ...(gameContext.patch8?.button ? [gameContext.patch8.button] : []),
     $('delete-save-button'),
     $('weapon-upgrade-button'),
     $('loadout-button'),
@@ -562,6 +587,7 @@ function loop(now) {
       ...cutscenes.buttons,
       ...waveButtons,
       $('progression-button'),
+      ...(gameContext.patch8?.button ? [gameContext.patch8.button] : []),
       $('delete-save-button'),
       $('weapon-upgrade-button'),
       $('loadout-button'),
@@ -635,14 +661,14 @@ function loop(now) {
         sound.play(combatEvent);
         hud.event(combatEvent, world, scene);
         debug.event(combatEvent, world);
-        if (['hit', 'block', 'parry', 'guardbreak'].includes(combatEvent.type)) {
+        if (!world.npcTeamBattle && ['hit', 'block', 'parry', 'guardbreak'].includes(combatEvent.type)) {
           input.rumble(combatEvent.type === 'parry' ? 0.8 : combatEvent.critical ? 0.7 : 0.25, combatEvent.type === 'parry' ? 180 : 85);
         }
         if (combatEvent.type === 'victory' || combatEvent.type === 'defeat') {
           resultAt = world.clock + 1.8;
         }
       }
-      if (world.clock >= resultAt && !cutscenes.playAfterBattle(world.outcome)) {
+      if (world.clock >= resultAt && (world.npcTeamBattle || !cutscenes.playAfterBattle(world.outcome))) {
         result();
       }
       sound.update(world.player, world.clock);
@@ -676,11 +702,14 @@ const gameContext = {
   sound,
   hud,
   start,
+  startMode,
   home,
   blackTest,
   enemyPreview,
   progression,
   progressionMenu,
+  openDialog,
+  closeDialog,
   get mode() {
     return mode;
   },
@@ -699,7 +728,10 @@ import('../boss.js').then(({ installBoss }) => installBoss({
 })).catch(error => { console.error('Boss mode failed to load', error); });
 
 gameContext.witchPlayer = createWitchPlayer(gameContext);
-installPatch6(gameContext);
 installPatch7(gameContext);
+installPatch8_1(gameContext, { grantStarterParts: true });
+installPatch9(gameContext);
+installPatch10(gameContext);
+installPatch10_1(gameContext);
 
 import('../test1-patch.js').then(({ installTest1Patch }) => installTest1Patch(gameContext)).catch(error => console.error('Test skip patch failed to load', error));

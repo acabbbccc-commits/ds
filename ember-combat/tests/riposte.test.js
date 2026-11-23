@@ -34,6 +34,7 @@ const hit = {
 function fixture(options = {}) {
   const w = new CombatWorld({
     encounter: 'group',
+    combo: false,
     ...options
   });
   const p = w.player;

@@ -1,4 +1,5 @@
 import { WEAPONS } from '../data/combat.js';
+import { KNIGHT_ENEMIES } from '../data/knights.js';
 import { CRITICAL_CONTACT_SECONDS } from '../data/critical.js';
 import { weaponPoise } from '../data/weapon-upgrades.js';
 import {
@@ -31,13 +32,10 @@ const HEAL_CONTACT_SECONDS = 0.565;
 const DEFAULT_ESTUS_HEAL = 60;
 const PERSISTENT_ACTION_STATES = new Set(['idle', 'guard', 'dead']);
 
-function attackTargets(world, combatant) {
-  return combatant.player ? world.live() : [world.player];
-}
-
 function advanceAttackRootMotion(world, combatant, actionData, elapsed, deltaTime) {
   validateExecution(combatant, { phase: 'contact' });
-  combatant.angle = attackAngle(combatant, world.player, elapsed, deltaTime, world.enemyDrill, world.lock);
+  const target = KNIGHT_ENEMIES[combatant.type] ? world.attackTarget(combatant) : null;
+  combatant.angle = attackAngle(combatant, target, elapsed, deltaTime, world.enemyDrill, world.lock);
   const previousTime = Math.max(0, elapsed - deltaTime);
   const rootDistance = attackRoot(actionData, elapsed) - attackRoot(actionData, previousTime);
   const direction = forward(combatant.angle);
@@ -95,7 +93,7 @@ function resolveMeleeContacts(world, combatant, actionData, contactWindow, elaps
   if (!isMeleeAttack || !isContactActive) {
     return;
   }
-  for (const target of attackTargets(world, combatant)) {
+  for (const target of world.attackTargets(combatant)) {
     if (contactWindow.hit.has(target.id)) {
       continue;
     }
@@ -140,7 +138,7 @@ function resolveKick(world, combatant, actionData, elapsed) {
     return;
   }
   actionData.hit = true;
-  for (const target of attackTargets(world, combatant)) {
+  for (const target of world.attackTargets(combatant)) {
     const isInRange = distance(combatant, target) < KICK_RANGE;
     const isInFront = Math.abs(angleDelta(combatant.angle, facing(combatant, target))) < KICK_HALF_ANGLE;
     if (!isInRange || !isInFront) {

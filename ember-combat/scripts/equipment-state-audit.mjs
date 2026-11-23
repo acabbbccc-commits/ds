@@ -37,6 +37,7 @@ export function auditEquipmentStates(weaponId) {
     progression.save();
     const w = new CombatWorld({
       encounter: 'hollow',
+      combo: false,
       weapon: weaponId,
       shield: shieldId,
       progression
