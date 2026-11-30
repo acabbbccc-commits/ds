@@ -1,0 +1,285 @@
+.mobile-build {
+  --mobile-left: max(10px, env(safe-area-inset-left));
+  --mobile-right: max(10px, env(safe-area-inset-right));
+  --mobile-top: max(8px, env(safe-area-inset-top));
+  --mobile-bottom: max(8px, env(safe-area-inset-bottom));
+  --mobile-button-size: clamp(44px, 6.6vw, 54px);
+  --mobile-stick-size: clamp(72px, 15vw, 112px);
+  --mobile-gap: clamp(4px, 1vw, 7px);
+}
+
+.mobile-build #game { touch-action: none; }
+.mobile-build :is(#pad-status, .controller-note, .bottom-hints, .arena-caption, .location-label) { display: none; }
+
+.mobile-build #topbar {
+  justify-content: flex-end;
+  padding: var(--mobile-top) var(--mobile-right) 0 var(--mobile-left);
+  pointer-events: none;
+}
+
+.mobile-build #topbar .top-actions { gap: 6px; }
+.mobile-build #topbar button {
+  width: 44px;
+  height: 44px;
+  pointer-events: auto;
+  background: #151e19d9;
+}
+
+.mobile-build #title-screen {
+  padding: calc(var(--mobile-top) + 48px) var(--mobile-right) var(--mobile-bottom) var(--mobile-left);
+  overscroll-behavior: contain;
+}
+
+.mobile-build #title-screen .hero-copy {
+  position: relative;
+  inset: auto;
+  width: min(530px, 100%);
+  margin: 0 auto;
+  padding-bottom: 24px;
+}
+
+.mobile-build #title-screen .title-footer {
+  position: relative;
+  inset: auto;
+  width: min(530px, 100%);
+  margin: auto;
+}
+
+.mobile-build #title-screen .hero-buttons,
+.mobile-build #title-screen .test-mode-button { width: 100%; }
+
+.mobile-build #title-screen .wave-buttons button {
+  min-height: 44px;
+  padding: 5px 2px;
+}
+
+.mobile-build #result .result-actions button,
+.mobile-build #title-screen button:not(.wave-buttons button) { min-height: 44px; }
+
+.mobile-build dialog {
+  max-height: calc(100dvh - var(--mobile-top) - var(--mobile-bottom) - 16px);
+  max-width: calc(100vw - var(--mobile-left) - var(--mobile-right) - 4px);
+  overscroll-behavior: contain;
+}
+
+.mobile-build dialog :is(button, select) { min-height: 44px; }
+.mobile-build dialog .close-dialog { min-width: 44px; }
+.mobile-build .mobile-guide {
+  margin: 16px 0;
+  color: #e3e7d7;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.mobile-build .mobile-guide dl {
+  display: grid;
+  grid-template-columns: minmax(86px, max-content) minmax(0, 1fr);
+  gap: 8px 12px;
+}
+
+.mobile-build .mobile-guide dt { color: #e5ba88; }
+.mobile-build .mobile-guide dd { margin: 0; }
+
+.mobile-build #hud .vitals {
+  top: calc(var(--mobile-top) + 7px);
+  left: var(--mobile-left);
+  transform: scale(.8);
+  transform-origin: top left;
+}
+
+.mobile-build #hud .equipment {
+  inset: 65px auto auto var(--mobile-left);
+  transform: scale(.62);
+  transform-origin: top left;
+}
+
+.mobile-build #hud .souls {
+  inset: calc(var(--mobile-top) + 54px) var(--mobile-right) auto auto;
+  transform: scale(.78);
+  transform-origin: top right;
+}
+
+.mobile-build #wave-status { top: calc(var(--mobile-top) + 48px); }
+.mobile-build #hud :is(#boss-hud, #summoner-boss-hud) {
+  bottom: calc(var(--mobile-bottom) + max(157px, 23vh));
+  width: min(53vw, 530px);
+}
+
+.mobile-build #hud :is(#parry-gauge, .combo-gauge) {
+  transform: translate(-50%, -50%) scale(.8);
+}
+
+.mobile-build #pause-button {
+  position: fixed;
+  z-index: 20;
+  top: var(--mobile-top);
+  right: var(--mobile-right);
+  min-height: 44px;
+  padding: 0 11px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #a8aa8e94;
+  border-radius: 9px;
+  color: #f2eddf;
+  background: #18211de8;
+  font: 12px/1.12 system-ui, sans-serif;
+  touch-action: manipulation;
+}
+
+.mobile-build.enemy-lab #pause-button { top: calc(var(--mobile-top) + 62px); }
+.mobile-build:not(.playing) #debug-panel { display: none; }
+.mobile-build #debug-panel {
+  top: calc(var(--mobile-top) + 48px);
+  right: var(--mobile-right);
+  width: min(270px, 46vw);
+  max-height: calc(100dvh - var(--mobile-top) - var(--mobile-bottom) - 48px - 3 * var(--mobile-button-size) - 2 * var(--mobile-gap));
+  overflow: auto;
+}
+
+.mobile-build #debug-history { height: 92px; }
+.mobile-build .debug-touch { color: #e4c69a; }
+.mobile-build #black-knight-panel {
+  top: calc(var(--mobile-top) + 50px);
+  left: var(--mobile-left);
+  width: min(245px, 45vw);
+  max-height: calc(100dvh - var(--mobile-top) - var(--mobile-bottom) - 50px - var(--mobile-stick-size) - var(--mobile-button-size) - 2 * var(--mobile-gap));
+}
+
+.mobile-build #equipment-lab { max-height: calc(100dvh - 76px); }
+.mobile-build.enemy-lab:not(.enemy-inspecting) .enemy-lab-controls {
+  margin-bottom: min(40vh, calc(var(--mobile-stick-size) + var(--mobile-button-size)));
+}
+
+#mobile-controls {
+  position: fixed;
+  z-index: 19;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#mobile-controls button,
+#mobile-controls [data-mobile-stick] {
+  pointer-events: auto;
+  touch-action: none;
+  border: 1px solid #a8aa8e94;
+  color: #f4efe2;
+  background: #18211de3;
+  box-shadow: 0 2px 6px #0007;
+}
+
+#mobile-controls button {
+  min-width: 0;
+  min-height: var(--mobile-button-size);
+  padding: 3px;
+  border-radius: 9px;
+  font: 600 12px/1.2 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+#mobile-controls :is(button, [data-mobile-stick])[data-active] {
+  border-color: #efd8b0;
+  background: #545b41ed;
+}
+
+#mobile-controls [data-mobile-action="light"],
+#mobile-controls [data-mobile-action="heavy"] {
+  border-color: #cfa67f;
+  background: #3f3028ed;
+}
+
+#mobile-controls [data-mobile-action="light"] { grid-column: span 2; }
+#mobile-controls :is([data-mobile-action="light"], [data-mobile-action="heavy"])[data-active] {
+  border-color: #ffdeb0;
+  background: #714a35;
+}
+
+#mobile-controls [data-mobile-action="summon"] { color: #c8f5da; }
+
+#mobile-controls [data-mobile-stick] {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--mobile-stick-size);
+  height: var(--mobile-stick-size);
+  border-radius: 50%;
+  background: radial-gradient(circle at center, #344637a6, #111a14d9 90%);
+}
+
+#mobile-controls [data-mobile-stick="move"] {
+  position: absolute;
+  bottom: var(--mobile-bottom);
+  left: var(--mobile-left);
+}
+
+.mobile-stick-thumb {
+  width: 37%;
+  aspect-ratio: 1;
+  pointer-events: none;
+  border: 1px solid #e6dab9be;
+  border-radius: 50%;
+  background: #b7bb9c91;
+  box-shadow: 0 0 12px #0007;
+}
+
+.mobile-stick-label {
+  position: absolute;
+  bottom: 8%;
+  pointer-events: none;
+  color: #e7ead9;
+  font: 600 11px system-ui, sans-serif;
+  text-shadow: 0 1px 4px #000;
+}
+
+.mobile-equipment, .mobile-spells {
+  position: absolute;
+  bottom: calc(var(--mobile-bottom) + var(--mobile-stick-size) + var(--mobile-gap));
+  left: var(--mobile-left);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: var(--mobile-button-size);
+  gap: var(--mobile-gap);
+}
+
+.mobile-spells {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(5, calc(var(--mobile-button-size) + 9px));
+}
+
+#mobile-controls .mobile-spells button {
+  background: #352845e8;
+  font-size: 11px;
+}
+
+#mobile-controls .mobile-spells button[data-active] { background: #654d7b; }
+
+.mobile-right {
+  position: absolute;
+  right: var(--mobile-right);
+  bottom: var(--mobile-bottom);
+  display: flex;
+  align-items: flex-end;
+  gap: var(--mobile-gap);
+}
+
+.mobile-actions {
+  display: grid;
+  grid-template-columns: repeat(3, var(--mobile-button-size));
+  gap: var(--mobile-gap);
+}
+
+[data-layout="witch"] .mobile-actions { grid-template-columns: repeat(2, var(--mobile-button-size)); }
+
+@media (max-width: 620px) {
+  .mobile-build .mobile-guide dl { grid-template-columns: minmax(96px, 32%) 1fr; }
+  .mobile-build #hud .vitals { transform: scale(.67); }
+  .mobile-build #wave-status { top: calc(var(--mobile-top) + 34px); }
+}
+
+@media (max-width: 540px) {
+  .mobile-build #hud .equipment { transform: scale(.52); }
+  .mobile-build #hud .souls { transform: scale(.64); }
+  #mobile-controls[data-layout="witch"] .mobile-spells { bottom: calc(var(--mobile-bottom) + var(--mobile-stick-size) + 2 * var(--mobile-gap)); }
+}

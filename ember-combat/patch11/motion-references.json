@@ -1,0 +1,141 @@
+{
+  "notes": "資料提供元の公開説明とチャプターを基にした一覧です。秒数は制作者が公開したチャプター開始位置です。ボス別の着眼点は独自モーションに使う設計上の参考です。",
+  "references": [
+    {
+      "id": "elden-gameplay",
+      "category": "公式ゲーム映像",
+      "title": "ELDEN RING – Gameplay Preview",
+      "creator": "Bandai Namco Entertainment America",
+      "url": "https://www.youtube.com/watch?v=Tw-zJ3bAg08",
+      "focus": "通常のプレイ速度で予備動作や攻撃後の隙を読めるか。"
+    },
+    {
+      "id": "dark-souls-iii-gameplay",
+      "category": "公式ゲーム映像",
+      "title": "Dark Souls III – Gameplay Reveal Trailer",
+      "creator": "Bandai Namco Entertainment America",
+      "url": "https://www.youtube.com/watch?v=2HIxuGi_2TQ",
+      "focus": "武器ごとの戦技を見分ける構え、重心移動、振り抜きの違い。"
+    },
+    {
+      "id": "ringed-city-gameplay",
+      "category": "公式ゲーム映像",
+      "title": "The Ringed City Gameplay",
+      "creator": "Bandai Namco Entertainment Europe",
+      "url": "https://en.bandainamcoent.eu/dark-souls/news/the-ringed-city-gameplay",
+      "focus": "戦闘画面で、踏み込みの大きさ、打点、攻撃後の隙を見分けるための参考。"
+    },
+    {
+      "id": "elden-combat-guide",
+      "category": "公式の操作・戦闘実演",
+      "title": "ELDEN RING Introduction Part 4 – Combat Guide",
+      "creator": "Bandai Namco Entertainment America",
+      "url": "https://www.bandainamcoent.com/news/elden-ring-introduction-part-4-combat-guide",
+      "focus": "埋め込み実演の回避、盾受けと反撃、パリィ、強攻撃、二刀流。構えから打撃までの間と、反撃可能な隙を見る。"
+    },
+    {
+      "id": "fie-epee",
+      "category": "競技実演",
+      "title": "Sports Explainer: The precise art of the epee",
+      "creator": "International Fencing Federation",
+      "url": "https://www.youtube.com/watch?v=88mBQ2u2Wb0",
+      "focus": "細い突きの輪郭、武器先端の移動と踏み込み、突き後の構え直し。"
+    },
+    {
+      "id": "tc-sword",
+      "category": "モーションキャプチャ実演",
+      "title": "T.C. Sword Animation: Free Pack",
+      "creator": "MoCap Online",
+      "url": "https://player.vimeo.com/video/301420539",
+      "focus": "小道具を持った演者による、剣の横・縦・斜めの軌道、重量感と振り抜き。"
+    },
+    {
+      "id": "swordsman-sample",
+      "category": "モーションキャプチャ実演",
+      "title": "Swordsman: Mocap Animation Sample Overview",
+      "creator": "Rapa Motion",
+      "url": "https://www.youtube.com/watch?v=RZiIlw-fce4",
+      "focus": "60 FPS のサンプルで、武器と手の向き、肩と腰の連動、各動作の接地を確認する。"
+    },
+    {
+      "id": "sword-shield-stunts",
+      "category": "モーションキャプチャ実演",
+      "title": "Studio Mocap: Sword & Shield Stunts",
+      "creator": "Reallusion",
+      "url": "https://www.reallusion.com/contentstore/iClone/pack/Motion-Sword-Shield-Stunts/default.html",
+      "focus": "盾を前に出す腕と武器を引く腕を別のタイミングで動かし、受けと反撃を読み分ける参考。"
+    },
+    {
+      "id": "dungeon-life",
+      "category": "モーションキャプチャ実演",
+      "title": "Dungeon Life Mocap Animations – Animation Lineup v1.2 to v1.4",
+      "creator": "MoCap Central",
+      "url": "https://www.youtube.com/watch?v=zU_TQFVrNOQ",
+      "focus": "剣盾の体重移動、方向転換の入りと止まり、着地時の姿勢。",
+      "chapters": [
+        { "seconds": 12, "label": "剣と盾の攻撃", "url": "https://www.youtube.com/watch?v=zU_TQFVrNOQ&t=12" },
+        { "seconds": 89, "label": "剣での受け", "url": "https://www.youtube.com/watch?v=zU_TQFVrNOQ&t=89" },
+        { "seconds": 96, "label": "剣盾での歩行開始・停止・方向転換", "url": "https://www.youtube.com/watch?v=zU_TQFVrNOQ&t=96" },
+        { "seconds": 119, "label": "杖を持った走り・跳躍・着地", "url": "https://www.youtube.com/watch?v=zU_TQFVrNOQ&t=119" }
+      ]
+    },
+    {
+      "id": "dungeon-life-casts",
+      "category": "モーションキャプチャ実演",
+      "title": "Dungeon Life Mocap Animations – Animation Lineup v1.1",
+      "creator": "MoCap Central",
+      "url": "https://www.youtube.com/watch?v=IdT9UZz5ZLE",
+      "focus": "杖の詠唱動作と照準の向き。広い足幅で構え、杖先と空いた手の動きを区別する参考。"
+    },
+    {
+      "id": "gdquest-attack",
+      "category": "アニメーション技術実演",
+      "title": "Juicing up your game attacks",
+      "creator": "GDQuest",
+      "url": "https://www.gdquest.com/library/juicy_attack/#animating-the-sword-attack",
+      "focus": "動画とタイムラインで、予備動作、加減速、軌跡が出る区間、当たり判定が有効になる瞬間を見比べる。"
+    }
+  ],
+  "bossFocus": {
+    "slate-sentinel": {
+      "references": ["sword-shield-stunts", "dungeon-life", "elden-combat-guide"],
+      "focus": "盾側の肩と膝を先に動かし、盾を押し出す動きと直剣の振りを見分ける。"
+    },
+    "cinder-forgemaster": {
+      "references": ["elden-gameplay", "tc-sword", "gdquest-attack"],
+      "focus": "大槌を高く構える間を作り、打点で腰を落として重さを出し、低い姿勢から立ち直る。"
+    },
+    "salt-lancer": {
+      "references": ["fie-epee", "dungeon-life", "elden-combat-guide"],
+      "focus": "引くときと突くときで重心を変え、前足を踏み直す動きと、横に外れられる穂先の線を読めるようにする。"
+    },
+    "glass-duelist": {
+      "references": ["fie-epee", "sword-shield-stunts", "elden-combat-guide"],
+      "focus": "拳盾を上げる動き、刺突前の小さな身の引き、剣先を前に向けた踏み込みに差をつける。"
+    },
+    "chalk-brawler": {
+      "references": ["dungeon-life", "gdquest-attack"],
+      "focus": "蹴り足の膝を上げて支え脚に重心を置き、ガードを崩した後の打ち込みで上体を前に倒す。"
+    },
+    "copper-reaper": {
+      "references": ["swordsman-sample", "tc-sword", "dark-souls-iii-gameplay"],
+      "focus": "長柄斧を腰から回し、切り返しで軌道と体のひねりを逆にして、次の振りまでに間を空ける。"
+    },
+    "cloister-penitent": {
+      "references": ["sword-shield-stunts", "dungeon-life", "elden-combat-guide"],
+      "focus": "円盾を掲げて踏みとどまり、受けた後の低い斧で振る高さと体の傾きを変える。"
+    },
+    "reed-cutthroat": {
+      "references": ["elden-combat-guide", "swordsman-sample", "gdquest-attack"],
+      "focus": "低い重心を保ちながら左右の肩を交互に使い、最終段で前足を踏み止める。"
+    },
+    "amber-cantor": {
+      "references": ["dungeon-life-casts", "dungeon-life", "gdquest-attack"],
+      "focus": "広めの足幅で杖を構えてから杖先を送り、腕の止まりと術の発動を合わせる。"
+    },
+    "winter-marshal": {
+      "references": ["ringed-city-gameplay", "tc-sword", "gdquest-attack"],
+      "focus": "速い返しと突きの後、胸と腰をひねって溜めてから大きく払う。"
+    }
+  }
+}

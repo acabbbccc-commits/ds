@@ -132,15 +132,16 @@ async function checkBattle() {
       red: c.world.enemies.filter(actor => actor.faction === 'red').length,
       blue: c.world.enemies.filter(actor => actor.faction === 'blue').length,
       rigs: c.scene.rigs.filter(rig => rig.actor.faction === 'red' || rig.actor.faction === 'blue').length,
-      hp: c.world.player.hp
+      hp: c.world.player.hp,
+      legacy: c.world.enemies.filter(actor => !actor.npcProfile).length
     };
   })()`);
   const { hp, ...initialRoster } = start;
-  assert.deepEqual(initialRoster, { spawned: 20, red: 10, blue: 10, rigs: 20 });
+  assert.deepEqual(initialRoster, { spawned: 20, red: 10, blue: 10, rigs: 20, legacy: 6 });
   const battle = await until(`(() => {
     const { world, scene } = window.__ember;
     const { npcTeamBattle, enemies } = world;
-    if (!npcTeamBattle.reinforcementsArrived) return;
+    if (npcTeamBattle.spawned !== 100) return;
     const factions = new Map(enemies.map(actor => [actor.id, actor.faction]));
     const hits = window.patch10Events.filter(event => event.type === 'hit' && factions.has(event.from));
     if (!hits.length) return;
@@ -152,19 +153,28 @@ async function checkBattle() {
       hits: hits.length,
       friendlyHits: hits.filter(event => factions.get(event.from) === factions.get(event.id)).length,
       spectatorHits: hits.filter(event => event.id === world.player.id).length,
-      reinforcementRigs: scene.rigs.filter(rig => rig.actor.reinforcement).length
+      reinforcementRigs: scene.rigs.filter(rig => rig.actor.reinforcement).length,
+      distinctPatch10: new Set(enemies.flatMap(actor => actor.npcProfile?.id ?? [])).size,
+      distinctLegacy: new Set(enemies.flatMap(actor => actor.npcProfile ? [] : [actor.type])).size,
+      deployments: window.patch10Events.filter(event => event.type === 'npcTeamReinforcements').map(event => event.spawned),
+      redMarkers: scene.scene.getObjectByName('npc-team-red-markers').count,
+      blueMarkers: scene.scene.getObjectByName('npc-team-blue-markers').count
     };
-  })()`, 'NPCs should deal opposing-team damage and both squads should reinforce');
-  assert.equal(battle.spawned, 40);
-  assert.equal(battle.red, 10);
-  assert.equal(battle.blue, 10);
-  assert.equal(battle.reinforcementRigs, 20);
+  })()`, 'NPCs should deal opposing-team damage and all four reinforcements should deploy', 170000);
+  assert.equal(battle.spawned, 100);
+  assert.equal(battle.red, 40);
+  assert.equal(battle.blue, 40);
+  assert.equal(battle.reinforcementRigs, 80);
   assert.equal(battle.friendlyHits, 0);
   assert.equal(battle.spectatorHits, 0);
   assert.equal(battle.hp, hp);
+  assert.equal(battle.distinctPatch10, 33);
+  assert.equal(battle.distinctLegacy, 15);
+  assert.deepEqual(battle.deployments, [40, 60, 80, 100]);
+  assert.ok(battle.redMarkers > 0 && battle.blueMarkers > 0);
   const screen = await send('Page.captureScreenshot', { format: 'png' }, page);
   await writeFile(path.join(path.dirname(output), 'battle.png'), Buffer.from(screen.data, 'base64'));
-  const winner = await until('window.__ember.world.npcTeamBattle.winner', 'NPC battle should reach a result', 100000);
+  const winner = await until('window.__ember.world.npcTeamBattle.winner', 'NPC battle should reach a result', 130000);
   assert.ok(['red', 'blue', 'draw'].includes(winner));
   await until('window.__ember.mode === "result" && !document.querySelector("#result").hidden', 'NPC battle result should be visible');
   const retry = await evaluate(`(() => {
@@ -174,6 +184,53 @@ async function checkBattle() {
   assert.deepEqual(retry, { spawned: 20, mode: 'play' });
   await returnToTitle();
   return { start, battle, winner, retry };
+}
+
+async function checkEnemyRoster() {
+  const result = await evaluate(`(() => {
+    const { world, scene, home } = window.__ember;
+    const select = document.querySelector('#npc-opponent');
+    const groups = [...select.querySelectorAll('optgroup')].map(group => group.children.length);
+    const input = { move: { x: 0, y: 0 }, camera: { x: 0, y: 0 }, held: {}, pressed: {}, released: {} };
+    const signature = rig => {
+      const meshes = [];
+      rig.root.traverse(node => {
+        if (node.isMesh) meshes.push([node.name, node.geometry.attributes.position.count, node.material.color?.getHex()]);
+      });
+      return JSON.stringify(meshes);
+    };
+    document.querySelector('#npc-team-battle-button').click();
+    const lineup = new Map(scene.rigs.filter(rig => rig.actor.faction).map(rig => [rig.actor.npcProfile?.id ?? rig.actor.type, signature(rig)]));
+    home();
+    const checked = [], failures = [];
+    for (const { value } of select.options) {
+      select.value = value;
+      document.querySelector('#npc-duel-button').click();
+      const [enemy] = world.enemies;
+      const rig = scene.rigs.find(rig => rig.actor === enemy);
+      const matches = !lineup.has(value) || signature(rig) === lineup.get(value);
+      let animated = false;
+      let hit = false;
+      for (let step = 0; step < 1800 && !world.finished; step++) {
+        world.step(1 / 120, input, scene.yaw);
+        if (!animated && enemy.state === 'attack' && enemy.time >= 0.15) {
+          scene.update(1 / 60, world.clock, input);
+          animated = rig.root.visible && rig.root.matrixWorld.elements.every(Number.isFinite);
+        }
+        hit = world.events.some(event => event.type === 'hit' && event.from === enemy.id && event.id === world.player.id);
+        if (animated && hit) break;
+      }
+      if (world.enemies.length !== 1 || (enemy.npcProfile?.id ?? enemy.type) !== value ||
+          !animated || !hit || !matches || world.equipmentFault) failures.push({ value, animated, hit, matches });
+      else checked.push(value);
+      home();
+    }
+    return { groups, checked: checked.length, failures };
+  })()`);
+  assert.deepEqual(result.groups, [7, 8, 33]);
+  assert.deepEqual(result.failures, []);
+  assert.equal(result.checked, 48);
+  return result;
 }
 
 async function checkSummoner() {
@@ -207,7 +264,39 @@ async function checkSummoner() {
   assert.equal(hit.rig, true);
   assert.equal(hit.friendlyHits, 0);
   await returnToTitle();
-  return { start, hit };
+  await evaluate(`document.querySelector('#start-button').click()`);
+  const comboSummons = await evaluate(`(() => {
+    const { world, input, scene, hud } = window.__ember;
+    const { player, comboState } = world;
+    const [target] = world.live();
+    const dt = 1 / 120;
+    const step = (pressed = {}) => world.step(dt, { move: { x: 0, y: 0 }, held: {}, pressed, released: {} });
+    world.aiFrozen = true;
+    target.hp = target.maxHp = 10000;
+    for (let round = 0; round < 3; round++) {
+      world.setState(target, 'parried', 2.6, { parriedBy: player.id });
+      const session = comboState.session;
+      for (const note of session.chart.notes) {
+        while (comboState.session === session && session.elapsed + dt + 1e-8 < note.time) step();
+        step({ [note.button]: true });
+      }
+      while (session.phase !== 'executing' && comboState.session === session) step();
+      comboState.finish('interrupted');
+    }
+    scene.update(1 / 60, world.clock, input);
+    hud.update(1 / 60, world, scene);
+    const allies = world.enemies.filter(actor => actor.summonOwner === player && actor.hp > 0);
+    return {
+      count: allies.length,
+      rigs: allies.filter(actor => scene.rigs.some(rig => rig.actor === actor)).length,
+      status: document.querySelector('#summoner-status').textContent
+    };
+  })()`);
+  assert.equal(comboSummons.count, 3);
+  assert.equal(comboSummons.rigs, 3);
+  assert.match(comboSummons.status, /味方 3体/);
+  await returnToTitle();
+  return { start, hit, comboSummons };
 }
 
 async function checkBoss() {
@@ -249,8 +338,16 @@ async function checkStatic() {
     return { hidden: panel.hidden, status: panel.textContent, draws: window.patch10Draws };
   })()`);
   assert.equal(battle.hidden, false);
-  assert.match(battle.status, /20 \/ 40/);
+  assert.match(battle.status, /20 \/ 100/);
   await until(`window.patch10Draws > ${battle.draws ?? 0}`, 'Production static bundle should draw the NPC battle with WebGL');
+  const enemyOptions = await evaluate(`(() => {
+    document.querySelector('#pause-button').click(); document.querySelector('#pause-home').click();
+    const select = document.querySelector('#npc-opponent');
+    select.value = 'hollow';
+    document.querySelector('#npc-duel-button').click();
+    return { count: select.options.length, fighting: document.querySelector('#title-screen').hidden };
+  })()`);
+  assert.deepEqual(enemyOptions, { count: 48, fighting: true });
   await evaluate(`document.querySelector('#pause-button').click(); document.querySelector('#pause-home').click();
     document.querySelector('#summoner-boss-button').click()`);
   const bossHud = await until(`(() => {
@@ -264,9 +361,9 @@ async function checkStatic() {
   await key('keyUp', 'c', 'KeyC', 67);
   const summoner = await until(`(() => {
     const status = document.querySelector('#summoner-status');
-    return !status.hidden && status.textContent.includes('1/2') && status.textContent;
+    return !status.hidden && status.textContent.includes('味方 1体') && status.textContent;
   })()`, 'Production static bundle should cast the summon and update the HUD');
-  return { battle, bossHud, summoner, draws: await evaluate('window.patch10Draws') };
+  return { battle, enemyOptions, bossHud, summoner, draws: await evaluate('window.patch10Draws') };
 }
 
 async function run() {
@@ -316,11 +413,12 @@ async function run() {
         return events;
       };
     })()`);
+    const enemies = await checkEnemyRoster();
     const battle = await checkBattle();
     const summoner = await checkSummoner();
     const boss = await checkBoss();
     assert.deepEqual(errors, []);
-    console.log(JSON.stringify({ battle, summoner, boss, errors }, null, 2));
+    console.log(JSON.stringify({ enemies, battle, summoner, boss, errors }, null, 2));
   } finally {
     await browser.close();
     assert.equal(path.dirname(profile), profileRoot);

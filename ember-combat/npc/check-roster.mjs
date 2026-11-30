@@ -112,23 +112,6 @@ function checkMotion(npc, model) {
   assert.ok(difference(readPose(), snapshot('guard', 0)) < 1e-8, `${npc.id} blends into guard`);
 }
 
-function checkBattleModel(npc) {
-  const model = createNpcModel(npc, { battleColor: 0x6c8bcb });
-  try {
-    const { root } = model;
-    const weapon = root.getObjectByName(`weapon:${npc.loadout.weapon}`);
-    const offhand = root.getObjectByName(`offhand:${npc.loadout.offhand}`);
-    assert.ok(weapon?.parent && offhand?.parent, `${npc.id} battle equipment`);
-    const bounds = new Box3().setFromObject(weapon).getSize(new Vector3());
-    assert.ok(bounds.toArray().every(Number.isFinite) && bounds.length() > .3, `${npc.id} battle weapon size`);
-    root.traverse(node => {
-      if (node.isMesh) assert.ok(node.geometry.attributes.position.array.every(Number.isFinite), `${npc.id} battle mesh`);
-    });
-  } finally {
-    model.dispose();
-  }
-}
-
 const output = [
   '| NPC | 3Dモデル | モーション | 装備 |',
   '| --- | --- | --- | --- |',
@@ -146,7 +129,6 @@ for (const npc of NPCS) {
   try {
     const checks = checkNpc(npc, model);
     checkMotion(npc, model);
-    checkBattleModel(npc);
     const marks = checks.map(({ name, pass }) => {
       assert.ok(pass, `${npc.id}: ${name}`);
       return '合格';

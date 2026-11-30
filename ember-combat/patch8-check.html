@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>patch8.js コンボ検証</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.6 system-ui, sans-serif; background: #15141c; color: #f1eef8; }
+    body { margin: 0; }
+    main { max-width: 54rem; padding: 2rem 1rem; margin: auto; }
+    h1 { margin: 0; font-size: 1.8rem; }
+    h2 { margin: 1.5rem 0 .5rem; font-size: 1.15rem; }
+    p { margin: .5rem 0; }
+    button { font: inherit; color: #161020; background: #dbc7ff; border: 0; border-radius: .35rem; padding: .3rem .85rem; cursor: pointer; }
+    #status { display: inline-block; margin-inline-start: .75rem; font-weight: 700; }
+    [data-state="passed"] { color: #9fe3b8; }
+    [data-state="failed"] { color: #ffb2ad; }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; background: #211e2c; }
+    th, td { padding: .45rem .65rem; text-align: left; vertical-align: top; border-bottom: 1px solid #444052; }
+    thead th { background: #302941; }
+    details { margin-block: 1.25rem; }
+    summary { cursor: pointer; }
+    ol, ul { padding-inline-start: 1.5rem; }
+    #events { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>patch8.js コンボ検証</h1>
+    <p>各区画の中央で自動入力し、初期9パーツでの3連続コンボと、パーツ取得後の装備の押し出しを検証します。</p>
+    <button id="run" type="button">再実行</button>
+    <output id="status" role="status">読み込み中</output>
+
+    <h2>初期9パーツでの連続コンボ</h2>
+    <div class="table-scroll">
+      <table aria-label="連続コンボの結果">
+        <thead><tr><th>回</th><th>装備順</th><th>成功区画</th><th>発動した効果</th><th>致命命中</th></tr></thead>
+        <tbody id="chain"></tbody>
+      </table>
+    </div>
+    <p id="chain-miss"></p>
+
+    <h2>コンボパーツの取得</h2>
+    <div class="table-scroll">
+      <table aria-label="コンボパーツの取得結果">
+        <thead><tr><th>パーツ</th><th>取得方法</th><th>取得時の所持数</th></tr></thead>
+        <tbody id="pickups"></tbody>
+      </table>
+    </div>
+
+    <h2>プレイヤーのコンボ</h2>
+    <p id="replacement"></p>
+    <div class="table-scroll">
+      <table aria-label="4個目を装備する前後のコンボ比較">
+        <thead><tr><th>項目</th><th>未装備</th><th>3枠装備</th><th>4個目を装備</th></tr></thead>
+        <tbody id="comparison"></tbody>
+      </table>
+    </div>
+
+    <details id="check-details">
+      <summary>判定の内訳</summary>
+      <ul id="checks"></ul>
+    </details>
+    <details>
+      <summary>4個目を装備した後の戦闘イベント</summary>
+      <ol id="events"></ol>
+    </details>
+  </main>
+
+  <script type="module">
+    import { installPatch8, PATCH8_EFFECTS } from './patch8.js';
+    import { installPatch8_1 } from './patch8_1.js';
+    import { CombatWorld } from './src/combat/world.js';
+    import { Progression } from './src/core/progression.js';
+
+    const dropIds = ['repeat_next', 'followup', 'magic_a_twice', 'poison_double'];
+    const effects = Object.fromEntries(dropIds.map(id => [id, PATCH8_EFFECTS[id]]));
+    const dt = 1 / 120;
+    const comboTickLimit = 20 / dt;
+    const frame = { move: { x: 0, y: 0 }, held: {}, released: {} };
+    const stageLabel = index => 'ABC'[index];
+    const buttonLabel = button => ({ light: 'R1', heavy: 'R2', riposte: '致命' })[button] ?? button;
+    const nameOf = part => PATCH8_EFFECTS[part.effectId].name;
+    const byId = id => document.getElementById(id);
+
+    function createProgression() {
+      const values = new Map();
+      return new Progression({
+        getItem: key => values.get(key),
+        setItem: (key, value) => values.set(key, value)
+      });
+    }
+
+    function resetCombat(world) {
+      world.reset();
+      world.aiFrozen = true;
+      world.drainEvents();
+    }
+
+    function runCombos(world, patch, missed = null) {
+      resetCombat(world);
+      const [target, ...others] = world.enemies;
+      Object.assign(target, { x: 0, z: 2, angle: Math.PI, hp: 20000, maxHp: 20000 });
+      for (const [index, enemy] of others.entries()) Object.assign(enemy, { x: 9 + index, z: 9 });
+      world.setState(target, 'parried', 2.5, { parriedBy: world.player.id });
+      if (!world.comboState.session?.chart) throw new Error('パリィ状態から区画付きコンボが開始しませんでした。');
+      const events = world.drainEvents().map(event => ({ ...event, seconds: 0 }));
+      const rounds = [];
+      let ticks = 0;
+      function step(pressed = {}) {
+        world.step(dt, { ...frame, pressed });
+        ticks++;
+        for (const event of world.drainEvents()) events.push({ ...event, seconds: ticks * dt });
+      }
+
+      while (world.comboState.session) {
+        if (rounds.length >= 3) throw new Error('4回目のコンボが始まりました。');
+        const session = world.comboState.session;
+        const deadline = ticks + comboTickLimit;
+        for (const [index, note] of session.chart.notes.entries()) {
+          const midpoint = note.time + note.duration / 2;
+          while (session.elapsed + dt < midpoint && world.comboState.session === session && ticks < deadline) step();
+          if (world.comboState.session !== session || ticks >= deadline) break;
+          if (rounds.length + 1 !== missed?.round || index !== missed.note) step({ [note.button]: true });
+        }
+        while (world.comboState.session === session && ticks < deadline) step();
+        if (world.comboState.session === session) throw new Error('20秒以内にコンボが終了しませんでした。');
+        rounds.push({ session, poison: patch.poisonStacks(session.target) });
+      }
+      for (let index = 0; index < 120; index++) step();
+      rounds.at(-1).poison = patch.poisonStacks(rounds.at(-1).session.target);
+
+      const starts = events.flatMap((event, index) => event.type === 'comboStart' ? [index] : []);
+      return rounds.map(({ session, poison }, index) => {
+        const roundEvents = events.slice(starts[index], starts[index + 1]);
+        const hits = roundEvents.filter(event => event.type === 'hit' && event.id === session.target.id);
+        return {
+          notes: session.chart.notes,
+          stageResults: session.chart.results,
+          equipped: session.chart.effects.map(effect => effect?.name ?? '空欄'),
+          attacks: roundEvents.filter(event => event.type === 'attackStart' && event.combo).map(event => event.kind),
+          finishers: hits.filter(event => event.comboFinisher),
+          effects: roundEvents.filter(event => event.type === 'patch8EffectActivated'),
+          launches: roundEvents.filter(event => event.type === 'bossAttack' && event.patch8Effect === 'magic_a_twice'),
+          lances: hits.filter(event => event.patch8Effect === 'magic_a_twice'),
+          followups: hits.filter(event => event.patch8Effect === 'followup'),
+          poison,
+          completion: roundEvents.find(event => event.type === 'comboEnd')?.reason,
+          events: roundEvents
+        };
+      });
+    }
+
+    function verifyChain(check) {
+      const progression = createProgression();
+      const world = new CombatWorld({ weapon: 'sword', encounter: 'group', progression });
+      const patch = installPatch8_1({ world, progression }, { grantStarterParts: true });
+      check('新規セーブの所持数', patch.items.length, 9);
+      check('9個が重複なしで3セットに配分される', patch.loadouts, [[1, 2, 3], [4, 5, 6], [7, 8, 9]]);
+      const rounds = runCombos(world, patch);
+      check('1回のパリィで始まったコンボ', rounds.flatMap(round => round.events.filter(event => event.type === 'comboStart')
+        .map(event => event.round)), [1, 2, 3]);
+      const expected = [
+        ['2連', '魔法A 双発', '毒増幅'], ['毒牙', '追撃', '息継ぎ'], ['体勢崩し', '断罪の刃', '奪命の刻印']
+      ];
+      for (const [index, round] of rounds.entries()) {
+        const label = `${index + 1}回目`;
+        check(`${label}の装備順`, round.equipped, expected[index]);
+        check(`${label}の成功区画数`, round.notes.filter(note => note.result === true).length, 9);
+        check(`${label}の発動効果`, round.effects.map(event => event.name).sort(), [...expected[index]].sort());
+        check(`${label}の致命命中`, round.finishers.length, 1);
+      }
+      const missed = runCombos(world, patch, { round: 2, note: 4 });
+      check('2回目で1区画失敗すると3回目に進まない', missed.length, 2);
+      check('2回目の失敗区画', missed[1]?.notes[4]?.result, false);
+      return { rounds, missed };
+    }
+
+    function verify(check) {
+      const progression = createProgression();
+      const world = new CombatWorld({ weapon: 'sword', encounter: 'group', progression, combo: { continuousCombos: false } });
+      let roll = 0;
+      const patch = installPatch8({ world, progression }, { effects, random: () => roll });
+      const runCombo = () => runCombos(world, patch)[0];
+
+      const pickups = [];
+      function acquire(enemy, effectId) {
+        const name = effects[effectId].name;
+        const expectedSize = patch.items.length + 1;
+        roll = (dropIds.indexOf(effectId) + 0.5) / dropIds.length;
+        enemy.hp = 0;
+        world.kill(enemy);
+        const events = world.drainEvents();
+        const drop = events.find(event => event.type === 'patch8Drop');
+        check(`${name}のドロップ`, drop?.part.effectId, effectId);
+        const victory = events.some(event => event.type === 'victory');
+        if (!victory && drop) {
+          Object.assign(world.player, { x: drop.x, y: drop.y, z: drop.z });
+          for (let tick = 0; tick < 30; tick++) world.step(dt, { ...frame, pressed: {} });
+          events.push(...world.drainEvents());
+        }
+        const pickup = events.find(event => event.type === 'patch8Pickup');
+        check(`${name}の取得 ID`, pickup?.part.id, drop?.part.id ?? -1);
+        check(`${name}の取得後の所持数`, patch.items.length, expectedSize);
+        if (!pickup) throw new Error(`${name}を取得できませんでした。`);
+        pickups.push([nameOf(pickup.part), victory ? '勝利時に自動取得' : '地面で接触', patch.items.length]);
+        return pickup.part;
+      }
+
+      check('初期状態の所持数', patch.items.length, 0);
+      const before = runCombo();
+      resetCombat(world);
+      const firstParts = ['repeat_next', 'magic_a_twice', 'poison_double']
+        .map((effectId, index) => acquire(world.enemies[index], effectId));
+      check('取得直後の装備枠', patch.slots, [null, null, null]);
+      check('保存された所持パーツ', new Progression(progression.storage).data.comboParts?.items, firstParts);
+      firstParts.forEach((part, index) => check(`${stageLabel(index)} への装備`, patch.equip(index, part.id), true));
+      const fullSlots = patch.slots;
+      check('3枠に装備したパーツの ID', fullSlots, firstParts.map(part => part.id));
+      const full = runCombo();
+
+      resetCombat(world);
+      const fourthPart = acquire(world.enemies[0], 'followup');
+      check('4個目を拾った時点の装備順', patch.slots, fullSlots);
+      check('3枠が埋まった状態で4個目を装備', patch.equip(1, fourthPart.id), true);
+      const afterSlots = patch.slots;
+      const expectedSlots = [...firstParts.slice(1).map(part => part.id), fourthPart.id];
+      check('最も早く装備したパーツが外れ、新しいパーツがC段に入る', afterSlots, expectedSlots);
+      const owned = patch.items;
+      const collected = [...firstParts, fourthPart];
+      check('押し出し後も4個とも所持', owned.map(part => part.id), collected.map(part => part.id));
+      check('保存された押し出し後の装備順', new Progression(progression.storage).data.comboParts?.slots, expectedSlots);
+      const equipped = slots => slots.map(id => collected.find(part => part.id === id));
+      const removed = equipped(fullSlots.filter(id => id !== null && !afterSlots.includes(id))).map(part => ({
+        name: nameOf(part), kept: owned.some(item => item.id === part.id)
+      }));
+
+      const after = runCombo();
+      for (const [label, result, sections, attacks] of [
+        ['未装備', before, 3, ['light', 'light', 'light']],
+        ['3枠装備', full, 9, ['light', 'heavy', 'heavy']],
+        ['4個目を装備', after, 9, ['heavy', 'heavy', 'light']]
+      ]) {
+        check(`${label}の成功区画数`, result.notes.filter(note => note.result === true).length, sections);
+        check(`${label}の全区画数`, result.notes.length, sections);
+        check(`${label}の段判定`, result.stageResults, [true, true, true]);
+        check(`${label}の基本攻撃順`, result.attacks, attacks);
+        check(`${label}の致命命中`, result.finishers.length, 1);
+        check(`${label}の終了理由`, result.completion, 'complete');
+      }
+      check('未装備の効果発動数', before.effects.length, 0);
+      check('未装備の毒スタック', before.poison, 0);
+      check('3枠装備時の効果名と発動回数', full.effects.map(event => [event.name, event.count]), [
+        [effects.repeat_next.name, 1], [effects.poison_double.name, 1], [effects.magic_a_twice.name, 2]
+      ]);
+      check('3枠装備時の毒魔槍の発射数', full.launches.length, 4);
+      check('3枠装備時の毒魔槍の命中数', full.lances.length, 4);
+      check('3枠装備時の毒スタック', full.poison, 8);
+      check('押し出し後の効果名と発動回数', after.effects.map(event => [event.name, event.count]), [
+        [effects.poison_double.name, 1], [effects.magic_a_twice.name, 1], [effects.followup.name, 1]
+      ]);
+      check('押し出し後の毒魔槍の発射数', after.launches.length, 2);
+      check('押し出し後の毒魔槍の命中数', after.lances.length, 2);
+      check('押し出し後の追撃の命中数', after.followups.length, 1);
+      check('押し出し後の毒スタック', after.poison, 4);
+      return { before, full, after, pickups, fullParts: equipped(fullSlots), afterParts: equipped(afterSlots), removed };
+    }
+
+    function appendRow(table, values, rowLabel = false) {
+      const row = table.insertRow();
+      for (const [index, value] of values.entries()) {
+        const cell = document.createElement(index === 0 && rowLabel ? 'th' : 'td');
+        if (cell.tagName === 'TH') cell.scope = 'row';
+        cell.textContent = value;
+        row.append(cell);
+      }
+    }
+
+    function appendItem(list, value) {
+      const item = document.createElement('li');
+      item.textContent = value;
+      list.append(item);
+    }
+
+    function describeEvent(event) {
+      switch (event.type) {
+        case 'comboStart': return 'コンボ開始';
+        case 'comboInput': return `${stageLabel(event.index)} 段 ${event.success ? '成功' : '失敗'}`;
+        case 'patch8EffectActivated': return `${event.name} ×${event.count} 発動`;
+        case 'attackStart': return event.combo ? `${buttonLabel(event.kind)} 攻撃開始` : '';
+        case 'criticalStart': return '自動致命開始';
+        case 'bossAttack': return event.patch8Effect === 'magic_a_twice' ? '毒魔槍を発射' : '';
+        case 'hit':
+          if (event.patch8Effect === 'magic_a_twice') return `毒魔槍が命中 · ${event.damage} ダメージ`;
+          if (event.patch8Effect === 'followup') return `追撃が命中 · ${event.damage} ダメージ`;
+          return event.comboFinisher ? `致命が命中 · ${event.damage} ダメージ` : '';
+        case 'comboEnd': return `コンボ終了 (${event.reason})`;
+        default: return '';
+      }
+    }
+
+    function describeStage(result, index, part) {
+      const notes = result.notes.filter(note => note.stage === index);
+      const inputs = notes.map(note => `${buttonLabel(note.button)} ${note.result ? '✓' : '×'}`).join(' / ');
+      return `${part ? nameOf(part) : '空欄'} · ${inputs}`;
+    }
+
+    function run() {
+      const status = byId('status');
+      const chain = byId('chain');
+      const chainMiss = byId('chain-miss');
+      const pickupsTable = byId('pickups');
+      const replacement = byId('replacement');
+      const comparison = byId('comparison');
+      const checks = byId('checks');
+      const events = byId('events');
+      for (const element of [chain, chainMiss, pickupsTable, replacement, comparison, checks, events]) element.replaceChildren();
+      let passed = 0;
+      let failed = 0;
+      const check = (label, actual, expected) => {
+        const matches = JSON.stringify(actual) === JSON.stringify(expected);
+        if (matches) passed++;
+        else failed++;
+        appendItem(checks, matches ? `✓ ${label}` : `× ${label}（実測 ${JSON.stringify(actual)} ／ 期待 ${JSON.stringify(expected)}）`);
+      };
+
+      try {
+        const { rounds, missed } = verifyChain(check);
+        for (const [index, round] of rounds.entries()) {
+          appendRow(chain, [`${index + 1}回目`, round.equipped.join(' → '),
+            `${round.notes.filter(note => note.result === true).length} / ${round.notes.length}`,
+            round.effects.map(event => `${event.name} ×${event.count}`).join(' / '), `${round.finishers.length} 回`], true);
+        }
+        chainMiss.textContent = `2回目で1区画を見送った場合は ${missed.length} 回で終了`;
+        const { before, full, after, pickups, fullParts, afterParts, removed } = verify(check);
+        for (const row of pickups) appendRow(pickupsTable, row, true);
+        replacement.textContent = removed.length ? `装備から外れたパーツ ${removed.map(({ name, kept }) =>
+          `${name}（${kept ? '所持品に残存' : '所持品から消失'}）`).join('、')}` : '装備から外れたパーツなし';
+        for (let index = 0; index < 3; index++) {
+          appendRow(comparison, [`${stageLabel(index)} 段`, describeStage(before, index),
+            describeStage(full, index, fullParts[index]), describeStage(after, index, afterParts[index])], true);
+        }
+        const metrics = [
+          ['成功区画', result => `${result.notes.filter(note => note.result).length} / ${result.notes.length}`],
+          ['基本攻撃', result => result.attacks.map(buttonLabel).join(' → ') || 'なし'],
+          ['自動致命の命中', result => `${result.finishers.length} 回`],
+          ['発動した効果', result => result.effects.map(event => `${event.name} ×${event.count}`).join(' / ') || 'なし'],
+          ['毒魔槍の命中', result => `${result.lances.length} / ${result.launches.length} 発`],
+          ['追撃の命中', result => `${result.followups.length} 回`],
+          ['対象の毒スタック', result => result.poison]
+        ];
+        for (const [label, format] of metrics) appendRow(comparison, [label, ...[before, full, after].map(format)], true);
+        for (const event of after.events) {
+          const label = describeEvent(event);
+          if (label) appendItem(events, `${event.seconds.toFixed(2)} 秒 · ${label}`);
+        }
+      } catch (error) {
+        failed++;
+        appendItem(checks, `× ${error.message}`);
+      }
+      status.dataset.state = failed ? 'failed' : 'passed';
+      status.textContent = failed ? `${failed} 件失敗 / ${passed} 件成功` : `${passed} 件すべて成功`;
+      byId('check-details').open = failed > 0;
+    }
+
+    byId('run').addEventListener('click', run);
+    run();
+  </script>
+</body>
+</html>

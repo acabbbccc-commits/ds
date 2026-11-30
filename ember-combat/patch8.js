@@ -4,19 +4,29 @@ import { installMethodLayer } from './src/core/method-layers.js';
 import { distance } from './src/core/math.js';
 import { BOSS_PATTERNS } from './src/data/witch.js';
 import { MagicEffects } from './src/render/magic-effects.js';
+import { createPatch8MarkEffects } from './src/render/patch8-mark-effects.js';
 import { PATCH8_LINK_PARTS } from './src/data/patch8-link-parts.js';
+import { PATCH8_MARKS } from './src/data/patch8-marks.js';
 import { PATCH8_GROUND_PARTS } from './src/data/patch8-ground-parts.js';
+import { PATCH8_ATTACK_PARTS, releaseAttackEchoes } from './src/data/patch8-attack-parts.js';
+import { PATCH8_SUMMONER_PARTS, SUMMONER_DROP_GROUP } from './src/data/patch8-summoner-parts.js';
+import { PATCH8_SYNERGIES } from './src/data/patch8-synergies.js';
 import { COMBO_BUTTONS } from './src/data/combo.js';
 import { comboButtonLabel, createComboGauge } from './src/ui/combo-gauge.js';
+import { createWaveSynergyMenu } from './src/ui/patch8-wave-synergy.js';
+
+export { PATCH8_SUMMONER_PARTS };
 
 const EPSILON = 1e-8;
 const STAGES = 3;
+const COMBO_ROUNDS = 3;
 const RHYTHMS = {
   longShortShort: [0.5, 0.25, 0.25],
   shortLongShort: [0.25, 0.5, 0.25],
   shortShortLong: [0.25, 0.25, 0.5]
 };
 const RHYTHM_IDS = Object.keys(RHYTHMS);
+const SYNERGY_BUTTONS = ['light', 'heavy', 'light'];
 const BASIC_RHYTHM = [1];
 const STAGE_SECONDS = 1.5;
 const PREVIEW = 4.5;
@@ -30,10 +40,13 @@ const POISON_TICKS = 100;
 const POISON_LIMIT = 12;
 const DROP_COLOR = '#c6a7ff';
 const FIRE_DROP_COLOR = '#ff9956';
+const DROP_BOUND = 11.7;
+const DROP_OFFSET = 1.2;
 const LANCE = { ...BOSS_PATTERNS.find(pattern => pattern.id === 'lance'), color: 0x83ff81 };
-const MARK_LABELS = { blaze: '炎印', venom: '毒印', execution: '破印', rhythm: '拍印' };
 const MARK_LIFETIME = 8;
 const ACTIVE_FIELD_LIMIT = 18;
+const FIELD_HEIGHT = 0.7;
+const inField = (field, actor) => distance(field, actor) <= field.radius && Math.abs(actor.y - field.y) <= FIELD_HEIGHT;
 
 export const PATCH8_EFFECTS = Object.freeze({
   repeat_next: {
@@ -127,7 +140,8 @@ export const PATCH8_EFFECTS = Object.freeze({
     apply: combat => combat.addCriticalBuff('critical_momentum', { stamina: 30 }, 1, 12)
   },
   ...PATCH8_LINK_PARTS,
-  ...PATCH8_GROUND_PARTS
+  ...PATCH8_GROUND_PARTS,
+  ...PATCH8_ATTACK_PARTS
 });
 
 function rhythmOf(part) {
@@ -142,7 +156,7 @@ function partButtonText(part) {
   return `${comboButtonLabel(part.button, true)} / ${comboButtonLabel(part.button, false)}`;
 }
 
-function chartFor(parts, effectOf) {
+function chartFor(parts, effectsOf) {
   const notes = parts.flatMap((part, stage) => {
     let time = PREVIEW + stage * STAGE_SECONDS;
     const button = part?.button ?? 'light';
@@ -154,8 +168,10 @@ function chartFor(parts, effectOf) {
       return note;
     });
   });
+  const stageEffects = parts.map(effectsOf);
   return {
-    notes, effects: parts.map(effectOf), previewSeconds: PREVIEW, inputSeconds: INPUT_SECONDS,
+    notes, effects: stageEffects.map(([effect]) => effect ?? null), stageEffects,
+    previewSeconds: PREVIEW, inputSeconds: INPUT_SECONDS,
     elapsed: 0, started: false, activeNote: null, nextDemonstration: 0, nextCue: 0,
     presses: [], results: Array(STAGES).fill(null), ended: false
   };
@@ -205,35 +221,66 @@ function getEffect(effects, id) {
   return effect?.enabled === false ? null : effect;
 }
 
+function formatEffectNames(effects) {
+  return effects.map(({ name }) => name).join(' ＋ ');
+}
+
+function formatEffectDescription(effect, effectCount) {
+  return effectCount > 1 ? `${effect.name}：${effect.description}` : effect.description;
+}
+
 const WAVE_DROP_GROUPS = Object.freeze({
   blaze: '炎連鎖',
   venom: '毒調合',
   execution: '致命連携',
   rhythm: '戦技連携',
   ground: '床範囲（AoE）',
+  cadence: '連撃',
+  echo: '残響撃',
+  formation: '隊列崩し',
+  [SUMMONER_DROP_GROUP]: 'サモナー専用',
   legacy: '既存パーツ'
 });
 
-const TRAINING_PARTS = [
-  { effectId: 'repeat_next', rhythmId: 'longShortShort', button: 'light' },
-  { effectId: 'magic_a_twice', rhythmId: 'shortLongShort', button: 'heavy' },
-  { effectId: 'poison_double', rhythmId: 'shortShortLong', button: 'light' }
+const STARTER_SETS = [
+  [
+    { effectId: 'repeat_next', rhythmId: 'longShortShort', button: 'light' },
+    { effectId: 'magic_a_twice', rhythmId: 'shortLongShort', button: 'heavy' },
+    { effectId: 'poison_double', rhythmId: 'shortShortLong', button: 'light' }
+  ], [
+    { effectId: 'poison_strike', rhythmId: 'shortLongShort', button: 'heavy' },
+    { effectId: 'followup', rhythmId: 'shortShortLong', button: 'light' },
+    { effectId: 'stamina_return', rhythmId: 'longShortShort', button: 'heavy' }
+  ], [
+    { effectId: 'poise_break', rhythmId: 'shortShortLong', button: 'light' },
+    { effectId: 'critical_power', rhythmId: 'longShortShort', button: 'light' },
+    { effectId: 'critical_drain', rhythmId: 'shortLongShort', button: 'heavy' }
+  ]
 ];
 
-function createInventory(progression, options, random) {
-  const { retention, grantStarterParts } = options;
-  const effects = options.effects ?? PATCH8_EFFECTS;
+function createInventory(progression, options, random, isSummoner) {
+  const { retention, grantStarterParts, partEffects } = options;
+  const effects = { ...(options.effects ?? PATCH8_EFFECTS), ...PATCH8_SUMMONER_PARTS };
+  const preparePart = part => partEffects?.prepare(part, effects) ?? part;
+  const effectOf = item => getEffect(effects, item?.effectId);
+  const effectsOf = item => {
+    const effect = effectOf(item);
+    return effect ? [effect, ...(partEffects?.additional(item, effects) ?? [])] : [];
+  };
+  const dropGroups = { ...WAVE_DROP_GROUPS, ...options.dropGroups };
   const saved = progression?.data.comboParts;
   const excludedWaveDrops = new Set(Array.isArray(saved?.excludedWaveDrops) ?
     saved.excludedWaveDrops.filter(id => typeof id === 'string') : []);
+  const drawnWaveEffects = new Set();
+  let lastWaveEffect = null;
   const items = new Map();
-  let migratedInputs = false;
+  let migratedParts = false;
   for (const item of Array.isArray(saved?.items) ? saved.items : []) {
     if (Number.isSafeInteger(item?.id) && item.id > 0 && typeof item.effectId === 'string' && !items.has(item.id)) {
       const rhythmId = Object.hasOwn(RHYTHMS, item.rhythmId) ? item.rhythmId : RHYTHM_IDS[(item.id - 1) % RHYTHM_IDS.length];
       const button = COMBO_BUTTONS.includes(item.button) ? item.button : COMBO_BUTTONS[(item.id - 1) % COMBO_BUTTONS.length];
-      migratedInputs ||= rhythmId !== item.rhythmId || button !== item.button;
-      items.set(item.id, { id: item.id, effectId: item.effectId, rhythmId, button });
+      migratedParts ||= rhythmId !== item.rhythmId || button !== item.button;
+      items.set(item.id, { ...item, rhythmId, button });
     }
   }
   let nextId = 1;
@@ -247,34 +294,91 @@ function createInventory(progression, options, random) {
     });
   }
   const evictedOnLoad = evictOldItems();
-  let enabled = saved?.enabled !== false;
-  const effectOf = item => getEffect(effects, item?.effectId);
-  const dropEffectIds = () => Object.keys(effects).filter(id => effectOf({ effectId: id }) && effects[id].drop !== false);
-  const dropGroupOf = id => Object.hasOwn(WAVE_DROP_GROUPS, effects[id].dropGroup) ? effects[id].dropGroup : 'legacy';
-  const cost = slots => slots.reduce((total, id) => total + (effectOf(items.get(id))?.cost ?? 0), 0);
-  const startingSlots = grantStarterParts && items.size === 0 ? TRAINING_PARTS.map(part => {
-    if (!effectOf(part) || items.size >= (retention?.limit ?? STAGES)) return null;
-    const id = nextId++;
-    items.set(id, { id, ...part });
-    return id;
-  }) : null;
-  const equipped = startingSlots ?? saved?.slots;
-  let slots = Array(STAGES).fill(null);
-  for (let index = 0; index < slots.length; index++) {
-    const id = equipped?.[index];
-    if (effectOf(items.get(id)) && !slots.includes(id)) slots[index] = id;
+  for (const [id, item] of items) {
+    const part = preparePart(item);
+    if (part === item) continue;
+    items.set(id, part);
+    migratedParts = true;
   }
-  for (let index = slots.length - 1; cost(slots) > CAPACITY; index--) slots[index] = null;
+  let enabled = saved?.enabled !== false;
+  const dropEffectIds = () => {
+    const summoner = isSummoner();
+    return Object.keys(effects).filter(id => {
+      const effect = effectOf({ effectId: id });
+      return effect && effect.drop !== false && (!effect.summonerOnly || summoner);
+    });
+  };
+  const dropGroupOf = id => Object.hasOwn(dropGroups, effects[id].dropGroup) ? effects[id].dropGroup : 'legacy';
+  const choose = list => list[Math.min(list.length - 1, Math.floor(random() * list.length))];
+
+  function waveDropOptions() {
+    return dropEffectIds().map(id => {
+      const group = dropGroupOf(id);
+      return { id, name: effects[id].name, group, groupName: dropGroups[group], enabled: !excludedWaveDrops.has(id) };
+    });
+  }
+
+  function drawWaveEffect(ids) {
+    const enabledIds = ids.filter(id => !excludedWaveDrops.has(id));
+    if (!enabledIds.length) return null;
+    let remaining = enabledIds.filter(id => !drawnWaveEffects.has(id));
+    if (!remaining.length) {
+      drawnWaveEffects.clear();
+      remaining = enabledIds.length > 1 ? enabledIds.filter(id => id !== lastWaveEffect) : enabledIds;
+    }
+    lastWaveEffect = choose(remaining);
+    drawnWaveEffects.add(lastWaveEffect);
+    return lastWaveEffect;
+  }
+
+  const cost = slots => slots.reduce((total, id) => total + (effectOf(items.get(id))?.cost ?? 0), 0);
+  function withEquippedIds(order, loadout) {
+    const equippedIds = loadout.filter(id => id !== null);
+    return [...new Set([...order.filter(id => equippedIds.includes(id)), ...equippedIds])];
+  }
+  const savedFollowups = Array.isArray(saved?.followupSets) ? saved.followupSets : null;
+  const upgradeStarterSave = !savedFollowups && items.size === STAGES && STARTER_SETS[0].every((part, index) => {
+    const item = items.get(index + 1);
+    return item && item.effectId === part.effectId && item.rhythmId === part.rhythmId && item.button === part.button;
+  });
+  let firstGrantRound = COMBO_ROUNDS;
+  if (grantStarterParts) {
+    if (!items.size) firstGrantRound = 0;
+    else if (upgradeStarterSave) firstGrantRound = 1;
+  }
+  const assigned = new Set();
+  const sets = STARTER_SETS.map((starterParts, round) => {
+    const stored = round === 0 ? saved : savedFollowups?.[round - 1];
+    const grant = round >= firstGrantRound;
+    const slots = Array(STAGES).fill(null);
+    for (const [index, part] of starterParts.entries()) {
+      if (grant) {
+        if (!effectOf(part) || items.size >= (retention?.limit ?? COMBO_ROUNDS * STAGES)) continue;
+        const id = nextId++;
+        items.set(id, preparePart({ id, ...part }));
+        slots[index] = id;
+      } else {
+        const id = stored?.slots?.[index];
+        if (effectOf(items.get(id)) && !assigned.has(id) && !slots.includes(id)) slots[index] = id;
+      }
+    }
+    for (let index = slots.length - 1; cost(slots) > CAPACITY; index--) slots[index] = null;
+    for (const id of slots) if (id !== null) assigned.add(id);
+    const storedOrder = !grant && Array.isArray(stored?.equipOrder) ? stored.equipOrder : [];
+    return { slots, equipOrder: withEquippedIds(storedOrder, slots) };
+  });
   function save() {
     if (!progression) return;
+    const [first, ...followupSets] = sets.map(({ slots, equipOrder }) => ({ slots: [...slots], equipOrder: [...equipOrder] }));
     progression.data.comboParts = {
-      slots: [...slots], items: [...items.values()], enabled, excludedWaveDrops: [...excludedWaveDrops]
+      ...first, followupSets, items: [...items.values()], enabled, excludedWaveDrops: [...excludedWaveDrops]
     };
     progression.save();
   }
-  function change(next) {
+  function change(set, next) {
     if (cost(next) > CAPACITY) return false;
-    slots = next;
+    set.equipOrder = withEquippedIds(set.equipOrder, next);
+    set.slots = next;
     save();
     return true;
   }
@@ -287,22 +391,29 @@ function createInventory(progression, options, random) {
     save();
     return true;
   }
-  if (startingSlots?.some(Boolean) || saved && (migratedInputs || evictedOnLoad.length || JSON.stringify(saved.slots) !== JSON.stringify(slots))) save();
+  const [first, ...followupSets] = sets;
+  if (firstGrantRound < COMBO_ROUNDS && items.size || saved && (migratedParts || evictedOnLoad.length ||
+    JSON.stringify(saved.slots) !== JSON.stringify(first.slots) || JSON.stringify(saved.equipOrder) !== JSON.stringify(first.equipOrder) ||
+    JSON.stringify(savedFollowups) !== JSON.stringify(followupSets))) save();
   return {
-    effectOf,
+    effectOf, effectsOf, preparePart,
     get items() { return [...items.values()]; },
-    get slots() { return [...slots]; },
-    get parts() { return slots.map(id => items.get(id) ?? null); },
-    get cost() { return cost(slots); },
+    get loadouts() { return sets.map(set => [...set.slots]); },
+    get hasEquippedParts() { return sets.some(set => set.equipOrder.length > 0); },
+    parts(round) { return sets[round].slots.map(id => items.get(id) ?? null); },
+    cost: round => cost(sets[round].slots),
     get size() { return items.size; },
     get limit() { return retention?.limit; },
     get enabled() { return enabled; },
     setEnabled(value) { enabled = value; save(); },
-    get waveDropOptions() {
-      return dropEffectIds().map(id => {
-        const group = dropGroupOf(id);
-        return { id, name: effects[id].name, group, groupName: WAVE_DROP_GROUPS[group], enabled: !excludedWaveDrops.has(id) };
-      });
+    get waveDropOptions() { return waveDropOptions(); },
+    get waveDropGroups() { return Object.keys(dropGroups); },
+    exportWaveDropTable() {
+      return JSON.stringify({ version: 1, drawMode: 'without-replacement', entries: waveDropOptions() }, null, 2);
+    },
+    resetWaveDropCycle() {
+      drawnWaveEffects.clear();
+      lastWaveEffect = null;
     },
     setWaveDropEnabled(id, value) {
       return dropEffectIds().includes(id) && setDropExclusions([id], value);
@@ -311,53 +422,78 @@ function createInventory(progression, options, random) {
       return setDropExclusions(dropEffectIds().filter(id => dropGroupOf(id) === group), value);
     },
     roll(waveMode) {
-      const eligible = dropEffectIds().filter(id => !waveMode || !excludedWaveDrops.has(id));
-      if (!eligible.length) return null;
-      const choose = list => list[Math.min(list.length - 1, Math.floor(random() * list.length))];
-      return { id: nextId++, effectId: choose(eligible), rhythmId: choose(RHYTHM_IDS), button: choose(COMBO_BUTTONS) };
+      const ids = dropEffectIds();
+      if (!ids.length) return null;
+      const effectId = waveMode ? drawWaveEffect(ids) : choose(ids);
+      if (effectId === null) return null;
+      return preparePart({ id: nextId++, effectId, rhythmId: choose(RHYTHM_IDS), button: choose(COMBO_BUTTONS) });
     },
     collect(part) {
       if (items.has(part.id)) return [];
       items.set(part.id, part);
       const evicted = evictOldItems();
-      if (evicted.length) slots = slots.map(id => items.has(id) ? id : null);
+      if (evicted.length) {
+        for (const set of sets) {
+          set.slots = set.slots.map(id => items.has(id) ? id : null);
+          set.equipOrder = withEquippedIds(set.equipOrder, set.slots);
+        }
+      }
       save();
       return evicted;
     },
-    equip(index, id) {
-      if (!Number.isInteger(index) || index < 0 || index >= slots.length || id !== null && !effectOf(items.get(id))) return false;
+    equip(index, id, round) {
+      const set = Number.isInteger(round) ? sets[round] : undefined;
+      if (!set || !Number.isInteger(index) || index < 0 || index >= STAGES || id !== null &&
+        (!effectOf(items.get(id)) || sets.some(other => other !== set && other.slots.includes(id)))) return false;
+      const { slots, equipOrder } = set;
+      const previous = id === null ? -1 : slots.indexOf(id);
+      if (id !== null && previous === -1 && equipOrder.length === STAGES) {
+        return change(set, [...slots.filter(equippedId => equippedId !== equipOrder[0]), id]);
+      }
       const next = [...slots];
-      const previous = id === null ? -1 : next.indexOf(id);
       if (previous !== -1) next[previous] = next[index];
       next[index] = id;
-      return change(next);
+      return change(set, next);
     },
-    swap(index, other) {
-      if (![index, other].every(value => Number.isInteger(value) && value >= 0 && value < slots.length)) return false;
-      const next = [...slots];
+    swap(index, other, round) {
+      const set = sets[round];
+      if (!set || ![index, other].every(value => Number.isInteger(value) && value >= 0 && value < STAGES)) return false;
+      const next = [...set.slots];
       [next[index], next[other]] = [next[other], next[index]];
-      return change(next);
+      return change(set, next);
     }
   };
 }
 
-function planEffects(chart) {
-  const stages = chart.effects.map((effect, stage) => ({ effect: chart.results[stage] ? effect : null, count: 1 }));
+function planEffects(chart, perfect) {
+  const stages = chart.stageEffects.map((effects, stage) => chart.results[stage] ?
+    effects.filter(effect => perfect || effect.trigger !== 'summoning').map(effect => ({ effect, count: 1 })) : []);
   const activations = [];
-  for (const [index, { effect }] of stages.entries()) {
-    const next = stages[index + 1];
-    if (effect?.trigger === 'repeat' && next?.effect && next.effect.trigger !== 'repeat') {
-      next.count = effect.count;
-      activations.push({ effect, count: 1 });
+  for (const [index, entries] of stages.entries()) {
+    const next = stages[index + 1]?.filter(({ effect }) => effect.trigger !== 'repeat');
+    if (!next?.length) continue;
+    for (const entry of entries) {
+      if (entry.effect.trigger !== 'repeat') continue;
+      for (const activation of next) activation.count *= entry.effect.count;
+      activations.push(entry);
     }
   }
-  const poisonMultiplier = stages.reduce((total, { effect, count }) => (
-    effect?.trigger === 'modifier' ? total * effect.multiplier ** count : total
-  ), 1);
-  activations.push(...stages.filter(({ effect }) => effect?.trigger === 'modifier'));
+  const allEffects = stages.flat();
+  const modifiers = allEffects.filter(({ effect }) => effect.trigger === 'modifier');
+  const poisonMultiplier = modifiers.reduce((total, { effect, count }) => total * effect.multiplier ** count, 1);
+  activations.push(...modifiers);
+  const summoningActivations = allEffects.filter(({ effect }) => effect.trigger === 'summoning');
+  const summoning = {};
+  for (const { effect, count } of summoningActivations) {
+    const { roster, ...bonuses } = effect.summoning;
+    if (roster) summoning.roster = [...new Set([...(summoning.roster ?? []), ...roster])];
+    for (const [stat, bonus] of Object.entries(bonuses)) {
+      summoning[stat] = (summoning[stat] ?? 0) + bonus * count;
+    }
+  }
   return {
     stages: stages.filter((_, stage) => chart.results[stage]), activations, poisonMultiplier, poiseDamage: 0,
-    contacted: new Set(), downed: new WeakSet()
+    contacted: new Set(), downed: new WeakSet(), echoes: [], formationHits: new Set(), summoning, summoningActivations
   };
 }
 
@@ -377,12 +513,16 @@ export function installPatch8(context, options = {}) {
   const combo = world.comboState;
   const doc = context.document ?? globalThis.document;
   const random = options.random ?? Math.random;
-  const inventory = createInventory(progression, options, random);
+  const dropChance = options.dropChance ?? 1;
+  const isSummoner = () => world.player?.summonerPlayer === true;
+  const inventory = createInventory(progression, options, random, isSummoner);
+  const demoParts = [];
   const removers = [];
   const drops = new Set();
   const seenDeaths = new Set();
   const poison = new Map();
   const marks = new Map();
+  const markEffects = createPatch8MarkEffects(scene?.scene);
   const fields = [];
   const guards = [];
   const fireCharges = [];
@@ -391,12 +531,13 @@ export function installPatch8(context, options = {}) {
   const shots = [];
   let extraHit = null;
   let criticalContact = null;
-  let poisonKill = null;
+  let elementalKill = null;
   let finishingSession = null;
   let patchedRecovery = false;
   let time = 0;
   let fx = null;
   let installed = true;
+  let waveSynergy = null;
   const layer = (target, name, implementation) => {
     if (typeof target?.[name] === 'function') removers.push(installMethodLayer(target, name, implementation));
   };
@@ -405,11 +546,41 @@ export function installPatch8(context, options = {}) {
     world.knightDrill?.mode !== 'preview' && world.enemyDrill?.mode !== 'preview';
   const training = () => world.testDrill || world.knightDrill || world.enemyDrill ||
     ['inputTest', 'blackKnight', 'knight'].includes(world.options?.mode);
-  function partsForCombo(inTraining = false) {
-    const parts = inventory.parts;
-    if ((!options.grantStarterParts && !inTraining) || parts.some(Boolean)) return parts;
-    return TRAINING_PARTS.map(part => inventory.effectOf(part) ? part : null);
+  function partsForCombo(round, inTraining = false) {
+    if ((!options.grantStarterParts && !inTraining) || inventory.hasEquippedParts) return inventory.parts(round);
+    return demoParts[round] ??= STARTER_SETS[round].map(part =>
+      inventory.effectOf(part) ? inventory.preparePart(part) : null);
   }
+
+  function waveSynergyOptions() {
+    if (!world.waveMode || world.finished || !inventory.enabled) return [];
+    const summoner = isSummoner();
+    return PATCH8_SYNERGIES.flatMap(({ id, name, sets }) => {
+      const available = sets.flatMap(({ hint, effectIds, buttons = SYNERGY_BUTTONS }) => {
+        const effects = effectIds.map(effectId => inventory.effectOf({ effectId }));
+        if (effects.some(effect => !effect || effect.summonerOnly && !summoner)) return [];
+        const cost = effects.reduce((total, effect) => total + effect.cost, 0);
+        if (cost > CAPACITY) return [];
+        const parts = effectIds.map((effectId, index) => ({
+          effectId, rhythmId: RHYTHM_IDS[index], button: buttons[index]
+        }));
+        const names = effects.map(effect => effect.name);
+        return [{ hint, cost, parts, names }];
+      });
+      return available.length ? [{ id, name, sets: available }] : [];
+    });
+  }
+
+  function equipWaveSynergy(id, firstSet = 0) {
+    if (!installed || context.mode !== undefined && context.mode !== 'pause') return false;
+    const group = waveSynergyOptions().find(group => group.id === id);
+    if (!group?.sets[firstSet] || !Number.isInteger(firstSet)) return false;
+    const ordered = [...group.sets.slice(firstSet), ...group.sets.slice(0, firstSet)];
+    const loadouts = ordered.map(({ parts }) => Array.from({ length: STAGES }, (_, index) => parts[index] ?? null));
+    waveSynergy = { id, firstSet, loadouts };
+    return true;
+  }
+
   const targetAlive = target => !world.finished && target.hp > 0 && target.state !== 'dead' &&
     target.faction !== 'player' && world.enemies.includes(target);
   const canHit = target => targetAlive(target) && !combo.session?.totals.get(target)?.lethal;
@@ -421,11 +592,12 @@ export function installPatch8(context, options = {}) {
     getTerrainHeight: (x, z) => world.ground(x, z),
     popupPosition: { top: 'auto', bottom: '9vh', maxHeight: '65vh' },
     describeItem: item => {
-      const effect = inventory.effectOf(item);
-      return { name: effect.name, color: item.rarityColor, meta: 'コンボパーツ · 接触で取得',
+      const effects = inventory.effectsOf(item);
+      const pickup = world.outcome === 'victory' ? '勝利時に自動取得済み' : '接触で取得';
+      return { name: formatEffectNames(effects), color: item.rarityColor, meta: `コンボパーツ · ${pickup}`,
         stats: [{ label: '入力', value: partButtonText(item) }, { label: 'リズム', value: rhythmText(item) },
-          { label: '装備コスト', value: effect.cost }],
-        effects: [effect.description] };
+          { label: '装備コスト', value: effects[0].cost }],
+        effects: effects.map(effect => formatEffectDescription(effect, effects.length)) };
     }
   });
 
@@ -437,10 +609,12 @@ export function installPatch8(context, options = {}) {
   }
 
   function mark(enemy, group, count = 1) {
-    if (!Object.hasOwn(MARK_LABELS, group) || count <= 0 || !canHit(enemy)) return;
+    if (!Object.hasOwn(PATCH8_MARKS, group) || count <= 0 || !canHit(enemy)) return;
     let current = marks.get(enemy);
     if (!current) marks.set(enemy, current = new Map());
-    current.set(group, { count: Math.min(3, (current.get(group)?.count ?? 0) + count), expires: time + MARK_LIFETIME });
+    current.set(group, {
+      count: Math.min(3, (current.get(group)?.count ?? 0) + count), expires: time + MARK_LIFETIME, appliedAt: time
+    });
   }
 
   function spendMarks(enemy, group, count) {
@@ -477,6 +651,14 @@ export function installPatch8(context, options = {}) {
     group.rotation.x = -Math.PI / 2;
     group.position.set(x, y + 0.045, z);
     group.add(fill, rim);
+    if (field.decorate) {
+      const decoration = new THREE.Group();
+      decoration.rotation.x = Math.PI / 2;
+      decoration.position.z = 0.015;
+      group.add(decoration);
+      field.updateVisual = field.decorate(decoration, field);
+      field.updateVisual(0, 0);
+    }
     scene.scene.add(group);
     return group;
   }
@@ -484,10 +666,10 @@ export function installPatch8(context, options = {}) {
   function removeField(index) {
     const [field] = fields.splice(index, 1);
     field.visual?.removeFromParent();
-    for (const mesh of field.visual?.children ?? []) {
-      mesh.geometry.dispose();
-      mesh.material.dispose();
-    }
+    field.visual?.traverse(object => {
+      object.geometry?.dispose();
+      object.material?.dispose();
+    });
   }
 
   function placeFields(session, count, definition) {
@@ -504,7 +686,10 @@ export function installPatch8(context, options = {}) {
         const z = Math.max(-11.7, Math.min(11.7, origin.z - side * Math.sin(angle) + forwardOffset * Math.cos(angle)));
         const y = world.ground(x, z);
         if (fields.length >= ACTIVE_FIELD_LIMIT) removeField(0);
-        const field = { ...definition, session, x, y, z, nextPulse: time + interval, expires: time + lifetime };
+        const field = {
+          ...definition, session, x, y, z, created: time,
+          nextPulse: definition.pulse ? time + interval : Infinity, expires: time + lifetime
+        };
         field.visual = createFieldVisual(field);
         fields.push(field);
         world.emit('patch8Field', player, { effectId: id, x, y, z, radius, lifetime });
@@ -521,16 +706,19 @@ export function installPatch8(context, options = {}) {
         continue;
       }
       while (field.nextPulse <= time + EPSILON && field.nextPulse <= field.expires + EPSILON && !world.finished) {
-        const targets = nearby(field, field.radius).filter(enemy => Math.abs(enemy.y - field.y) <= 0.7);
+        const targets = nearby(field, field.radius).filter(enemy => inField(field, enemy));
+        field.lastPulse = field.nextPulse;
         field.nextPulse += field.interval;
         field.pulse(combat, session, field, targets);
         if (fields[index] !== field) break;
       }
       if (fields[index] !== field) continue;
-      if (time + EPSILON >= field.expires) removeField(index);
+      if (world.finished || time + EPSILON >= field.expires) removeField(index);
       else {
         const fill = field.visual?.children[0];
-        if (fill) fill.material.opacity = 0.12 + 0.20 * Math.max(0, 1 - (time + field.interval - field.nextPulse) / 0.2);
+        if (fill && field.pulse) fill.material.opacity = 0.12 + 0.20 * Math.max(0, 1 - (time + field.interval - field.nextPulse) / 0.2);
+        const lastFlash = Math.max(field.lastPulse ?? -Infinity, field.lastContact ?? -Infinity);
+        field.updateVisual?.(time - field.created, Math.max(0, 1 - (time - lastFlash) / 0.22));
         index++;
       }
     }
@@ -546,45 +734,113 @@ export function installPatch8(context, options = {}) {
       let damage = 0;
       const remaining = stacks.filter(stack => {
         const ticks = Math.min(POISON_TICKS, Math.floor((time - stack.start + EPSILON) / POISON_INTERVAL));
-        damage += ticks - stack.ticks;
-        stack.ticks = ticks;
-        return ticks < POISON_TICKS;
+        damage += Math.max(0, ticks - stack.ticks);
+        stack.ticks = Math.max(ticks, stack.ticks);
+        return stack.ticks < POISON_TICKS;
       });
       if (remaining.length) poison.set(enemy, remaining);
       else poison.delete(enemy);
-      if (!damage) continue;
-      damage = Math.min(enemy.hp, damage);
-      enemy.hp -= damage;
-      world.emit('patch7Dot', enemy, { damage, element: 'poison', from: world.player.id, patch8: true });
-      if (enemy.hp <= 0) {
-        if (combo.session?.phase === 'executing' && combo.session.totals.has(enemy)) {
-          const total = combo.session.totals.get(enemy);
-          total.lethal = true;
-          total.elementalDeath = 'poison';
-          enemy.hp = 1;
-        } else {
-          poisonKill = enemy;
-          try { world.kill(enemy, true); } finally { poisonKill = null; }
-        }
+      if (damage) dealPoisonDamage(enemy, damage);
+    }
+  }
+
+  function dealPoisonDamage(enemy, amount, effectId) {
+    const damage = Math.min(enemy.hp, amount);
+    enemy.hp -= damage;
+    world.emit('patch7Dot', enemy, {
+      damage, element: 'poison', from: world.player.id, patch8: true,
+      ...(effectId && { patch8Effect: effectId })
+    });
+    if (enemy.hp > 0) return;
+    if (combo.session?.phase === 'executing' && combo.session.totals.has(enemy)) {
+      const total = combo.session.totals.get(enemy);
+      total.lethal = true;
+      total.elementalDeath = 'poison';
+      enemy.hp = 1;
+    } else {
+      const previous = elementalKill;
+      elementalKill = { target: enemy, element: 'poison' };
+      try { world.kill(enemy, true); } finally { elementalKill = previous; }
+    }
+  }
+
+  function advancePoisonDamage(enemy, limit, ticks, effectId) {
+    const stacks = poison.get(enemy);
+    if (!stacks?.length || !canHit(enemy)) return;
+    let damage = 0;
+    for (const stack of stacks.slice(0, limit)) {
+      const added = Math.min(ticks, POISON_TICKS - stack.ticks);
+      stack.ticks += added;
+      damage += added;
+    }
+    const remaining = stacks.filter(stack => stack.ticks < POISON_TICKS);
+    if (remaining.length) poison.set(enemy, remaining);
+    else poison.delete(enemy);
+    if (damage) dealPoisonDamage(enemy, damage, effectId);
+  }
+
+  function fieldFor(actor, callback) {
+    return fields.find(field => field[callback] && field.charges > 0 && field.expires + EPSILON >= time && inField(field, actor));
+  }
+
+  function spendFieldCharge(field, target) {
+    field.charges--;
+    field.lastContact = time;
+    field.updateVisual?.(time - field.created, 1);
+    world.emit('patch8FieldContact', target, { effectId: field.id, remaining: field.charges });
+  }
+
+  function pullTowardField(enemy, field, amount) {
+    if (!canHit(enemy) || enemy.bossName || ['victim', 'parried', 'critical'].includes(enemy.state)) return;
+    const gap = distance(enemy, field);
+    if (gap <= 0.45) return;
+    const fraction = Math.min(amount, gap - 0.45) / gap;
+    const x = enemy.x + (field.x - enemy.x) * fraction;
+    const z = enemy.z + (field.z - enemy.z) * fraction;
+    const y = world.ground(x, z);
+    if (Math.abs(y - world.ground(enemy.x, enemy.z)) <= FIELD_HEIGHT) Object.assign(enemy, { x, z });
+  }
+
+  function extendNearbyFields(source) {
+    for (const field of fields) {
+      if (!field.extendable || field.extended || field.expires + EPSILON < time ||
+        Math.abs(field.y - source.y) > FIELD_HEIGHT || distance(field, source) > field.radius + source.radius) continue;
+      field.expires += field.interval;
+      field.extended = true;
+      world.emit('patch8FieldExtended', source.session.player, { effectId: field.id, sourceId: source.id });
+    }
+  }
+
+  function refreshMarks(enemy) {
+    if (!canHit(enemy)) return;
+    for (const entry of marks.get(enemy)?.values() ?? []) entry.expires = time + MARK_LIFETIME;
+  }
+
+  function noteFieldDeath(actor) {
+    for (const field of fields) {
+      if (field.onDeath && field.expires + EPSILON >= time && inField(field, actor)) {
+        field.onDeath(field, actor);
       }
     }
   }
 
-  function extraAttack(session, target, count, ratio, effectId) {
+  function extraAttack(session, target, count, ratio, effectId, { attackPower, poise = 0 } = {}) {
     const effect = inventory.effectOf({ effectId });
     const element = effect?.element;
-    const isField = effect?.dropGroup === 'ground';
+    const isField = effect?.dropGroup === 'ground' || effect?.area === true;
     const damageType = element ?? (effectId === 'magic_a_twice' ? 'magic' : 'normal');
     let hits = 0;
     for (let i = 0; i < count && canHit(target) && session.player === world.player && session.player.hp > 0; i++) {
-      const detail = { session, target, effectId, hit: false };
+      const detail = { session, target, effectId, element, hit: false };
       const previous = extraHit;
       const hitstop = world.hitstop;
+      const focus = effect?.dropGroup === 'magicCombo' && fieldFor(target, 'spellMultiplier');
       extraHit = detail;
       try {
         world.hit(session.player, target, {
-          ar: world.weaponAR(session.player) * ratio, poise: 0, bleed: 0, staminaDamage: 12,
-          kind: effectId === 'magic_a_twice' ? 'magic' : 'light',
+          ar: (attackPower ?? world.weaponAR(session.player)) * ratio * (focus ? focus.spellMultiplier : 1),
+          poise: target.state === 'victim' || combo.session?.target === target ? 0 : poise, bleed: 0, staminaDamage: 12,
+          kind: damageType === 'magic' ? 'magic' : 'light',
           damageType, unparryable: true, unguardable: isField, continuous: true
         });
       } finally {
@@ -593,6 +849,7 @@ export function installPatch8(context, options = {}) {
       }
       if (detail.hit) {
         hits++;
+        if (focus && fields.includes(focus)) spendFieldCharge(focus, target);
         if (element === 'fire') fireImpact(target);
       }
     }
@@ -600,7 +857,7 @@ export function installPatch8(context, options = {}) {
   }
 
   function fireImpact(target) {
-    world.emit('element', target, { element: 'fire', visualOnly: true });
+    world.emit('element', target, { element: 'fire', visualOnly: true, patch8: true });
   }
 
   function chainFire(session, count, radius, jumps, ratio) {
@@ -691,15 +948,16 @@ export function installPatch8(context, options = {}) {
   }
 
   const combat = {
-    applyPoison, extraAttack, launchLances, chainFire, placeFields, nearby, mark, spendMarks,
+    applyPoison, extraAttack, launchLances, chainFire, placeFields, nearby, mark, spendMarks, spellEffects,
+    advancePoisonDamage, pullTowardField, extendNearbyFields, refreshMarks,
+    emit: (...args) => world.emit(...args),
     markCount: (enemy, group) => marks.get(enemy)?.get(group)?.count ?? 0,
     markKinds: enemy => [...(marks.get(enemy)?.keys() ?? [])],
     poisonCount: enemy => poison.get(enemy)?.length ?? 0,
     overlappingFields(field, enemy) {
       const activeIds = new Set();
       for (const other of fields) {
-        if (other.id !== field.id && other.expires >= time - EPSILON &&
-          distance(other, enemy) <= other.radius && Math.abs(enemy.y - other.y) <= 0.7) activeIds.add(other.id);
+        if (other.id !== field.id && other.expires >= time - EPSILON && inField(other, enemy)) activeIds.add(other.id);
       }
       return activeIds.size;
     },
@@ -733,17 +991,19 @@ export function installPatch8(context, options = {}) {
   }
 
   function trigger(session, type, damage = 0) {
-    const { effect, count } = session.patch8.stages[session.strike - 1] ?? {};
-    if (effect?.trigger === type && effect.apply(combat, session, count, damage) !== false) {
-      announceEffect(session.player, effect, count);
+    for (const { effect, count } of session.patch8.stages[session.strike - 1] ?? []) {
+      if (effect.trigger === type && effect.apply(combat, session, count, damage) !== false) {
+        announceEffect(session.player, effect, count);
+      }
     }
   }
 
   function addDrop(actor) {
     const part = inventory.roll(world.waveMode);
     if (!part) return;
-    const x = Math.max(-11.7, Math.min(11.7, actor.x + 0.58));
-    const z = Math.max(-11.7, Math.min(11.7, actor.z));
+    const enemyX = Math.max(-DROP_BOUND, Math.min(DROP_BOUND, actor.x));
+    const x = enemyX + (enemyX > DROP_BOUND - DROP_OFFSET ? -DROP_OFFSET : DROP_OFFSET);
+    const z = Math.max(-DROP_BOUND, Math.min(DROP_BOUND, actor.z));
     const y = world.ground(x, z);
     const effect = inventory.effectOf(part);
     const rarityColor = effect.element === 'fire' ? FIRE_DROP_COLOR : DROP_COLOR;
@@ -754,13 +1014,13 @@ export function installPatch8(context, options = {}) {
     world.emit('patch8Drop', world.player, { part, x, y, z });
   }
 
-  function pickUp(drop) {
+  function pickUp(drop, keepPreview = false) {
     if (!drops.delete(drop)) return;
-    if (drop.visual) loot.remove(drop.visual);
+    if (drop.visual && !keepPreview) loot.remove(drop.visual);
     const evicted = inventory.collect(drop.part);
     world.emit('patch8Pickup', world.player, { part: drop.part, evicted });
     const lost = evicted.map(item => inventory.effectOf(item)?.name ?? '装備不可パーツ').join('・');
-    world.say?.(`コンボパーツ取得 · ${inventory.effectOf(drop.part).name}${lost ? ` ／ 消失 · ${lost}` : ''}`);
+    world.say?.(`コンボパーツ取得 · ${formatEffectNames(inventory.effectsOf(drop.part))}${lost ? ` ／ 消失 · ${lost}` : ''}`);
   }
 
   function clearRuntime() {
@@ -770,6 +1030,7 @@ export function installPatch8(context, options = {}) {
     seenDeaths.clear();
     poison.clear();
     marks.clear();
+    markEffects?.clear();
     while (fields.length) removeField(fields.length - 1);
     guards.length = 0;
     fireCharges.length = 0;
@@ -790,6 +1051,7 @@ export function installPatch8(context, options = {}) {
   }
 
   function removeCombatState() {
+    waveSynergy = null;
     if (combo.session?.chart) combo.finish('interrupted');
     if (patchedRecovery) {
       combo.recoveryPlayer = null;
@@ -799,19 +1061,25 @@ export function installPatch8(context, options = {}) {
     clearRuntime();
   }
 
-  layer(combo, 'begin', next => function(target, segments) {
+  layer(combo, 'begin', next => function(target, segments, continuation) {
     if (!inventory.enabled) return next.call(this, target, segments);
-    const chart = chartFor(partsForCombo(training()), inventory.effectOf);
+    const round = continuation?.round ?? 0;
+    const summoner = isSummoner();
+    const testLoadouts = world.waveMode ? waveSynergy?.loadouts : null;
+    const loadouts = continuation?.loadouts ?? testLoadouts ?? STARTER_SETS.map((_, index) => partsForCombo(index, training())
+      .map(part => !summoner && inventory.effectOf(part)?.summonerOnly ? null : part));
+    const chart = chartFor(loadouts[round], inventory.effectsOf);
     const sequence = chart.notes.filter(note => note.section === 0).map(note => note.button);
     this.session = {
       player: world.player, target, originalDuration: target.duration, phase: 'preview',
       get elapsed() { return chart.elapsed; },
       index: 0, segmentSeconds: STAGE_SECONDS, chart, sequence, allowPartialFinisher: true,
+      rhythmRound: round + 1, rhythmRounds: loadouts.length, loadouts,
       results: Array(STAGES + 1).fill(null), totals: new Map(), strike: 0, hits: 0
     };
     target.duration = Math.max(target.duration, target.time + INPUT_END + 0.15);
     this.clearAttackInput();
-    world.emit('comboStart', world.player, { target: target.id, sequence: [...sequence], rhythm: true });
+    world.emit('comboStart', world.player, { target: target.id, sequence: [...sequence], rhythm: true, round: round + 1 });
   });
 
   layer(combo, 'inputDuration', next => function() {
@@ -833,8 +1101,10 @@ export function installPatch8(context, options = {}) {
       world.emit('comboInput', session.player, { index, success: result });
     }
     if (chart.ended) {
-      session.results[STAGES] = chart.results.every(Boolean) || chart.effects.some((effect, stage) => effect && chart.results[stage]);
-      session.patch8 = planEffects(chart);
+      const perfect = chart.results.every(Boolean);
+      session.results[STAGES] = perfect || chart.stageEffects.some((effects, stage) =>
+        chart.results[stage] && effects.some(effect => effect.trigger !== 'summoning'));
+      session.patch8 = planEffects(chart, perfect);
       for (const { effect, count } of session.patch8.activations) announceEffect(session.player, effect, count);
       this.execute();
     }
@@ -857,7 +1127,10 @@ export function installPatch8(context, options = {}) {
 
   layer(combo, 'nextStrike', next => function() {
     const { session } = this;
-    if (session?.patch8 && session.strike > 0 && !session.finalCritical && this.valid()) trigger(session, 'after');
+    if (session?.patch8 && session.strike > 0 && !session.finalCritical && this.valid()) {
+      trigger(session, 'after');
+      if (session.strike === (session.finisherIndex ?? session.hits)) releaseAttackEchoes(combat, session);
+    }
     return next.call(this);
   });
 
@@ -868,6 +1141,9 @@ export function installPatch8(context, options = {}) {
 
   layer(combo, 'continueAfter', next => function(session) {
     if (!session.chart && !inventory.enabled) return next.call(this, session);
+    if (session.chart && active() && session.rhythmRound < session.rhythmRounds) {
+      return next.call(this, session, STAGES, { round: session.rhythmRound, loadouts: session.loadouts });
+    }
   });
 
   layer(combo, 'grantRecovery', next => function(player) {
@@ -881,6 +1157,10 @@ export function installPatch8(context, options = {}) {
     if (reason !== 'complete') {
       for (let index = shots.length - 1; index >= 0; index--) {
         if (shots[index].session === session) removeShot(index);
+      }
+      for (let index = fields.length - 1; index >= 0; index--) {
+        const field = fields[index];
+        if (field.session === session && field.cancelOnInterrupt && !(reason === 'targetDied' && field.onDeath)) removeField(index);
       }
     }
     const previous = finishingSession;
@@ -899,7 +1179,7 @@ export function installPatch8(context, options = {}) {
       target.poise = Math.max(0, target.poise - poiseDamage);
       target.poiseTimer = 4;
       if (target.poise === 0 && target.state !== 'victim') {
-        world.setState(target, 'stagger', 0.55);
+        if (this.session?.target !== target) world.setState(target, 'stagger', 0.55);
         target.poise = target.maxPoise;
       }
     }
@@ -907,6 +1187,14 @@ export function installPatch8(context, options = {}) {
   });
 
   layer(world, 'resolveHit', next => function(attacker, target, data, critical) {
+    if (data.projectile && target === this.player && !attacker.player && attacker.faction !== 'player' &&
+      !this.finished && target.hp > 0 && active()) {
+      const barrier = fieldFor(target, 'blockProjectile');
+      if (barrier && !this.invulnerable(target)) {
+        spendFieldCharge(barrier, target);
+        return true;
+      }
+    }
     const applies = critical && criticalBuffs.size && attacker === this.player && attacker.state === 'critical' &&
       attacker.data.target === target && data.kind === 'critical' && canHit(target);
     if (!applies) return next.call(this, attacker, target, data, critical);
@@ -960,24 +1248,39 @@ export function installPatch8(context, options = {}) {
 
   layer(world, 'emit', next => function(type, actor = this.player, extra = {}) {
     if (type === 'hit' && extraHit?.target === actor && extra.from === this.player.id && extra.damage > 0) {
-      const { session, effectId } = extraHit;
+      const { session, effectId, element } = extraHit;
       extraHit.hit = true;
       extra = { ...extra, patch8Effect: effectId };
-      if (combo.session === session) combo.recordDamage(actor, extra.damage);
+      if (combo.session === session) {
+        combo.recordDamage(actor, extra.damage);
+        const total = session.totals.get(actor);
+        if (total.lethal && element === 'fire') total.elementalDeath = element;
+      }
+    }
+    if (type === 'summon' && actor === this.player && extra.combo) {
+      for (const { effect, count } of combo.session?.patch8?.summoningActivations?.splice(0) ?? []) {
+        announceEffect(actor, effect, count);
+      }
     }
     if (type === 'death' && inventory.enabled) {
+      const element = elementalKill?.target === actor ? elementalKill.element :
+        extraHit?.target === actor && extraHit.element === 'fire' ? 'fire' : null;
+      if (element) extra = { ...extra, elementalDeath: element };
       poison.delete(actor);
       marks.delete(actor);
       if (actor === this.player) clearRuntime();
-      else if (active() && !training() && !actor.summonOwner && !seenDeaths.has(actor)) {
-        seenDeaths.add(actor);
-        if ((seenDeaths.size === 1 && inventory.size === 0) || random() < (options.dropChance ?? 0.25)) addDrop(actor);
+      else if (!this.finished && active() && actor.faction !== 'player') {
+        if (this.enemies.includes(actor)) noteFieldDeath(actor);
+        if (!training() && !actor.summonOwner && !seenDeaths.has(actor)) {
+          seenDeaths.add(actor);
+          if ((seenDeaths.size === 1 && inventory.size === 0) || random() < dropChance) addDrop(actor);
+        }
       }
-      if (poisonKill === actor) extra = { ...extra, elementalDeath: 'poison' };
     }
     if (type === 'victory' && inventory.enabled) {
       while (fields.length) removeField(fields.length - 1);
-      for (const drop of drops) pickUp(drop);
+      for (const drop of drops) pickUp(drop, true);
+      if (loot?.focused) loot.refresh();
     }
     return next.call(this, type, actor, extra);
   });
@@ -985,9 +1288,9 @@ export function installPatch8(context, options = {}) {
   layer(world, 'kill', next => function(actor, ...args) {
     const element = finishingSession?.totals.get(actor)?.elementalDeath;
     if (!element) return next.call(this, actor, ...args);
-    const previous = poisonKill;
-    poisonKill = actor;
-    try { return next.call(this, actor, ...args); } finally { poisonKill = previous; }
+    const previous = elementalKill;
+    elementalKill = { target: actor, element };
+    try { return next.call(this, actor, ...args); } finally { elementalKill = previous; }
   });
 
   layer(world, 'step', next => function(dt, ...args) {
@@ -1017,13 +1320,20 @@ export function installPatch8(context, options = {}) {
   });
 
   layer(world, 'reset', next => function(...args) {
+    waveSynergy = null;
     patchedRecovery = false;
     clearRuntime();
+    inventory.resetWaveDropCycle();
     return next.apply(this, args);
   });
   layer(scene, 'update', next => function(dt, ...args) {
+    if (context.mode === 'result' && world.outcome === 'victory') loot?.clear();
+    const playing = active();
+    markEffects?.update(marks, time, playing && !world.finished);
     const result = next.call(this, dt, ...args);
-    loot?.update(active() ? Math.min(0.1, Math.max(0, dt)) : 0, { blocked: !active() || world.finished });
+    loot?.update(playing ? Math.min(0.1, Math.max(0, dt)) : 0, {
+      blocked: !playing || world.finished && world.outcome !== 'victory'
+    });
     return result;
   });
   layer(hud?.comboGauge, 'update', next => function(session, config, visible) {
@@ -1052,25 +1362,29 @@ export function installPatch8(context, options = {}) {
     return frame;
   });
 
-  const view = createPatch8View(doc, context, inventory, setEnabled, partsForCombo);
   const api = {
     get button() { return view?.button; },
     get enabled() { return inventory.enabled; },
     get items() { return inventory.items.map(item => ({ ...item })); },
-    get slots() { return inventory.slots; },
+    get slots() { return inventory.loadouts[0]; },
+    get loadouts() { return inventory.loadouts; },
     get waveDropOptions() { return inventory.waveDropOptions; },
     get drops() { return [...drops].map(({ part, x, y, z }) => ({ part: { ...part }, x, y, z })); },
     get groundFields() { return fields.map(({ id, x, y, z, radius }) => ({ id, x, y, z, radius })); },
     marksOn(actor) { return Object.fromEntries([...(marks.get(actor) ?? [])].map(([id, entry]) => [id, entry.count])); },
     poisonStacks(actor) { return poison.get(actor)?.length ?? 0; },
-    equip(index, id) {
-      const changed = inventory.equip(index, id);
+    equip(index, id, round = 0) {
+      const changed = inventory.equip(index, id, round);
       if (changed) view?.refresh();
       return changed;
     },
     setEnabled,
     setWaveDropEnabled(id, value) { return inventory.setWaveDropEnabled(id, value); },
     setWaveDropGroupEnabled(group, value) { return inventory.setWaveDropGroupEnabled(group, value); },
+    exportWaveDropTable() { return inventory.exportWaveDropTable(); },
+    waveSynergyOptions, equipWaveSynergy,
+    get activeWaveSynergy() { return waveSynergy && { id: waveSynergy.id, firstSet: waveSynergy.firstSet }; },
+    clearWaveSynergy() { waveSynergy = null; },
     refreshWaveDropMenu() { view?.refreshWaveDropMenu(); },
     uninstall() {
       if (!installed) return;
@@ -1079,28 +1393,48 @@ export function installPatch8(context, options = {}) {
       for (const remove of removers.reverse()) remove();
       loot?.dispose();
       fx?.dispose();
+      markEffects?.dispose();
       view?.dispose();
       if (context.patch8 === api) delete context.patch8;
     }
   };
+  const view = createPatch8View(doc, context, inventory, setEnabled, partsForCombo, api);
   context.patch8 = api;
   return api;
 }
 
-function createPatch8View(doc, context, inventory, setEnabled, partsForCombo) {
+function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, api) {
   const title = doc?.getElementById?.('progression-button');
   const hud = doc?.getElementById?.('hud');
   if (!title || !hud || !context.openDialog) return null;
   const pauseDialog = doc.getElementById('pause-dialog');
+  const synergyMenu = pauseDialog && createWaveSynergyMenu(pauseDialog, api);
   const waveDrops = pauseDialog ? doc.createElement('fieldset') : null;
   const dropChoices = waveDrops ? doc.createElement('div') : null;
+  const dropStatus = waveDrops ? doc.createElement('span') : null;
   if (waveDrops) {
     waveDrops.id = 'patch8-wave-drops';
     waveDrops.hidden = true;
     const legend = doc.createElement('legend');
-    legend.textContent = 'コンボパーツのドロップ';
+    legend.textContent = 'コンボパーツのドロップテーブル';
+    const toolbar = doc.createElement('div');
+    toolbar.className = 'patch8-drop-toolbar patch8-drop-actions';
+    dropStatus.setAttribute('role', 'status');
+    const exportButton = doc.createElement('button');
+    exportButton.type = 'button';
+    exportButton.textContent = 'JSONを書き出す';
+    exportButton.addEventListener('click', () => {
+      const blob = new Blob([inventory.exportWaveDropTable()], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = doc.createElement('a');
+      link.href = url;
+      link.download = 'ember-combo-drop-table.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    toolbar.append(dropStatus, exportButton);
     dropChoices.className = 'patch8-drop-choices';
-    waveDrops.append(legend, dropChoices);
+    waveDrops.append(legend, toolbar, dropChoices);
     pauseDialog.append(waveDrops);
   }
   const button = doc.createElement('button');
@@ -1120,10 +1454,12 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo) {
     </div>
     <button type="button" id="patch8-toggle"></button>
     <section id="patch8-loadout">
+      <label>コンボセット <select id="patch8-round"></select></label>
       <p id="patch8-cost"></p>
+      <p id="patch8-full" hidden>新しいパーツを装備すると、最も早く装備したパーツが外れ、新しいパーツがC段に入ります。</p>
       <div id="patch8-slots"></div>
       <p id="patch8-error" role="status"></p>
-      <p id="patch8-demo" hidden>装備が空欄のため、試奏と戦闘でテスト用パーツを使います。</p>
+      <p id="patch8-demo" hidden>全セットが空欄のため、試奏と戦闘でテスト用パーツを使います。</p>
       <div id="patch8-practice"></div>
       <button type="button" class="compact" id="patch8-try">この譜面を試奏</button>
     </section>`;
@@ -1134,6 +1470,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo) {
     #patch8-wave-drops{margin:15px 0 0;padding:6px 8px 8px;border:1px solid #665676;min-width:0;text-align:left}
     #patch8-wave-drops[hidden]{display:none}
     #patch8-wave-drops legend{padding:0 4px;color:#eadaff;font-size:13px}
+    .patch8-drop-toolbar{align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px;color:#eadaff;font-size:11px}
     .patch8-drop-choices{display:grid;gap:6px;max-height:min(42vh,350px);overflow:auto;scrollbar-gutter:stable}
     .patch8-drop-group{border:1px solid #665676;border-radius:4px;padding:5px 6px;background:#262031}
     .patch8-drop-group-header{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
@@ -1153,7 +1490,8 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo) {
     #patch8-toggle,#patch8-try,.patch8-swap{padding:6px 10px;color:inherit}
     #patch8-slots{display:grid;gap:12px;margin:12px 0}
     .patch8-slot{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:5px;align-items:center}
-    .patch8-slot select{min-width:0;width:100%;padding:5px;background:#211d29;color:#eee4fa}
+    #patch8-round,.patch8-slot select{min-width:0;padding:5px;background:#211d29;color:#eee4fa}
+    .patch8-slot select{width:100%}
     .patch8-slot small{grid-column:2/-1;color:#d8c7e5;line-height:1.35}
     #patch8-error{color:#ffb092}
     #patch8-buffs[hidden],#patch8-loadout[hidden]{display:none}
@@ -1161,8 +1499,14 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo) {
     #patch8-effect{position:absolute;z-index:4;left:50%;bottom:calc(50% + 138px);transform:translateX(-50%);width:max-content;max-width:min(420px,90vw);padding:6px 10px;background:#181022eb;color:#f4e8ff;border:1px solid #9c72cd;border-radius:4px;text-align:center;pointer-events:none}
     #patch8-effect strong,#patch8-effect small{display:block}
     #patch8-effect small{margin-top:2px;color:#dfc5ff;font-size:12px}
-    .patch8-poison{position:absolute;left:50%;top:-13px;transform:translateX(-50%);font:bold 10px/1 sans-serif;color:#a6ffac;text-shadow:0 1px 3px #000;white-space:nowrap}
-    .patch8-marks{position:absolute;left:50%;top:-25px;transform:translateX(-50%);font:bold 10px/1 sans-serif;color:#f7d494;text-shadow:0 1px 3px #000;white-space:nowrap}
+    .patch8-enemy-status{position:absolute;bottom:21px;left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:3px;width:max-content;max-width:142px;pointer-events:none}
+    .patch8-marks{display:flex;flex-wrap:wrap;justify-content:center;gap:3px}
+    .patch8-mark,.patch8-poison{display:inline-flex;align-items:center;gap:3px;padding:2px 5px;border:1px solid var(--patch8-status-color);border-radius:4px;background:#121117f5;color:var(--patch8-status-color);font:bold 11px/1.15 sans-serif;letter-spacing:0;white-space:nowrap;box-shadow:0 1px 3px #000c}
+    .patch8-mark-icon{width:7px;height:7px;flex:none;background:currentColor}
+    .patch8-mark[data-mark=blaze] .patch8-mark-icon{clip-path:polygon(50% 0,100% 100%,0 100%)}
+    .patch8-mark[data-mark=venom] .patch8-mark-icon{border-radius:50%}
+    .patch8-mark[data-mark=execution] .patch8-mark-icon{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+    .patch8-poison{--patch8-status-color:#d4efbb;border-color:#97ba80;background:#21301af5}
   `;
   doc.head.append(style);
   const buffs = doc.createElement('div');
@@ -1179,13 +1523,16 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo) {
   hud.append(effectNotice);
   const trialGauge = createComboGauge(doc, context.input, dialog.querySelector('#patch8-practice'));
   const panel = dialog.querySelector('#patch8-loadout');
+  const setSelect = dialog.querySelector('#patch8-round');
+  for (let round = 0; round < COMBO_ROUNDS; round++) setSelect.add(new Option(`${round + 1}回目`, String(round)));
+  const selectedRound = () => Number(setSelect.value);
   const toggle = dialog.querySelector('#patch8-toggle');
   const cost = dialog.querySelector('#patch8-cost');
+  const full = dialog.querySelector('#patch8-full');
   const error = dialog.querySelector('#patch8-error');
   const demo = dialog.querySelector('#patch8-demo');
   const slotList = dialog.querySelector('#patch8-slots');
-  const poisonedLabels = new Map();
-  const markLabels = new Map();
+  const enemyStatuses = new Map();
   let trial = null;
   let trialTime = 0;
   const now = () => doc.defaultView.performance.now() / 1000;
@@ -1205,13 +1552,13 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo) {
       swap.textContent = arrow;
       swap.setAttribute('aria-label', `パーツ${letter}を${name}へ移動`);
       swap.disabled = index + delta < 0 || index + delta >= STAGES;
-      swap.onclick = () => { inventory.swap(index, index + delta); refresh(); };
+      swap.onclick = () => { inventory.swap(index, index + delta, selectedRound()); refresh(); };
       return swap;
     };
     row.append(label, select, createSwap(-1, '上', '↑'), createSwap(1, '下', '↓'), summary);
     slotList.append(row);
     select.onchange = () => {
-      const accepted = inventory.equip(index, select.value ? Number(select.value) : null);
+      const accepted = inventory.equip(index, select.value ? Number(select.value) : null, selectedRound());
       refresh();
       if (!accepted) error.textContent = `装備コストが${CAPACITY}を超えています。`;
     };
@@ -1221,36 +1568,45 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo) {
   function refresh() {
     panel.hidden = !inventory.enabled;
     toggle.textContent = inventory.enabled ? '元のコンボに戻す' : 'コンボビルドを有効にする';
-    const parts = inventory.parts;
-    const previewParts = partsForCombo();
+    const round = selectedRound();
+    const parts = inventory.parts(round);
+    const previewParts = partsForCombo(round);
     const items = inventory.items;
-    const slots = inventory.slots;
+    const loadouts = inventory.loadouts;
+    const slots = loadouts[round];
+    const otherIds = new Set(loadouts.filter((_, index) => index !== round).flat());
     const possession = inventory.limit ? `${items.length} / ${inventory.limit}` : items.length;
-    cost.textContent = `装備コスト ${inventory.cost} / ${CAPACITY} · 所持 ${possession}`;
+    cost.textContent = `装備コスト ${inventory.cost(round)} / ${CAPACITY} · 所持 ${possession}`;
+    full.hidden = slots.includes(null);
     error.textContent = context.progression?.saveError ? 'コンボ装備を保存できませんでした。' : '';
     trial = null;
     for (const [index, { select, summary }] of rows.entries()) {
       const part = parts[index];
-      const effect = inventory.effectOf(part);
+      const effects = inventory.effectsOf(part);
       const options = [new Option('空欄 · 基本攻撃', '')];
       for (const item of items) {
-        const found = inventory.effectOf(item);
-        const name = found ? `${found.name} · ${partButtonText(item)} · ${rhythmText(item)} · コスト${found.cost}` : '装備不可';
-        const option = new Option(`${name} (#${item.id})`, String(item.id));
-        option.disabled = !found;
+        const itemEffects = inventory.effectsOf(item);
+        const [found] = itemEffects;
+        const classLabel = found?.summonerOnly ? ' · サモナー専用' : '';
+        const name = found ? `${formatEffectNames(itemEffects)}${classLabel} · ${partButtonText(item)} · ${rhythmText(item)} · コスト${found.cost}` : '装備不可';
+        const equippedElsewhere = otherIds.has(item.id);
+        const option = new Option(`${name} (#${item.id})${equippedElsewhere ? ' · 他セットに装備中' : ''}`, String(item.id));
+        option.disabled = !found || equippedElsewhere;
         options.push(option);
       }
       select.replaceChildren(...options);
       select.value = slots[index] ?? '';
-      const next = inventory.effectOf(parts[index + 1]);
-      const ineffective = effect?.trigger === 'repeat' && (!next || next.trigger === 'repeat');
-      summary.textContent = effect ?
-        `${effect.description}${ineffective ? ' 直後に発動先がありません。' : ''}` : '';
+      const canRepeatNext = inventory.effectsOf(parts[index + 1]).some(effect => effect.trigger !== 'repeat');
+      summary.textContent = effects.map(effect => {
+        const ineffective = effect.trigger === 'repeat' && !canRepeatNext;
+        return `${formatEffectDescription(effect, effects.length)}${ineffective ? ' 直後に発動先がありません。' : ''}`;
+      }).join(' ');
     }
     demo.hidden = parts.some(Boolean) || !previewParts.some(Boolean);
-    trialGauge.update({ chart: chartFor(previewParts, inventory.effectOf), phase: 'layout' }, null, true);
+    trialGauge.update({ chart: chartFor(previewParts, inventory.effectsOf), phase: 'layout' }, null, true);
   }
 
+  setSelect.onchange = refresh;
   toggle.onclick = () => setEnabled(!inventory.enabled);
   button.onclick = () => {
     refresh();
@@ -1259,7 +1615,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo) {
   dialog.querySelector('.close-dialog').onclick = () => context.closeDialog();
   dialog.addEventListener('cancel', event => { event.preventDefault(); context.closeDialog(); });
   dialog.querySelector('#patch8-try').onclick = () => {
-    trial = chartFor(partsForCombo(), inventory.effectOf);
+    trial = chartFor(partsForCombo(selectedRound()), inventory.effectsOf);
     trialTime = now();
     context.sound?.unlock?.().catch(() => {});
     trialGauge.update({ chart: trial }, null, true);
@@ -1268,36 +1624,67 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo) {
   function clearStatus() {
     buffs.hidden = true;
     effectNotice.hidden = true;
-    for (const labels of [poisonedLabels, markLabels]) {
-      for (const label of labels.values()) label.remove();
-      labels.clear();
+    for (const { element } of enemyStatuses.values()) element.remove();
+    enemyStatuses.clear();
+  }
+
+  function drawEnemyStatuses(poison, marks, enemyEls) {
+    for (const [actor, { element }] of enemyStatuses) {
+      if ((!poison?.has(actor) && !marks?.has(actor)) || element.parentNode !== enemyEls?.get(actor.id)) {
+        element.remove();
+        enemyStatuses.delete(actor);
+      }
+    }
+    for (const actor of new Set([...(poison?.keys() ?? []), ...(marks?.keys() ?? [])])) {
+      const mount = enemyEls?.get(actor.id);
+      if (!mount) continue;
+      let status = enemyStatuses.get(actor);
+      if (!status) {
+        const element = doc.createElement('div');
+        element.className = 'patch8-enemy-status';
+        mount.append(element);
+        status = { element, signature: '' };
+        enemyStatuses.set(actor, status);
+      }
+      const stacks = poison?.get(actor)?.length ?? 0;
+      const entries = marks?.get(actor);
+      const counts = Object.keys(PATCH8_MARKS).map(id => [id, entries?.get(id)?.count ?? 0]);
+      const signature = [stacks, ...counts.map(([, count]) => count)].join('/');
+      if (status.signature === signature) continue;
+      status.signature = signature;
+      const badges = doc.createElement('div');
+      badges.className = 'patch8-marks';
+      for (const [id, count] of counts) {
+        if (!count) continue;
+        const { label, color } = PATCH8_MARKS[id];
+        const badge = doc.createElement('span');
+        badge.className = 'patch8-mark';
+        badge.dataset.mark = id;
+        badge.style.setProperty('--patch8-status-color', color);
+        const icon = doc.createElement('i');
+        icon.className = 'patch8-mark-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        badge.append(icon, `${label} ×${count}`);
+        badges.append(badge);
+      }
+      status.element.replaceChildren();
+      if (entries?.size) status.element.append(badges);
+      if (stacks) {
+        const badge = doc.createElement('span');
+        badge.className = 'patch8-poison';
+        badge.textContent = `継続毒 ×${stacks}`;
+        status.element.append(badge);
+      }
     }
   }
 
-  function drawEnemyLabels(values, labels, enemyEls, className, textFor) {
-    for (const [actor, label] of labels) {
-      if (!values?.has(actor) || label.parentNode !== enemyEls?.get(actor.id)) {
-        label.remove();
-        labels.delete(actor);
-      }
-    }
-    for (const [actor, value] of values ?? []) {
-      const mount = enemyEls?.get(actor.id);
-      if (!mount) continue;
-      let label = labels.get(actor);
-      if (!label) {
-        label = doc.createElement('span');
-        label.className = className;
-        mount.append(label);
-        labels.set(actor, label);
-      }
-      const text = textFor(value);
-      if (label.textContent !== text) label.textContent = text;
-    }
+  function updateDropStatus(options = inventory.waveDropOptions) {
+    const count = options.filter(option => option.enabled).length;
+    dropStatus.textContent = count ? `${count}種 · 一巡まで重複なし` : 'ドロップ対象なし';
   }
 
   function makeWaveDropGroup(group, options, expanded) {
-    const name = WAVE_DROP_GROUPS[group];
+    const name = options[0].groupName;
     const section = doc.createElement('section');
     section.className = 'patch8-drop-group';
     section.dataset.dropGroup = group;
@@ -1324,6 +1711,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo) {
       check.addEventListener('change', () => {
         inventory.setWaveDropEnabled(id, check.checked);
         updateSummary();
+        updateDropStatus();
       });
       label.append(check, name);
       items.append(label);
@@ -1343,6 +1731,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo) {
         if (!inventory.setWaveDropGroupEnabled(group, enabled)) return;
         for (const check of checks) check.checked = enabled;
         updateSummary();
+        updateDropStatus();
       });
       actions.append(toggle);
     }
@@ -1356,12 +1745,14 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo) {
   return {
     button, refresh, clearStatus,
     refreshWaveDropMenu() {
+      synergyMenu?.refresh();
       if (!waveDrops) return;
       waveDrops.hidden = !context.world.waveMode || !inventory.enabled;
       if (waveDrops.hidden) return;
       const expanded = new Set([...dropChoices.querySelectorAll('details[open]')].map(details => details.parentElement.dataset.dropGroup));
       const options = inventory.waveDropOptions;
-      const groups = Object.keys(WAVE_DROP_GROUPS).flatMap(group => {
+      updateDropStatus(options);
+      const groups = inventory.waveDropGroups.flatMap(group => {
         const members = options.filter(option => option.group === group);
         return members.length ? [makeWaveDropGroup(group, members, expanded.has(group))] : [];
       });
@@ -1388,14 +1779,12 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo) {
         if (effectNames.textContent !== title) effectNames.textContent = title;
         if (effectDescription.textContent !== description) effectDescription.textContent = description;
       }
-      drawEnemyLabels(poison, poisonedLabels, enemyEls, 'patch8-poison', stacks => `毒 ×${stacks.length}`);
-      drawEnemyLabels(marks, markLabels, enemyEls, 'patch8-marks', entries => [...entries].map(
-        ([id, entry]) => `${MARK_LABELS[id]} ${entry.count}`
-      ).join(' · '));
+      drawEnemyStatuses(poison, marks, enemyEls);
     },
     dispose() {
       if (dialog.open) context.closeDialog();
       clearStatus();
+      synergyMenu?.dispose();
       waveDrops?.remove();
       for (const node of [button, dialog, buffs, effectNotice, style]) node.remove();
     }

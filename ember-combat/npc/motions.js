@@ -302,15 +302,16 @@ function guideLeftHand(rig, localTarget, amount) {
   forearm.quaternion.slerp(new Quaternion().setFromUnitVectors(down, lower), amount);
 }
 
-function attackPoseAt(time, attack, sequence, ready, profile) {
+function attackPoseAt(time, attack, sequence, ready, profile, timing) {
   const { windup, active, recovery, projectile, motion } = attack;
   const setUp = motion === 'cleave' ? .07 : motion === 'thrust' ? -.08 : motion === 'kick' ? -.055 : 0;
-  const chamber = windup * (projectile ? .85 : mix(.68, .82, profile.load) + setUp);
+  const chamber = windup * (timing?.chamber ?? (projectile ? .85 : mix(.68, .82, profile.load) + setUp));
+  const release = timing ? windup * timing.release : chamber;
   const impact = windup + (projectile ? 0 : active * (sweeps.has(motion) ? .5 : .27));
   const followThrough = windup + active + recovery * mix(.12, .24, profile.load);
   const end = windup + active + recovery;
   const [from, to, amount] = time < chamber ? [ready, sequence.wind, progress(time, 0, chamber)]
-    : time < impact ? [sequence.wind, sequence.hit, progress(time, chamber, impact)]
+    : time < impact ? [sequence.wind, sequence.hit, progress(time, release, impact)]
     : time < followThrough ? [sequence.hit, sequence.end, progress(time, impact, followThrough)]
     : [sequence.end, ready, progress(time, followThrough, end)];
   return from.map((value, index) => mix(value, to[index], smooth(amount)));
@@ -318,6 +319,7 @@ function attackPoseAt(time, attack, sequence, ready, profile) {
 
 function poseAttack(rig, time, attack, profile) {
   const { chest, shoulders, forearms, thighs, shins, ankles, hands, head, pelvis, weapon, offhand, cape } = rig;
+  if (attack.stance && rig.attackChoreography?.apply(rig, time, attack)) return;
   const sequence = attackPoses[attack.motion];
   if (!sequence) return;
   const { windup, active, recovery, motion, projectile } = attack;
@@ -325,7 +327,8 @@ function poseAttack(rig, time, attack, profile) {
   const end = windup + active + recovery;
   const right = shoulders[0].rotation;
   const ready = [right.x, right.y, right.z, forearms[0].rotation.x, chest.rotation.y, thighs[0].rotation.x];
-  const values = attackPoseAt(time, attack, sequence, ready, profile);
+  const timing = rig.attackChoreography?.timing[attack.pose];
+  const values = attackPoseAt(time, attack, sequence, ready, profile, timing);
   const load = smooth(progress(time, 0, windup * .73));
   const release = smooth(progress(time, windup + active, end));
   const effort = load * (1 - release);
@@ -368,6 +371,7 @@ function poseAttack(rig, time, attack, profile) {
     offhand.rotation.x += (profile.shield ? 1.29 : .54) * contact;
     offhand.rotation.y += .28 * contact;
   }
+  const choreographed = rig.attackChoreography?.apply(rig, time, attack);
   if (motion === 'cast') {
     const cast = smooth(progress(time, windup * .76, windup)) * (1 - release);
     shoulders[1].rotation.x -= .76 * effort - .46 * cast;
@@ -383,7 +387,7 @@ function poseAttack(rig, time, attack, profile) {
     guideLeftHand(rig, new Vector3(0, -.024, -.11 - draw * .37 - recoil * .12), effort);
   }
   if (strikes.has(motion)) {
-    if (motion !== 'thrust') sampleSword(rig, time, attack, profile);
+    if (motion !== 'thrust' && !choreographed) sampleSword(rig, time, attack, profile);
     const along = smooth(progress(time, windup, windup + active));
     const releaseAim = smooth(progress(time, windup - Math.min(.14, windup * .33), windup));
     const direction = motion === 'backcut' ? -1 : 1;

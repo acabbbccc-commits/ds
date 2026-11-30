@@ -97,7 +97,7 @@ function addBowString(root, surface) {
 
 const shaftLengths = { axe: .67, poleaxe: 1.1, spear: 1.27, mace: .61, hammer: .61, maul: .83, staff: 1.07, wand: .43, crook: .94 };
 
-export function createWeapon(id, trim = 0xb4a07a, battle = false) {
+export function createWeapon(id, trim = 0xb4a07a) {
   if (!Object.hasOwn(weapons, id)) throw new RangeError(`Unknown NPC weapon: ${id}`);
   const root = group();
   root.name = `weapon:${id}`;
@@ -110,25 +110,7 @@ export function createWeapon(id, trim = 0xb4a07a, battle = false) {
     wrap: material(0x675249, .04, .86),
   };
 
-  if (battle) {
-    if (blades[id]) {
-      forgedBlade(root, mats.edge, blades[id]);
-      const guard = id === 'dagger' || id === 'cleaver' ? .16 : .23;
-      box(root, mats.fittings, guard, .038, .044, 0, .12);
-    } else if (id === 'bow') {
-      tube(root, mats.wood, [[0, -.62, -.11], [0, -.33, .06], [0, 0, .115], [0, .33, .06], [0, .62, -.11]], .035, 8);
-      addBowString(root, mats.edge);
-    } else {
-      const length = shaftLengths[id];
-      box(root, mats.wood, .055, length + .27, .058, 0, (length - .27) / 2);
-      if (id === 'spear') {
-        cutout(root, mats.edge, [[-.09, 0], [0, .34], [.09, 0]], .05, 0, length - .04);
-      } else {
-        const hammer = ['axe', 'poleaxe', 'hammer', 'maul'].includes(id);
-        box(root, hammer ? mats.edge : mats.fittings, hammer ? .3 : .13, .15, .14, 0, length - .03);
-      }
-    }
-  } else if (blades[id]) {
+  if (blades[id]) {
     grip(root, mats);
     forgedBlade(root, mats.edge, blades[id]);
     const span = id === 'dagger' || id === 'cleaver' ? .096 : .13;
@@ -206,13 +188,13 @@ function shieldFittings(root, trim, iron, size, fullArm) {
   }
 }
 
-export function createOffhand(id, palette, battle = false) {
+export function createOffhand(id, palette) {
   if (!Object.hasOwn(offhands, id)) throw new RangeError(`Unknown NPC offhand: ${id}`);
   const root = group();
   root.name = `offhand:${id}`;
   if (id === 'none') return root;
   if (id === 'parryBlade') {
-    const blade = createWeapon('dagger', palette.trim, battle);
+    const blade = createWeapon('dagger', palette.trim);
     blade.rotation.x = Math.PI / 2;
     root.add(blade);
     return root;
@@ -220,17 +202,6 @@ export function createOffhand(id, palette, battle = false) {
   const trim = material(palette.trim, .56, .45);
   const paint = material(palette.cloth, .24, .72);
   const iron = material(palette.metal, .75, .47);
-  if (battle) {
-    const sizes = { round: [.55, .55], buckler: [.34, .34], heater: [.42, .57], tower: [.46, .73], lantern: [.14, .22], book: [.2, .26] };
-    const [width, height] = sizes[id];
-    if (id === 'round' || id === 'buckler') {
-      const shape = new CylinderGeometry(width / 2, width / 2, .065, 8);
-      mesh(root, shape, paint, 0, 0, .06).rotation.x = Math.PI / 2;
-    } else {
-      box(root, paint, width, height, .065, 0, 0, .06);
-    }
-    return root;
-  }
   if (id === 'round' || id === 'buckler') {
     const r = id === 'round' ? .29 : .18;
     const shell = lathe(root, paint, [[0, .021], [r * .72, .022], [r * .95, .037], [r, .055], [r * .95, .069], [r * .66, .083], [0, .093]], 1, 0, 0, 0, 24);

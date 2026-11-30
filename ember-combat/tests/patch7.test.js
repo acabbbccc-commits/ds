@@ -251,6 +251,72 @@ test('imported effects switch materials safely and replace the normal death anim
   }
 });
 
+test('the body stays in contact with the ground throughout a lethal poison collapse', () => {
+  for (const [weapon, floorY] of [['sword', 0], ['greatsword', 1]]) {
+    const f = fixture({}, true);
+    const rig = f.context.scene.rigs.find(value => value.actor === f.target);
+    f.world.ground = () => floorY;
+    Object.assign(f.target, { weapon, y: floorY });
+    f.context.scene.update(1 / 60);
+    f.enchant('poison');
+    f.world.hit(f.world.player, f.target, attack);
+    f.target.hp = 1;
+    f.advance(0.2);
+    assert.equal(f.target.state, 'dead');
+
+    const bodyBounds = new THREE.Box3();
+    for (let elapsed = 0.1; elapsed <= 2.5; elapsed += 0.1) {
+      f.context.scene.update(0.1);
+      assert.ok(rig.root.parent);
+      bodyBounds.makeEmpty();
+      for (const group of rig.slots.armor.groups) bodyBounds.expandByObject(group, true);
+      assert.ok(Math.abs(bodyBounds.min.y - floorY) < 0.01,
+        `${weapon} at ${elapsed.toFixed(1)}s: body y=${bodyBounds.min.y}, floor y=${floorY}`);
+    }
+    f.patch.uninstall();
+    for (const value of f.context.scene.rigs) value.dispose();
+  }
+});
+
+test('combo damage displays fire and poison together without changing enchantment or rig materials', () => {
+  const f = fixture({}, true);
+  const rig = f.context.scene.rigs.find(value => value.actor === f.target);
+  const body = rig.root.getObjectByProperty('isMesh', true);
+  const original = body.material;
+  const render = () => f.context.scene.update(1 / 60);
+  const poisonTick = () => f.world.emit('patch7Dot', f.target, { element: 'poison', damage: 1, patch8: true });
+  f.world.emit('element', f.target, { element: 'fire', patch8: true, visualOnly: true });
+  poisonTick();
+  render();
+  let { fire, poison } = f.patch.getEffectsStats();
+  assert.equal(fire.activeEmitters, 1);
+  assert.equal(poison.activeEmitters, 1);
+  assert.ok(fire.drawCalls > 0 && poison.drawCalls > 0);
+  assert.equal(body.material, original);
+  assert.equal(f.patch.getStatus(f.target), null);
+
+  f.enchant('fire');
+  f.world.hit(f.world.player, f.target, attack);
+  const enchanted = body.material;
+  assert.notEqual(enchanted, original);
+  poisonTick();
+  render();
+  ({ fire, poison } = f.patch.getEffectsStats());
+  assert.equal(fire.activeEmitters, 1);
+  assert.equal(poison.activeEmitters, 1);
+  assert.equal(body.material, enchanted);
+  assert.equal(f.patch.getStatus(f.target).element, 'fire');
+
+  for (let frame = 0; frame < 40; frame++) render();
+  ({ fire, poison } = f.patch.getEffectsStats());
+  assert.equal(fire.activeEmitters, 1);
+  assert.equal(poison.activeEmitters, 0);
+  assert.equal(poison.prepared, 0);
+  f.patch.uninstall();
+  assert.equal(body.material, original);
+  for (const value of f.context.scene.rigs) value.dispose();
+});
+
 test('ordinary deaths keep their original rig animation', () => {
   const f = fixture({}, true);
   const rig = f.context.scene.rigs.find(value => value.actor === f.target);

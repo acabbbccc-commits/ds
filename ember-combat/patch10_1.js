@@ -11,7 +11,6 @@ import { createSummoningEffects } from './src/render/summoning-effects.js';
 import { createSummonerUI } from './src/ui/summoner-ui.js';
 
 export const SUMMONER_BOSS_MODE = 'summonerBoss';
-export const SUMMON_LIMIT = 2;
 const SUMMON_CAST = 'summonerCast';
 const CAST_TIME = 0.62;
 const CAST_RECOVERY = 0.42;
@@ -31,34 +30,42 @@ const bossProfile = {
 };
 const spirits = [copperVanguard, pikeNovice];
 const castMotion = strike('cast', { id: SUMMON_CAST, windup: CAST_TIME, active: 0.1, recovery: CAST_RECOVERY - 0.1 });
+const summonComboSessions = new WeakMap();
 
 function ownedSummons(world, caster) {
   return world.enemies.filter(enemy => enemy.summonOwner === caster && enemy.hp > 0);
 }
 
-function summonPosition(world, caster, target) {
+export function summonPosition(world, caster, target) {
   const aim = target ? facing(caster, target) : caster.angle;
-  const side = (caster.summonsCast ?? 0) % 2 === 0 ? 1 : -1;
   const margin = ARENA_HALF_EXTENT - 0.8;
-  for (const offset of [0.75, -0.75, 1.55, -1.55, 2.45, -2.45]) {
-    const direction = forward(aim + side * offset);
-    const x = clamp(caster.x + direction.x * 2.1, -margin, margin);
-    const z = clamp(caster.z + direction.z * 2.1, -margin, margin);
-    const y = world.ground(x, z);
-    const spot = { x, y, z };
-    if (!Number.isFinite(y)) continue;
-    if ([world.player, ...world.enemies].some(actor => actor.hp > 0 && distance(actor, spot) < 1.05)) continue;
-    return { ...spot, angle: target ? facing(spot, target) : aim };
+  const startAngle = aim + 0.75 + (caster.summonsCast ?? 0) * 2.4;
+  const occupants = [world.player, ...world.enemies].filter(actor => actor.hp > 0);
+  let bestSpot = null;
+  let bestClearance = -1;
+  for (const radius of [2.1, 3.6, 5.1, 6.6]) {
+    for (let step = 0; step < 8; step++) {
+      const direction = forward(startAngle + step * Math.PI / 4);
+      const x = clamp(caster.x + direction.x * radius, -margin, margin);
+      const z = clamp(caster.z + direction.z * radius, -margin, margin);
+      const y = world.ground(x, z);
+      if (!Number.isFinite(y)) continue;
+      const spot = { x, y, z };
+      let clearance = Infinity;
+      for (const actor of occupants) clearance = Math.min(clearance, distance(actor, spot));
+      const position = { ...spot, angle: target ? facing(spot, target) : aim };
+      if (clearance >= 1.05) return position;
+      if (clearance > bestClearance) {
+        bestClearance = clearance;
+        bestSpot = position;
+      }
+    }
   }
-  return null;
+  return bestSpot;
 }
 
 function startSummon(world, caster) {
   if (world.finished || !world.available(caster) || caster.player && world.comboState?.session) return false;
-  if (ownedSummons(world, caster).length >= SUMMON_LIMIT) {
-    if (caster.player) world.say('召喚できる味方は2体まで');
-    return false;
-  }
   if (world.clock < caster.summonReadyAt) {
     if (caster.player) world.say('再召喚の準備中');
     return false;
@@ -82,31 +89,37 @@ function startSummon(world, caster) {
   return true;
 }
 
-function finishSummon(world, caster) {
-  const base = spirits[caster.summonsCast % spirits.length];
+export function spawnSummon(world, caster, base, position, { bonuses = {}, combo = false } = {}) {
   const allied = caster.player;
   const palettes = allied ? { cloth: 0x226d67, trim: 0x9fe4ca } : { cloth: 0x63294c, trim: 0xe8a9cf };
+  const maxHp = Math.round((allied ? 98 : 68) * (1 + (bonuses.healthBonus ?? 0)));
+  const title = combo ? base.name : base === copperVanguard ? '衛士' : '槍兵';
   const profile = {
     ...base,
-    name: `${allied ? '味方' : '敵'}の召喚兵・${base === copperVanguard ? '衛士' : '槍兵'}`,
+    name: `${allied ? '味方' : '敵'}の召喚兵・${title}`,
     palette: { ...base.palette, ...palettes },
-    combat: { ...base.combat, ar: allied ? 85 : 101, attackPause: 0.66 }
+    combat: {
+      ...base.combat,
+      hp: maxHp,
+      ar: (allied ? 85 : 101) * (1 + (bonuses.damageBonus ?? 0)),
+      speed: base.combat.speed * (1 + (bonuses.speedBonus ?? 0)),
+      poise: Math.round(base.combat.poise * (1 + (bonuses.poiseBonus ?? 0))),
+      attackPause: 0.66
+    }
   };
-  const maxHp = allied ? 98 : 68;
   const spirit = createNpcCombatant(world, profile, {
-    ...caster.data.position,
-    hp: maxHp,
-    maxHp,
+    ...position,
     brain: 0.19,
     faction: allied ? 'player' : 'enemy',
     summonOwner: caster,
     summonBornAt: world.clock,
-    summonExpiresAt: world.clock + SUMMON_LIFETIME,
+    summonExpiresAt: world.clock + SUMMON_LIFETIME + (bonuses.lifetimeBonus ?? 0),
     soulReward: 0
   });
-  caster.summonsCast += 1;
+  if (combo && world.comboState.session) summonComboSessions.set(spirit, world.comboState.session);
+  caster.summonsCast = (caster.summonsCast ?? 0) + 1;
   world.enemies.push(spirit);
-  world.emit('summon', caster, { summonId: spirit.id });
+  world.emit('summon', caster, { summonId: spirit.id, npcId: base.id, combo });
 }
 
 function dismissSummon(world, spirit) {
@@ -142,7 +155,7 @@ export function installPatch10_1(app, doc = globalThis.document) {
   const undo = [];
   let boss = null;
   const startBoss = () => app.startMode(SUMMONER_BOSS_MODE);
-  const ui = doc ? createSummonerUI(doc, app, startBoss, { summonLimit: SUMMON_LIMIT, staminaCost: PLAYER_COST }) : null;
+  const ui = doc ? createSummonerUI(doc, app, startBoss, { staminaCost: PLAYER_COST }) : null;
   const effects = scene?.scene ? createSummoningEffects(scene.scene) : null;
 
   const layer = (target, method, override) => {
@@ -185,7 +198,9 @@ export function installPatch10_1(app, doc = globalThis.document) {
 
   layer(world, 'ai', function (next, combatant, deltaTime) {
     if (combatant !== boss && !combatant.summonOwner) return next(combatant, deltaTime);
-    if (this.aiFrozen) {
+    const summoningCombo = summonComboSessions.get(combatant);
+    if (summoningCombo && summoningCombo !== this.comboState.session) summonComboSessions.delete(combatant);
+    if (this.aiFrozen || summoningCombo && summoningCombo === this.comboState.session) {
       combatant.speed = 0;
       return;
     }
@@ -198,7 +213,8 @@ export function installPatch10_1(app, doc = globalThis.document) {
     const result = next(combatant, deltaTime);
     if (!this.finished && combatant.state === SUMMON_CAST && !combatant.data.spawned && combatant.time >= CAST_TIME) {
       combatant.data.spawned = true;
-      finishSummon(this, combatant);
+      const spirit = spirits[combatant.summonsCast % spirits.length];
+      spawnSummon(this, combatant, spirit, combatant.data.position);
     }
     if (combatant.summonOwner && combatant.hp > 0 && this.clock >= combatant.summonExpiresAt) {
       dismissSummon(this, combatant);

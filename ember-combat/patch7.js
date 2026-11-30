@@ -158,6 +158,7 @@ export function installPatch7(context, options = {}) {
   const deaths = new Set();
   const elementalDeaths = new Map();
   const visualStates = new Map();
+  const partDamageTargets = new WeakMap();
   const rigLayers = new Map();
   const effects = {};
   let enchantment = null;
@@ -238,11 +239,39 @@ export function installPatch7(context, options = {}) {
     releaseVisual(actor);
     rig.root.position.set(actor.x, actor.y || 0, actor.z);
     rig.root.rotation.y = actor.angle;
-    const enemy = { mesh: rig.root, type: actor.type, get health() { return actor.hp; } };
+    const enemy = {
+      mesh: rig.root,
+      type: actor.type,
+      get bodyGroups() { return rig.slots?.armor?.groups; },
+      get groundY() { return world.ground(actor.x, actor.z); },
+      get health() { return actor.hp; }
+    };
     state = { element, enemy };
-    getEffects(element).prepare(enemy);
+    const fx = getEffects(element);
+    const partTarget = partDamageTargets.get(rig);
+    if (partTarget) fx.release(partTarget);
+    fx.prepare(enemy);
     visualStates.set(actor, state);
     return state;
+  }
+
+  function showPartDamage(actor, element, cue) {
+    if (actor.player || actor.hp <= 0 || deaths.has(actor) || !world.enemies.includes(actor)) return;
+    const visual = visualStates.get(actor);
+    if (visual?.element === element) {
+      effects[element][cue](visual.enemy);
+      return;
+    }
+    const rig = scene?.rigs?.find(value => value.actor === actor);
+    const fx = rig && getEffects(element);
+    if (!fx) return;
+    let target = partDamageTargets.get(rig);
+    if (!target) {
+      target = { mesh: rig.root, get health() { return actor.hp; } };
+      partDamageTargets.set(rig, target);
+    }
+    fx.prepare(target, { particlesOnly: true });
+    fx[cue](target);
   }
 
   function applyStatus(actor, element) {
@@ -363,6 +392,10 @@ export function installPatch7(context, options = {}) {
   layer(world, 'emit', next => function(type, actor = this.player, extra = {}) {
     if (type === 'hit' && extra.from === this.player.id && actor !== this.player && enchantment && !this.finished) {
       applyStatus(actor, enchantment.element);
+    }
+    if (extra.patch8 && active() && !this.finished) {
+      if (type === 'patch7Dot' && extra.element === 'poison' && extra.damage > 0) showPartDamage(actor, 'poison', 'tick');
+      if (type === 'element' && extra.element === 'fire') showPartDamage(actor, 'fire', 'hit');
     }
     if (type === 'death') onDeath(actor, extra.elementalDeath);
     return next.call(this, type, actor, extra);
@@ -1373,8 +1406,9 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
     if (disposed || states.has(enemy)) return states.get(enemy);
     enemy.mesh.updateWorldMatrix(true, true);
     bounds.setFromObject(enemy.mesh); bounds.getSize(dimensions);
-    const state = { enemy, surface: prepareSurface(THREE, enemy, textures.noise, detail),
-      motion: prepareDeathMotion(THREE, enemy, definition), fireUntil: 0, corrosiveUntil: 0,
+    const surface = definition.particlesOnly ? null : prepareSurface(THREE, enemy, textures.noise, detail);
+    const motion = surface ? prepareDeathMotion(THREE, enemy, definition) : null;
+    const state = { enemy, surface, motion, fireUntil: 0, corrosiveUntil: 0,
       width: Math.max(0.35, dimensions.x), height: Math.max(0.6, dimensions.y), depth: Math.max(0.35, dimensions.z),
       floorOffset: bounds.min.y - enemy.mesh.position.y, groundY: bounds.min.y, dead: false, deathAt: 0, duration: 0, element: '', shadowHidden: false };
     states.set(enemy, state);
@@ -1383,11 +1417,11 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
   function release(enemy) {
     const state = states.get(enemy);
     if (!state) return;
-    for (const entry of state.surface.originals) {
+    for (const entry of state.surface?.originals ?? []) {
       entry.node.material = entry.source;
       entry.node.castShadow = entry.castShadow;
     }
-    for (const material of state.surface.clones.values()) material.dispose();
+    for (const material of state.surface?.clones.values() ?? []) material.dispose();
     for (let i = 0; i < slots.length; i++) if (slots[i].enemy === enemy) {
       slots[i].enemy = null;
       for (const batch of batches) batch.uniforms.uCenters.value[i].w = 0;
@@ -1437,7 +1471,7 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
   function kill(enemy, element, point = null) {
     if (disposed || element !== 'fire') return false;
     const state = states.get(enemy);
-    if (!state || state.dead) return false;
+    if (!state?.motion || state.dead) return false;
 
     if (corpseCount >= EMITTER_CAPACITY) {
       let oldest = null;
@@ -1464,7 +1498,7 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
     delta = Number.isFinite(delta) ? Math.max(0, Math.min(0.1, delta)) : 0;
     time += delta; uniforms.uTime.value = time;
     for (const state of states.values()) {
-      const values = state.surface.parameters.value;
+      const values = state.surface?.parameters.value;
       if (state.dead) {
         const elapsed = time - state.deathAt;
         if (elapsed >= state.duration) { finish(state); continue; }
@@ -1477,8 +1511,10 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
         }
         values.set(state.element === 'fire' ? 1 : 0, state.element === 'corrosive' ? 1 : 0,
           progress < 0.48 ? -1 : Math.min(1.02, (progress - 0.48) / 0.5), progress);
-      } else if (!state.enemy.mesh.parent || state.enemy.health <= 0) { release(state.enemy); }
-      else values.set(Math.min(1, Math.max(0, state.fireUntil - time) * 3),
+      } else if (!state.enemy.mesh.parent || state.enemy.health <= 0 ||
+        !state.surface && Math.max(state.fireUntil, state.corrosiveUntil) <= time) {
+        release(state.enemy);
+      } else values?.set(Math.min(1, Math.max(0, state.fireUntil - time) * 3),
         Math.min(1, Math.max(0, state.corrosiveUntil - time) * 3), -1, 0);
     }
     camera.getWorldPosition(cameraPosition);
@@ -1667,40 +1703,27 @@ function prepareDeathMotion(THREE, enemy, definition = {}) {
   mesh.updateWorldMatrix(true, true);
   const fullBounds = new THREE.Box3().setFromObject(mesh);
   const height = Math.max(0.1, fullBounds.max.y - fullBounds.min.y);
-  const anchorMap = new Map();
-  const supports = [];
-  const anchor = node => {
-    const support = { node, bounds: new THREE.Box3(), inverse: new THREE.Matrix4().copy(node.matrixWorld).invert() };
-    anchorMap.set(node, support); supports.push(support);
-  };
-  anchor(mesh);
-  for (let i = 0; i < joints.length; i++) anchor(joints[i].node);
-  const relative = new THREE.Matrix4(), partBounds = new THREE.Box3();
-  mesh.traverse(node => {
-    if (!node.geometry) return;
-    if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
-    if (!node.geometry.boundingBox || node.geometry.boundingBox.isEmpty()) return;
-    let owner = node;
-    while (owner && !anchorMap.has(owner)) owner = owner.parent;
-    const support = anchorMap.get(owner || mesh);
-    relative.multiplyMatrices(support.inverse, node.matrixWorld);
-    partBounds.copy(node.geometry.boundingBox).applyMatrix4(relative);
-    support.bounds.union(partBounds);
-  });
+  const bodyMeshes = [];
+  const vertex = new THREE.Vector3();
+  function collectBodyMeshes(node) {
+    if (!node.visible || /^(weapon|shield|offhand):/.test(node.name)) return;
+    if (node.isMesh && node.geometry.getAttribute('position')) bodyMeshes.push(node);
+    for (const child of node.children) collectBodyMeshes(child);
+  }
   let x = mesh.position.x, y = mesh.position.y, z = mesh.position.z;
   let rx = mesh.rotation.x, ry = mesh.rotation.y, rz = mesh.rotation.z;
   let floorY = y, started = false, activeElement = 'fire';
 
   function supportY() {
     let lowest = Infinity;
-    for (let i = 0; i < supports.length; i++) {
-      const support = supports[i], box = support.bounds;
-      if (box.isEmpty()) continue;
-      const e = support.node.matrixWorld.elements;
-      const minY = e[13] + e[1] * (e[1] < 0 ? box.max.x : box.min.x)
-        + e[5] * (e[5] < 0 ? box.max.y : box.min.y)
-        + e[9] * (e[9] < 0 ? box.max.z : box.min.z);
-      if (minY < lowest) lowest = minY;
+    for (const node of bodyMeshes) {
+      const positions = node.geometry.getAttribute('position');
+      const matrix = node.matrixWorld.elements;
+      for (let i = 0; i < positions.count; i++) {
+        node.getVertexPosition(i, vertex);
+        const worldY = matrix[1] * vertex.x + matrix[5] * vertex.y + matrix[9] * vertex.z + matrix[13];
+        lowest = Math.min(lowest, worldY);
+      }
     }
     return Number.isFinite(lowest) ? lowest : mesh.position.y;
   }
@@ -1721,7 +1744,9 @@ function prepareDeathMotion(THREE, enemy, definition = {}) {
     x = mesh.position.x; y = mesh.position.y; z = mesh.position.z;
     rx = mesh.rotation.x; ry = mesh.rotation.y; rz = mesh.rotation.z;
     mesh.updateWorldMatrix(true, true);
-    floorY = Number.isFinite(enemy.groundOffsetY) ? y - enemy.groundOffsetY : supportY();
+    bodyMeshes.length = 0;
+    for (const group of enemy.bodyGroups ?? [mesh]) collectBodyMeshes(group);
+    floorY = enemy.groundY ?? supportY();
     for (let i = 0; i < joints.length; i++) {
       const j = joints[i], node = j.node;
       j.px = node.position.x; j.py = node.position.y; j.pz = node.position.z;
@@ -2224,8 +2249,9 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
     if (disposed || states.has(enemy)) return states.get(enemy);
     enemy.mesh.updateWorldMatrix(true, true);
     bounds.setFromObject(enemy.mesh); bounds.getSize(dimensions);
-    const state = { enemy, surface: prepareSurface(THREE, enemy, textures.noise, detail),
-      motion: prepareDeathMotion(THREE, enemy, definition), fireUntil: 0, corrosiveUntil: 0,
+    const surface = definition.particlesOnly ? null : prepareSurface(THREE, enemy, textures.noise, detail);
+    const motion = surface ? prepareDeathMotion(THREE, enemy, definition) : null;
+    const state = { enemy, surface, motion, fireUntil: 0, corrosiveUntil: 0,
       width: Math.max(0.35, dimensions.x), height: Math.max(0.6, dimensions.y), depth: Math.max(0.35, dimensions.z),
       floorOffset: bounds.min.y - enemy.mesh.position.y, groundY: bounds.min.y, dead: false, deathAt: 0, duration: 0, element: '', shadowHidden: false };
     states.set(enemy, state);
@@ -2234,11 +2260,11 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
   function release(enemy) {
     const state = states.get(enemy);
     if (!state) return;
-    for (const entry of state.surface.originals) {
+    for (const entry of state.surface?.originals ?? []) {
       entry.node.material = entry.source;
       entry.node.castShadow = entry.castShadow;
     }
-    for (const material of state.surface.clones.values()) material.dispose();
+    for (const material of state.surface?.clones.values() ?? []) material.dispose();
     for (let i = 0; i < slots.length; i++) if (slots[i].enemy === enemy) {
       slots[i].enemy = null;
       for (const batch of batches) batch.uniforms.uCenters.value[i].w = 0;
@@ -2288,7 +2314,7 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
   function kill(enemy, element, point = null) {
     if (disposed || element !== 'corrosive') return false;
     const state = states.get(enemy);
-    if (!state || state.dead) return false;
+    if (!state?.motion || state.dead) return false;
 
     if (corpseCount >= EMITTER_CAPACITY) {
       let oldest = null;
@@ -2297,8 +2323,7 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
     }
     enemy.animator?.dispose?.(); enemy.animator = null;
     enemy.mixer?.stopAllAction?.(); enemy.mixer?.uncacheRoot?.(enemy.mesh); enemy.mixer = null;
-    state.groundY = Number.isFinite(enemy.groundOffsetY) ? enemy.mesh.position.y - enemy.groundOffsetY
-      : enemy.mesh.position.y + state.floorOffset;
+    state.groundY = enemy.groundY ?? enemy.mesh.position.y + state.floorOffset;
     state.motion.start(element);
     state.dead = true; state.element = element; state.deathAt = time;
     state.duration = state.motion.duration(element); corpseCount++;
@@ -2315,7 +2340,7 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
     delta = Number.isFinite(delta) ? Math.max(0, Math.min(0.1, delta)) : 0;
     time += delta; uniforms.uTime.value = time;
     for (const state of states.values()) {
-      const values = state.surface.parameters.value;
+      const values = state.surface?.parameters.value;
       if (state.dead) {
         const elapsed = time - state.deathAt;
         if (elapsed >= state.duration) { finish(state); continue; }
@@ -2328,8 +2353,10 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
         }
         values.set(state.element === 'fire' ? 1 : 0, state.element === 'corrosive' ? 1 : 0,
           progress < 0.48 ? -1 : Math.min(1.02, (progress - 0.48) / 0.5), progress);
-      } else if (!state.enemy.mesh.parent || state.enemy.health <= 0) { release(state.enemy); }
-      else values.set(Math.min(1, Math.max(0, state.fireUntil - time) * 3),
+      } else if (!state.enemy.mesh.parent || state.enemy.health <= 0 ||
+        !state.surface && Math.max(state.fireUntil, state.corrosiveUntil) <= time) {
+        release(state.enemy);
+      } else values?.set(Math.min(1, Math.max(0, state.fireUntil - time) * 3),
         Math.min(1, Math.max(0, state.corrosiveUntil - time) * 3), -1, 0);
     }
     camera.getWorldPosition(cameraPosition);
@@ -2341,8 +2368,7 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
       for (const batch of batches) batch.uniforms.uCenters.value[i].w = 0;
       if (!state || slot.until <= time) { slot.enemy = null; continue; }
       const pos = slot.enemy.mesh.position;
-      if (!state.dead) state.groundY = Number.isFinite(slot.enemy.groundOffsetY)
-        ? pos.y - slot.enemy.groundOffsetY : pos.y + state.floorOffset;
+      if (!state.dead) state.groundY = slot.enemy.groundY ?? pos.y + state.floorOffset;
       const distance = cameraPosition.distanceTo(pos);
 
       if (distance > 85) continue;

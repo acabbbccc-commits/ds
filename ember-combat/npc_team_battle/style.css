@@ -21,6 +21,23 @@
   font-size: 9px;
 }
 
+#npc-encounters {
+  margin-top: 16px;
+  padding-top: 14px;
+}
+
+#npc-opponent {
+  width: 100%;
+  margin: 8px 0;
+  min-width: 0;
+}
+
+#npc-preview-link {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 11px;
+}
+
 #npc-team-battle-status {
   position: absolute;
   inset: 22px auto auto 50%;

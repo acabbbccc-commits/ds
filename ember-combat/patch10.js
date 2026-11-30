@@ -1,21 +1,46 @@
 import { installNpcRuntime } from './npc/runtime.js';
+import { NPCS } from './npc/registry.js';
 import { installNpcTeamBattle } from './npc_team_battle/runtime.js';
+import { spawnSummon, summonPosition } from './patch10_1.js';
+import { installMethodLayer } from './src/core/method-layers.js';
 
 export { NPC_STATUS } from './npc/registry.js';
 export { NPC_TEAM_BATTLE_MODE } from './npc_team_battle/battle.js';
 
-export function installPatch10(app = globalThis.window?.__ember) {
+function summonComboAllies(world, player, random) {
+  if (player !== world.player || !player.summonerPlayer || player.hp <= 0 || world.finished || world.npcTeamBattle) return;
+  const session = world.comboState?.session;
+  const bonuses = session?.patch8?.summoning ?? {};
+  const preferred = bonuses.roster?.length ? NPCS.filter(npc => bonuses.roster.includes(npc.id)) : [];
+  const roster = preferred.length ? preferred : NPCS;
+  const target = session?.target ?? world.lock ?? world.attackTarget(player);
+
+  for (let count = 0; count < 1 + (bonuses.extraSummons ?? 0); count++) {
+    const position = summonPosition(world, player, target);
+    if (!position) break;
+    const profile = roster[Math.floor(random() * roster.length)];
+    spawnSummon(world, player, profile, position, { bonuses, combo: true });
+  }
+}
+
+export function installPatch10(app = globalThis.window?.__ember, { random = Math.random } = {}) {
   if (!app?.world || !app.scene || !app.hud || !app.start) {
     throw new Error('patch10.js を読み込む前にゲームを初期化してください。');
   }
   if (app.patch10?.teamBattle) return app.patch10;
   const runtime = installNpcRuntime(app, globalThis.document, {
-    showEncounters: globalThis.window?.__emberNpcLauncher === true
+    showPreviewLink: globalThis.window?.__emberNpcLauncher === true
   });
   const uninstall = runtime.uninstall;
   runtime.teamBattle = installNpcTeamBattle(app);
+  const removeComboSummons = installMethodLayer(app.world, 'emit', next => function (type, actor, extra) {
+    const result = next.call(this, type, actor, extra);
+    if (type === 'comboSuccess') summonComboAllies(this, actor, random);
+    return result;
+  });
   runtime.uninstall = () => {
     if (app.patch10 !== runtime) return;
+    removeComboSummons();
     runtime.teamBattle.uninstall();
     uninstall();
   };

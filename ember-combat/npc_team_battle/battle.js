@@ -1,47 +1,52 @@
-import { createNpcCombatant } from '../npc/runtime.js';
-import { NPCS } from '../npc/registry.js';
+import { createEncounterNpc } from '../npc/runtime.js';
 
 export const NPC_TEAM_BATTLE_MODE = 'npcTeamBattle';
 export const REINFORCEMENT_TIME = 12;
 export const BATTLE_TIME_LIMIT = 75;
-const BATTLE_ATTACK_POWER_SCALE = 2.5;
 
-const teams = {
-  red: {
-    direction: 1,
-    color: 0xc05344,
-    roster: [
-      'harbor-warden', 'oath-arbiter', 'pike-novice', 'barrel-sentinel', 'road-deserter',
-      'ash-weaver', 'kiln-herbalist', 'ridge-cartographer', 'bell-caretaker', 'cobalt-apprentice'
+const rounds = [
+  {
+    red: [
+      'hollow', 'soldier', 'spear', 'barrel-sentinel', 'road-deserter',
+      'ash-weaver', 'kiln-herbalist', 'ridge-cartographer', 'bell-caretaker', 'pike-novice'
     ],
-    reserves: [
-      'basalt-retainer', 'anvil-foreman', 'copper-vanguard', 'bone-tinsmith', 'drain-smuggler',
-      'glass-gardener', 'veil-measurer', 'reed-shadow', 'pale-reliquary', 'orbital-priest'
+    blue: [
+      'axe', 'torch', 'gate-mercenary', 'gilded-collector', 'ivory-proctor',
+      'hollowCrossbow', 'cairn-bearer', 'bridge-hustler', 'glass-gardener', 'veil-measurer'
     ]
   },
-  blue: {
-    direction: -1,
-    color: 0x4b8ec7,
-    roster: [
-      'gate-mercenary', 'gilded-collector', 'ivory-proctor', 'cairn-bearer', 'bridge-hustler',
-      'glass-gardener', 'veil-measurer', 'reed-shadow', 'pale-reliquary', 'orbital-priest'
+  {
+    red: [
+      'blackKnight', 'anvil-foreman', 'copper-vanguard', 'bone-tinsmith', 'drain-smuggler',
+      'alley-peddler', 'cobalt-apprentice', 'reed-shadow', 'pale-reliquary', 'orbital-priest'
     ],
-    reserves: [
+    blue: [
       'eventide-chevalier', 'foundry-titan', 'dawn-regent', 'floodgate-sealer', 'salt-caravaner',
-      'ash-weaver', 'ironcell-artificer', 'ridge-cartographer', 'frost-ornith', 'cobalt-apprentice'
+      'basalt-retainer', 'ironcell-artificer', 'oath-arbiter', 'frost-ornith', 'harbor-warden'
     ]
-  }
-};
+  },
+  ...[
+    ['balderSword', 'balderRapier', 'balderCrossbow', 'heavyMace', 'hollow',
+      'cairn-bearer', 'glass-gardener', 'ridge-cartographer', 'copper-vanguard', 'torch'],
+    ['silverSword', 'silverSpear', 'silverGreatbow', 'heavyGreatsword', 'soldier',
+      'barrel-sentinel', 'ash-weaver', 'veil-measurer', 'pike-novice', 'axe'],
+    ['hollow', 'soldier', 'hollowCrossbow', 'spear', 'axe',
+      'torch', 'oath-arbiter', 'reed-shadow', 'bell-caretaker', 'silverSword']
+  ].map(red => ({ red, blue: red.toReversed() }))
+];
 
-const profiles = new Map(NPCS.map(profile => [profile.id, profile]));
+export const TEAM_SIZE = rounds.reduce((count, round) => count + round.red.length, 0);
+export const TOTAL_COMBATANTS = TEAM_SIZE * 2;
+export const REINFORCEMENT_ROUNDS = rounds.length - 1;
 
 export class NpcTeamBattle {
   constructor(world) {
     this.world = world;
     this.combatants = [];
-    this.reinforcementsArrived = false;
+    this.reinforcementRounds = 0;
+    this.nextReinforcementAt = REINFORCEMENT_TIME;
     this.winner = null;
-    this.spawnFormation(false);
+    this.spawnFormation(0);
   }
 
   get spawned() {
@@ -56,24 +61,23 @@ export class NpcTeamBattle {
     return this.combatants.filter(npc => npc.faction === 'blue' && npc.hp > 0).length;
   }
 
-  spawnFormation(reinforcement) {
-    const wave = reinforcement ? 'reserves' : 'roster';
+  spawnFormation(round) {
+    const wave = rounds[round];
     const formation = [];
-    for (let index = 0; index < teams.red[wave].length; index++) {
-      for (const [faction, team] of Object.entries(teams)) {
-        const profile = profiles.get(team[wave][index]);
+    for (let index = 0; index < wave.red.length; index++) {
+      for (const [faction, ids] of Object.entries(wave)) {
+        const direction = faction === 'red' ? 1 : -1;
         const row = Math.floor(index / 5);
-        const x = (index % 5 - 2) * 1.9 + (row - 0.5) * 0.7 * team.direction;
-        const z = (reinforcement ? 8.65 + row * 1.48 : 5.2 + row * 2.2) * team.direction;
-        formation.push(createNpcCombatant(this.world, profile, {
+        const x = (index % 5 - 2) * 1.9 + (row - 0.5) * 0.7 * direction + [0, 0, 0.8, -0.8, 1.5][round];
+        const z = (round ? 8.65 + row * 1.48 : 5.2 + row * 2.2) * direction;
+        formation.push(createEncounterNpc(this.world, ids[index], {
           x,
           z,
-          angle: team.direction === 1 ? Math.PI : 0,
+          angle: direction === 1 ? Math.PI : 0,
           brain: 0.3 + (index % 3) * 0.18 + row * 0.18,
           faction,
-          reinforcement,
-          npcTeamColor: team.color,
-          npcAttackPowerScale: BATTLE_ATTACK_POWER_SCALE,
+          reinforcement: round > 0,
+          battleRound: round,
           soulReward: 0
         }));
       }
@@ -86,10 +90,10 @@ export class NpcTeamBattle {
     const { world } = this;
     const red = this.redAlive;
     const blue = this.blueAlive;
-    if (!this.reinforcementsArrived && (world.clock >= REINFORCEMENT_TIME || red === 0 || blue === 0)) {
-      this.reinforcementsArrived = true;
-      this.spawnFormation(true);
-      world.emit('npcTeamReinforcements', world.player, { spawned: this.spawned });
+    if (this.reinforcementRounds < REINFORCEMENT_ROUNDS && (world.clock >= this.nextReinforcementAt || red === 0 || blue === 0)) {
+      this.spawnFormation(++this.reinforcementRounds);
+      this.nextReinforcementAt = world.clock + REINFORCEMENT_TIME;
+      world.emit('npcTeamReinforcements', world.player, { round: this.reinforcementRounds, spawned: this.spawned });
       return;
     }
     if (red > 0 && blue > 0 && world.clock < BATTLE_TIME_LIMIT) return;

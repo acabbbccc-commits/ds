@@ -1,9 +1,11 @@
 import { Group, Mesh, MeshBasicMaterial, OctahedronGeometry, SphereGeometry, TorusGeometry } from 'three';
-import { actor } from '../src/combat/actor.js';
+import { actor, applyKnightRegion } from '../src/combat/actor.js';
 import { ARENA_HALF_EXTENT } from '../src/combat/ground-motion.js';
 import { angleDelta, clamp, distance, facing, forward } from '../src/core/math.js';
 import { installMethodLayer } from '../src/core/method-layers.js';
 import { MOVES, instantiateMove } from '../src/data/moves.js';
+import { ENEMIES } from '../src/data/combat.js';
+import { KNIGHT_ENEMIES } from '../src/data/knights.js';
 import { basicMoveId } from '../src/data/weapons.js';
 import { createNpcModel } from './model.js';
 import { NPCS, NPC_STATUS } from './registry.js';
@@ -15,6 +17,11 @@ const BODY_CONTACT = new Set(['bash', 'kick']);
 const DEFAULT_TURN_SPEED = 3.2;
 const CONTACT_PADDING = 0.25;
 const CORPSE_TIME = 1.45;
+
+export const STANDARD_ENEMY_TYPES = Object.freeze(Object.keys(ENEMIES).filter(type => !Object.hasOwn(KNIGHT_ENEMIES, type)));
+const knightTypes = Object.keys(KNIGHT_ENEMIES);
+const baseProfiles = [...STANDARD_ENEMY_TYPES, ...knightTypes].map(id => ({ id, name: ENEMIES[id].label, type: id }));
+const roster = new Map([...baseProfiles, ...NPCS].map(profile => [profile.id, profile]));
 
 export function createNpcAttackData(npc, attack, combatant) {
   const { windup, active, recovery, reach, arc = 1, advance = 0, projectile } = attack;
@@ -37,7 +44,7 @@ export function createNpcAttackData(npc, attack, combatant) {
     duration: windup + active + recovery,
     range: reach,
     lunge: advance,
-    ar: npc.combat.ar * damage * (combatant.npcAttackPowerScale ?? 1),
+    ar: npc.combat.ar * damage,
     cost: attack.cost ?? (overhead ? 21 : 14),
     poise: attack.poise ?? (overhead ? 42 : 23),
     staminaDamage: attack.staminaDamage ?? (overhead ? 57 : 36),
@@ -110,14 +117,24 @@ export function updateNpcAI(world, enemy, target, dt) {
   enemy.z += walking.z * stride * dt;
 }
 
-function spawnEnemy(world, profile, index) {
+function spawnEnemy(world, id, index) {
   const player = world.player;
   const margin = ARENA_HALF_EXTENT - 1;
   const towardCenter = distance(player, { x: 0, z: 0 }) > 4 ? facing(player, { x: 0, z: 0 }) : player.angle;
   const direction = forward(towardCenter + (index % 3 - 1) * 0.33);
   const x = clamp(player.x + direction.x * 5.1, -margin, margin);
   const z = clamp(player.z + direction.z * 5.1, -margin, margin);
-  return createNpcCombatant(world, profile, { x, z, angle: facing({ x, z }, player), brain: index ? 1.2 : 0.65 });
+  return createEncounterNpc(world, id, { x, z, angle: facing({ x, z }, player), brain: index ? 1.2 : 0.65 });
+}
+
+export function createEncounterNpc(world, id, position) {
+  const profile = roster.get(id);
+  if (!profile) throw new RangeError(`不明なNPC ID ${id}`);
+  if (!profile.type) return createNpcCombatant(world, profile, position);
+  const { x, z, ...options } = position;
+  const enemy = actor(profile.type, x, z, { y: world.ground(x, z), ...options });
+  applyKnightRegion(enemy);
+  return enemy;
 }
 
 export function createNpcCombatant(world, profile, { x, z, angle = 0, brain = 0.65, ...overrides }) {
@@ -133,7 +150,7 @@ export function createNpcCombatant(world, profile, { x, z, angle = 0, brain = 0.
 }
 
 function createNpcRig(enemy) {
-  const model = createNpcModel(enemy.npcProfile, { battleColor: enemy.npcTeamColor });
+  const model = createNpcModel(enemy.npcProfile);
   const shell = new Group();
   shell.name = `npc-${enemy.npcProfile.id}`;
   shell.userData.actor = enemy;
@@ -162,24 +179,6 @@ function createNpcRig(enemy) {
   };
   rig.update(0, 0);
   return rig;
-}
-
-export function syncNpcRigs(scene, actors) {
-  for (const enemy of actors) {
-    if (!enemy.npcProfile) continue;
-    const index = scene.rigs.findIndex(rig => rig.actor === enemy);
-    const existing = scene.rigs[index];
-    if (existing?.npcRig) continue;
-    const rig = createNpcRig(enemy);
-    if (existing) {
-      existing.root.removeFromParent();
-      existing.dispose();
-      scene.rigs[index] = rig;
-    } else {
-      scene.rigs.push(rig);
-    }
-    scene.scene.add(rig.root);
-  }
 }
 
 function paintProjectile(mesh, data) {
@@ -214,14 +213,14 @@ function paintProjectile(mesh, data) {
   mesh.userData.npcProjectile = true;
 }
 
-function addTitlePanel(doc, start) {
+function addTitlePanel(doc, start, showPreviewLink) {
   const aside = doc.createElement('section');
   aside.id = 'npc-encounters';
   aside.className = 'enemy-catalog';
   aside.setAttribute('aria-labelledby', 'npc-encounters-title');
   const title = doc.createElement('h2');
   title.id = 'npc-encounters-title';
-  title.textContent = '人型NPCとの対戦';
+  title.textContent = '敵NPCの動作確認';
   const heading = doc.createElement('div');
   heading.className = 'enemy-catalog-heading';
   heading.append(title);
@@ -229,12 +228,18 @@ function addTitlePanel(doc, start) {
   const select = doc.createElement('select');
   select.id = 'npc-opponent';
   select.setAttribute('aria-label', '対戦相手');
-  for (const npc of NPCS) {
-    const option = doc.createElement('option');
-    option.value = npc.id;
-    option.textContent = npc.name;
-    select.append(option);
+  for (const [label, ids] of [['通常・ウェーブの敵', STANDARD_ENEMY_TYPES], ['騎士の装備違い', knightTypes], ['Patch 10 人型NPC', NPCS.map(npc => npc.id)]]) {
+    const group = doc.createElement('optgroup');
+    group.label = label;
+    for (const id of ids) {
+      const option = doc.createElement('option');
+      option.value = id;
+      option.textContent = roster.get(id).name;
+      group.append(option);
+    }
+    select.append(group);
   }
+  select.value = 'hollow';
   const makeButton = (id, label, onClick) => {
     const button = doc.createElement('button');
     button.type = 'button';
@@ -244,7 +249,8 @@ function addTitlePanel(doc, start) {
     return button;
   };
   const changeSelection = step => {
-    select.selectedIndex = (select.selectedIndex + step + NPCS.length) % NPCS.length;
+    const count = select.options.length;
+    select.selectedIndex = (select.selectedIndex + step + count) % count;
   };
   const previous = makeButton('npc-previous', '前のNPC', () => changeSelection(-1));
   const next = makeButton('npc-next', '次のNPC', () => changeSelection(1));
@@ -257,15 +263,19 @@ function addTitlePanel(doc, start) {
   const selection = doc.createElement('div');
   selection.className = 'enemy-preview-buttons';
   selection.append(previous, next, duel, series);
-  aside.append(heading, select, selection, preview);
+  aside.append(heading, select, selection);
+  const buttons = [select, previous, next, duel, series];
+  if (showPreviewLink) {
+    aside.append(preview);
+    buttons.push(preview);
+  }
   doc.querySelector('.start-buttons')?.after(aside);
-  return { aside, buttons: [select, previous, next, duel, series, preview] };
+  return { aside, buttons };
 }
 
-export function installNpcRuntime(app, doc = globalThis.document, { showEncounters = true } = {}) {
+export function installNpcRuntime(app, doc = globalThis.document, { showPreviewLink = false } = {}) {
   if (app.patch10) return app.patch10;
   const { world, scene, hud } = app;
-  const roster = new Map(NPCS.map(npc => [npc.id, npc]));
   let requested = null;
   let session = null;
   const undo = [];
@@ -277,9 +287,8 @@ export function installNpcRuntime(app, doc = globalThis.document, { showEncounte
   };
 
   function start(id) {
-    const opponents = id === 'series' ? NPCS : [roster.get(id)];
-    if (!opponents[0]) throw new RangeError(`不明なNPC ID ${id}`);
-    requested = opponents;
+    if (id !== 'series' && !roster.has(id)) throw new RangeError(`不明なNPC ID ${id}`);
+    requested = id === 'series' ? NPCS.map(npc => npc.id) : [id];
     try {
       app.startMode('npc');
     } finally {
@@ -292,9 +301,10 @@ export function installNpcRuntime(app, doc = globalThis.document, { showEncounte
     session = null;
     if (!opponents) return next(options);
     const result = next({ ...options, mode: 'npc', encounter: 'soldier' });
-    session = { opponents, index: 0 };
-    this.enemies = [spawnEnemy(this, opponents[0], 0)];
-    this.say(`対戦相手 ${opponents[0].name}`);
+    const opponent = spawnEnemy(this, opponents[0], 0);
+    session = { opponents, index: 0, opponent, retired: new Set() };
+    this.enemies = [opponent];
+    this.say(`対戦相手 ${roster.get(opponents[0]).name}`);
     return result;
   });
 
@@ -304,11 +314,13 @@ export function installNpcRuntime(app, doc = globalThis.document, { showEncounte
   });
 
   layer(world, 'kill', function (next, enemy, ...args) {
-    if (session && enemy.npcProfile && enemy.state !== 'dead' && !this.finished && this.player.hp > 0 &&
-        enemy.npcProfile === session.opponents[session.index] && session.index + 1 < session.opponents.length) {
+    if (enemy === session?.opponent && enemy.state !== 'dead' && !this.finished && this.player.hp > 0 &&
+        session.index + 1 < session.opponents.length) {
+      session.retired.add(enemy);
       const successor = session.opponents[++session.index];
-      this.enemies.push(spawnEnemy(this, successor, session.index));
-      this.say(`${session.index + 1} / ${session.opponents.length}　${successor.name}`);
+      session.opponent = spawnEnemy(this, successor, session.index);
+      this.enemies.push(session.opponent);
+      this.say(`${session.index + 1} / ${session.opponents.length}　${roster.get(successor).name}`);
     }
     return next(enemy, ...args);
   });
@@ -316,10 +328,11 @@ export function installNpcRuntime(app, doc = globalThis.document, { showEncounte
   layer(world, 'step', function (next, ...args) {
     const result = next(...args);
     if (!session || this.finished) return result;
-    const expired = this.enemies.filter(enemy => enemy.npcProfile && enemy.state === 'dead' && enemy.time > CORPSE_TIME);
+    const expired = [...session.retired].filter(enemy => enemy.state === 'dead' && enemy.time > CORPSE_TIME);
     if (expired.length) {
       this.enemies = this.enemies.filter(enemy => !expired.includes(enemy));
       for (const enemy of expired) {
+        session.retired.delete(enemy);
         const index = scene.rigs.findIndex(rig => rig.actor === enemy);
         if (index >= 0) {
           const [rig] = scene.rigs.splice(index, 1);
@@ -345,15 +358,8 @@ export function installNpcRuntime(app, doc = globalThis.document, { showEncounte
     return next(type, enemy, extra);
   });
 
-  layer(scene, 'bind', function (next, currentWorld) {
-    const result = next(currentWorld);
-    syncNpcRigs(this, [currentWorld.player, ...currentWorld.enemies]);
-    return result;
-  });
-
-  layer(scene, 'update', function (next, ...args) {
-    syncNpcRigs(this, [world.player, ...world.enemies]);
-    return next(...args);
+  layer(scene, 'createRig', function (next, enemy) {
+    return enemy.npcProfile ? createNpcRig(enemy) : next(enemy);
   });
 
   layer(scene, 'updateProjectiles', function (next, ...args) {
@@ -392,14 +398,14 @@ export function installNpcRuntime(app, doc = globalThis.document, { showEncounte
     return result;
   });
 
-  const panel = doc && showEncounters ? addTitlePanel(doc, start) : null;
+  const panel = doc ? addTitlePanel(doc, start, showPreviewLink) : null;
   const navigation = app.enemyPreview?.buttons;
   if (panel && navigation) navigation.push(...panel.buttons);
   const api = {
     roster: NPCS,
     statuses: NPC_STATUS,
     start,
-    get current() { return session?.opponents[session.index] ?? null; },
+    get current() { return session ? roster.get(session.opponents[session.index]) : null; },
     uninstall() {
       if (app.patch10 !== api) return;
       const returnHome = Boolean(session);

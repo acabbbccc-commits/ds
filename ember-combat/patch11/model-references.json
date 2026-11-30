@@ -1,0 +1,49 @@
+{
+  "notes": "ボス別の造形は各 boss.js の設定を起点とし、下記の収蔵品写真から形状や構造を採用した。資料の識別子は既存のNPC資料集に対応する。",
+  "sourceCatalog": "../npc/references.js",
+  "photoDirectory": "../npc/reference-images/",
+  "motionReferences": "./motion-references.json",
+  "bosses": {
+    "slate-sentinel": {
+      "plate": "角張った胸甲、重なる肩板、脚の可動部を覆う板金",
+      "helmet": "横に並ぶ面頬の隙間と後頭部を覆う兜の曲面",
+      "sword": "長い直刃と左右に開く鍔"
+    },
+    "cinder-forgemaster": {
+      "apron": "腰で締まり裾に向かって広がる厚い前掛け",
+      "hammer": "細い柄と左右の輪郭が異なる槌頭の対比"
+    },
+    "salt-lancer": {
+      "coat": "前開きと腰から広がる二股の裾",
+      "spear": "長い柄、稜の通った穂先、穂先の付け根から左右に張り出す突起"
+    },
+    "glass-duelist": {
+      "court": "量感のある袖と、縁に沿う装飾",
+      "shield": "厚みのある縁と中央がせり出す拳盾"
+    },
+    "chalk-brawler": {
+      "apron": "太い帯で腰を締める作業着の構造",
+      "hammer": "細い柄に明確な重量感のある打撃部を付ける比率"
+    },
+    "copper-reaper": {
+      "lamellar": "胴、肩、腰に横方向に重なる小札の段"
+    },
+    "cloister-penitent": {
+      "shield": "ふくらみのある円盤、厚い外周、裏側の持ち手",
+      "cloak": "肩を起点に落ちる布の折り目"
+    },
+    "reed-cutthroat": {
+      "coat": "身頃から開く裾と背面の切れ目",
+      "cloak": "肩と首まわりに重なる布"
+    },
+    "amber-cantor": {
+      "robe": "肩から裾へ続く前身頃と縁の装飾",
+      "hat": "頭頂部と広いつばの高低差",
+      "staff": "細長い軸と杖頭の輪郭"
+    },
+    "winter-marshal": {
+      "plate": "肩や脚の可動部で重なる板金",
+      "cloak": "肩から広がる背面の布と折り返し"
+    }
+  }
+}

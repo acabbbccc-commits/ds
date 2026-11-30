@@ -45,11 +45,13 @@ import { ProgressionMenu } from './ui/progression-menu.js';
 import { equipmentStats } from './data/equipment.js';
 import { installCutscenes } from '../scene/index.js';
 import { installPatch7 } from '../patch7.js';
-import { installPatch8_1 } from '../patch8_1.js';
+import { installPatch8_4 } from '../patch8_4.js';
 import { installPatch9 } from '../patch9.js';
 import { installPatch10 } from '../patch10.js';
 import { installPatch10_1 } from '../patch10_1.js';
+import { installPatch11 } from '../patch11/patch11.js';
 import '../npc_team_battle/style.css';
+import '../patch11/style.css';
 import './ui/combo-gauge.css';
 const $ = id => document.getElementById(id);
 const settings = {
@@ -505,8 +507,9 @@ addEventListener('keydown', event => {
   const elements = dialog ? dialogElements() : mode === 'result' ? [
     $('retry-button'),
     $('result-home')
-  ] : [
+  ] : gameContext.patch11?.preview ? gameContext.patch11.buttons : [
     $('start-button'),
+    ...(gameContext.patch11?.buttons ?? []),
     ...cutscenes.buttons,
     ...waveButtons,
     $('progression-button'),
@@ -582,8 +585,10 @@ function loop(now) {
   if (dialog) {
     dialogInput(frame);
   } else if (mode === 'title') {
-    const titleButtons = [
+    const patch11 = gameContext.patch11;
+    const titleButtons = patch11?.preview ? patch11.buttons : [
       $('start-button'),
+      ...(patch11?.buttons ?? []),
       ...cutscenes.buttons,
       ...waveButtons,
       $('progression-button'),
@@ -608,10 +613,11 @@ function loop(now) {
         nextMenuNavigationTime = presentationClock + 0.25;
       }
     }
+    const startDefault = patch11?.preview ? patch11.startFirst : start;
     if (frame.pressed.confirm) {
-      confirmTitle(input.device, document.activeElement, titleButtons, start);
+      confirmTitle(input.device, document.activeElement, titleButtons, startDefault);
     } else if (frame.pressed.menu) {
-      start();
+      startDefault();
     } else if (frame.pressed.help) {
       openDialog('controls-dialog');
     }
@@ -668,7 +674,7 @@ function loop(now) {
           resultAt = world.clock + 1.8;
         }
       }
-      if (world.clock >= resultAt && (world.npcTeamBattle || !cutscenes.playAfterBattle(world.outcome))) {
+      if (world.clock >= resultAt && (world.npcTeamBattle || world.patch11Boss || !cutscenes.playAfterBattle(world.outcome))) {
         result();
       }
       sound.update(world.player, world.clock);
@@ -729,9 +735,10 @@ import('../boss.js').then(({ installBoss }) => installBoss({
 
 gameContext.witchPlayer = createWitchPlayer(gameContext);
 installPatch7(gameContext);
-installPatch8_1(gameContext, { grantStarterParts: true });
+installPatch8_4(gameContext, { grantStarterParts: true });
 installPatch9(gameContext);
 installPatch10(gameContext);
 installPatch10_1(gameContext);
+installPatch11(gameContext);
 
 import('../test1-patch.js').then(({ installTest1Patch }) => installTest1Patch(gameContext)).catch(error => console.error('Test skip patch failed to load', error));

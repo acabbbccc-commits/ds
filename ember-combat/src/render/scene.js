@@ -137,6 +137,9 @@ export class Scene {
   get yaw() {
     return this.cameraRig.yaw;
   }
+  createRig(actor) {
+    return new Rig(actor);
+  }
   bind(world) {
     this.world = world;
     for (const rig of this.rigs) {
@@ -147,7 +150,7 @@ export class Scene {
       world.player,
       ...world.enemies
     ].map(a => {
-      const r = new Rig(a);
+      const r = this.createRig(a);
       this.scene.add(r.root);
       return r;
     });
@@ -265,7 +268,7 @@ export class Scene {
     const known = new Set(this.rigs.map(r => r.actor.id));
     for (const combatant of world.enemies) {
       if (!known.has(combatant.id)) {
-        const rig = new Rig(combatant);
+        const rig = this.createRig(combatant);
         this.scene.add(rig.root);
         this.rigs.push(rig);
       }

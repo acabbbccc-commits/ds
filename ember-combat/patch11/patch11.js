@@ -1,0 +1,101 @@
+import { createNpcCombatant } from '../npc/runtime.js';
+import { facing } from '../src/core/math.js';
+import { installMethodLayer } from '../src/core/method-layers.js';
+import { PATCH11_BOSSES } from './roster.js';
+import { createBossPresentation } from './presentation.js';
+import { installBossSignatures, prepareBossSignatures } from './signatures.js';
+import { installSignatureEffects } from './signature-effects.js';
+
+const MODE_PREFIX = 'patch11:';
+export const PATCH11_PREVIEW_PARAM = 'patch11Preview';
+
+export function installPatch11(app, doc = globalThis.document) {
+  if (app.patch11) return app.patch11;
+  const { world, hud, scene } = app;
+  const preview = new URLSearchParams(doc?.location?.search).get(PATCH11_PREVIEW_PARAM) === '1';
+  const roster = new Map(PATCH11_BOSSES.map(profile => [MODE_PREFIX + profile.id, profile]));
+  const start = id => {
+    const mode = MODE_PREFIX + id;
+    if (!roster.has(mode)) throw new RangeError(`不明なボス ID ${id}`);
+    app.startMode(mode);
+  };
+  const presentation = doc ? createBossPresentation(doc, PATCH11_BOSSES, start, preview) : null;
+  const removeSignatures = installBossSignatures(world);
+  const removeEffects = installSignatureEffects(world, scene);
+  const removeReset = installMethodLayer(world, 'reset', next => function (options = this.options) {
+    this.patch11Boss = null;
+    const result = next.call(this, options);
+    const profile = roster.get(options.mode);
+    if (profile) {
+      const position = { x: 0, z: -0.85 };
+      this.patch11Boss = createNpcCombatant(this, profile, { ...position, angle: facing(position, this.player) });
+      prepareBossSignatures(this.patch11Boss, this.clock);
+      this.enemies = [this.patch11Boss];
+    }
+    return result;
+  });
+  const removeHudReset = installMethodLayer(hud, 'reset', next => function (currentWorld, ...args) {
+    const result = next.call(this, currentWorld, ...args);
+    presentation?.reset(currentWorld.patch11Boss);
+    return result;
+  });
+  const removeHudUpdate = installMethodLayer(hud, 'update', next => function (dt, currentWorld, ...args) {
+    const result = next.call(this, dt, currentWorld, ...args);
+    presentation?.update(currentWorld.patch11Boss);
+    return result;
+  });
+  const api = {
+    preview,
+    buttons: presentation?.buttons ?? [],
+    start,
+    startFirst: () => start(PATCH11_BOSSES[0].id),
+    uninstall() {
+      if (app.patch11 !== api) return;
+      const returnToTitle = Boolean(world.patch11Boss);
+      removeHudUpdate();
+      removeHudReset();
+      removeReset();
+      removeEffects();
+      removeSignatures();
+      world.patch11Boss = null;
+      presentation?.dispose();
+      delete app.patch11;
+      if (returnToTitle) app.home();
+    }
+  };
+  app.patch11 = api;
+  return api;
+}
+
+export async function launchPatch11Server(port = 5173) {
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new RangeError('--port は 0〜65535 の整数を指定してください。');
+  }
+  const { createRequire } = process.getBuiltinModule('node:module');
+  const { fileURLToPath } = process.getBuiltinModule('node:url');
+  const { createServer } = createRequire(import.meta.url)('vite');
+  const server = await createServer({
+    root: fileURLToPath(new URL('../', import.meta.url)),
+    server: { host: '127.0.0.1', port, strictPort: true }
+  });
+  await server.listen();
+  return server;
+}
+
+async function launchFromCommandLine() {
+  const { resolve } = process.getBuiltinModule('node:path');
+  const { fileURLToPath } = process.getBuiltinModule('node:url');
+  if (!process.argv[1] || resolve(process.argv[1]) !== fileURLToPath(import.meta.url)) return;
+  const index = process.argv.indexOf('--port');
+  const server = await launchPatch11Server(index < 0 ? 5173 : Number(process.argv[index + 1]));
+  const { port } = server.httpServer.address();
+  const url = `http://127.0.0.1:${port}`;
+  console.log(`スタート画面 ${url}/game.html\nボス戦プレビュー ${url}/patch11/boss_only_preview.html`);
+}
+
+if (typeof window === 'undefined' && typeof process !== 'undefined' && process.versions?.node) {
+  launchFromCommandLine().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

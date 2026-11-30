@@ -64,7 +64,7 @@ function activeSummons(world, owner) {
   return world.enemies.filter(actor => actor.summonOwner === owner && actor.hp > 0).length;
 }
 
-export function createSummonerUI(doc, app, startBoss, { summonLimit, staminaCost }) {
+export function createSummonerUI(doc, app, startBoss, { staminaCost }) {
   const label = doc.createElement('label');
   const radio = doc.createElement('input');
   radio.type = 'radio';
@@ -102,7 +102,7 @@ export function createSummonerUI(doc, app, startBoss, { summonLimit, staminaCost
 
   const guide = element(doc, 'p', {
     id: 'summoner-controls-guide',
-    text: `サモナー：C / 十字↓で味方NPCを召喚。スタミナ${staminaCost}を消費し、同時に${summonLimit}体まで呼べます。`,
+    text: `サモナーのコンボに成功するとランダムな味方NPCを召喚。C / 十字↓でもスタミナ${staminaCost}を消費して召喚できます。`,
     hidden: true
   });
   doc.querySelector('#controls-dialog .dialog-heading').after(guide);
@@ -118,15 +118,14 @@ export function createSummonerUI(doc, app, startBoss, { summonLimit, staminaCost
         const cooldown = Math.max(0, player.summonReadyAt - world.clock);
         let state = '召喚可能';
         if (player.state === 'summonerCast') state = '詠唱中';
-        else if (count >= summonLimit) state = '上限';
         else if (cooldown > 0) state = `再召喚まで ${cooldown.toFixed(1)}秒`;
         else if (player.stamina < staminaCost) state = 'スタミナ不足';
-        const text = `C / 十字↓ 召喚　味方 ${count}/${summonLimit} · ${state}`;
+        const text = `コンボ成功で召喚 / C・十字↓　味方 ${count}体 · ${state}`;
         if (status.textContent !== text) status.textContent = text;
       }
       bossHud.hidden = !boss;
       if (boss) {
-        const text = `召喚兵 ${activeSummons(world, boss)}/${summonLimit} · HP ${Math.ceil(boss.hp)} / ${boss.maxHp}`;
+        const text = `召喚兵 ${activeSummons(world, boss)}体 · HP ${Math.ceil(boss.hp)} / ${boss.maxHp}`;
         if (vitals.textContent !== text) vitals.textContent = text;
         fill.style.transform = `scaleX(${Math.max(0, boss.hp / boss.maxHp)})`;
       }

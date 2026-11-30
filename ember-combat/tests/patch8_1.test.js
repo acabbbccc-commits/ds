@@ -75,11 +75,13 @@ test('overfull saves migrate by saved acquisition order and collected victory re
     enabled: true,
     excludedWaveDrops: ['fire_chain'],
     items: ids.map(id => ({ id, effectId: 'poison_strike', rhythmId: 'single' })),
-    slots: [63, 17, 19]
+    slots: [63, 17, 19],
+    followupSets: [{ slots: [31, 13, null] }, { slots: [5, 7, 9] }]
   });
   const recent = ids.slice(-9);
   assert.deepEqual(itemIds(f.patch.items), recent);
   assert.deepEqual(f.patch.slots, [null, 17, 19]);
+  assert.deepEqual(f.patch.loadouts.slice(1), [[31, 13, null], [5, 7, 9]]);
   assert.deepEqual(itemIds(f.reload().data.comboParts.items), recent);
   assert.deepEqual(f.reload().data.comboParts.slots, [null, 17, 19]);
 
@@ -93,5 +95,6 @@ test('overfull saves migrate by saved acquisition order and collected victory re
   const saved = f.reload().data.comboParts;
   assert.deepEqual(itemIds(saved.items), expected);
   assert.deepEqual(saved.slots, [null, null, 19]);
+  assert.deepEqual(saved.followupSets.map(set => set.slots), [[null, 13, null], [null, 7, 9]]);
   assert.deepEqual(saved.excludedWaveDrops, ['fire_chain']);
 });

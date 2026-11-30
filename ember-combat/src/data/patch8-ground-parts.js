@@ -1,7 +1,7 @@
 function groundPart(id, name, cost, trigger, description, field, element) {
   return {
     name, cost, trigger, description, dropGroup: 'ground', element,
-    apply: (combat, session, count) => combat.placeFields(session, count, { id, ...field })
+    apply: (combat, session, count) => combat.placeFields(session, count, { id, extendable: true, ...field })
   };
 }
 

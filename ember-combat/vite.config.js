@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite';
+import { patch11PreviewEntry } from './patch11/vite.js';
 export default defineConfig({
   base: './',
-  plugins: [{
+  plugins: [patch11PreviewEntry(), {
       name: 'file-url-entry',
       apply: 'build',
       transformIndexHtml: {

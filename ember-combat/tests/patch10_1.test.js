@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { installPatch10_1, SUMMONER_BOSS_MODE, SUMMON_LIMIT } from '../patch10_1.js';
+import { installPatch10_1, SUMMONER_BOSS_MODE } from '../patch10_1.js';
 import { NPC_TEAM_BATTLE_MODE } from '../npc_team_battle/battle.js';
 import { CombatWorld } from '../src/combat/world.js';
 
@@ -44,7 +44,7 @@ test('the Summoner spends stamina and calls an NPC that damages a hostile actor'
   assert.ok(enemy.hp < enemy.maxHp);
 });
 
-test('summon cooldown, cap, expiration and reset keep the encounter consistent', () => {
+test('manual summons can exceed two allies while retaining cooldown, expiration and reset', () => {
   const { world } = fixture({ playerMode: 'summoner' });
   const { player } = world;
   world.aiFrozen = true;
@@ -56,9 +56,11 @@ test('summon cooldown, cap, expiration and reset keep the encounter consistent',
   advance(world, 4);
   world.step(STEP, summonInput);
   advance(world, 5);
-  assert.equal(summons(world, player).length, SUMMON_LIMIT);
+  assert.equal(summons(world, player).length, 2);
   world.step(STEP, summonInput);
-  assert.equal(player.state, 'idle');
+  assert.equal(player.state, 'summonerCast');
+  advance(world, 1.2);
+  assert.equal(summons(world, player).length, 3);
   const [first] = summons(world, player);
   advance(world, 22);
   assert.ok(!world.enemies.includes(first));
@@ -112,6 +114,14 @@ test('the enemy Summoner calls a hostile NPC that damages the player and dissolv
   world.reset(world.options);
   assert.notEqual(summoner.boss, boss);
   assert.equal(world.live().length, 1);
+});
+
+test('the enemy Summoner can maintain more than two minions', () => {
+  const { world, summoner } = fixture();
+  summoner.startBoss();
+  world.player.hp = world.player.maxHp = 50000;
+  advance(world, 25, () => summons(world, summoner.boss).length === 3);
+  assert.equal(summons(world, summoner.boss).length, 3);
 });
 
 test('summoning inputs have no effect for ordinary players or battle spectators', () => {

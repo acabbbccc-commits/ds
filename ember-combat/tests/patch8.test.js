@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { installPatch7 } from '../patch7.js';
-import { installPatch8, PATCH8_EFFECTS } from '../patch8.js';
-import { CombatWorld } from '../src/combat/world.js';
+import { installPatch8, PATCH8_EFFECTS, PATCH8_SUMMONER_PARTS } from '../patch8.js';
+import { installPatch10_1 } from '../patch10_1.js';
+import { actor, CombatWorld } from '../src/combat/world.js';
 import { Progression } from '../src/core/progression.js';
+import { PATCH8_LINK_PARTS } from '../src/data/patch8-link-parts.js';
 import { createComboGauge } from '../src/ui/combo-gauge.js';
 import { createCombatFixture } from './helpers/combat.js';
 
@@ -15,7 +17,7 @@ function memoryStorage() {
   return { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) };
 }
 
-function fixture(parts = [], options = {}) {
+function fixture(parts = [], options = {}, combo = {}) {
   const storage = memoryStorage();
   const progression = new Progression(storage);
   const items = parts.map(([effectId, rhythmId = 'single', button], index) => ({ id: index + 1, effectId, rhythmId, button }));
@@ -23,7 +25,9 @@ function fixture(parts = [], options = {}) {
     progression.data.comboParts = { items, slots: items.slice(0, 3).map(item => item.id) };
     progression.save();
   }
-  const world = new CombatWorld({ weapon: 'sword', encounter: 'group', progression, combo: { random: () => 1 } });
+  const world = new CombatWorld({
+    weapon: 'sword', encounter: 'group', progression, combo: { random: () => 1, continuousCombos: false, ...combo }
+  });
   world.aiFrozen = true;
   const [target, near, far] = world.enemies;
   Object.assign(target, { x: 0, z: 2, angle: Math.PI, hp: 20000, maxHp: 20000 });
@@ -41,20 +45,20 @@ function fixture(parts = [], options = {}) {
     world.setState(enemy, 'parried', 2.5, { parriedBy: world.player.id });
     return world.comboState.session;
   }
-  function perform(missedStages = [], offset = 0, missedNotes = []) {
-    const session = begin();
+  function playRound(session, missedStages = [], offset = 0, missedNotes = []) {
     for (const [index, note] of session.chart.notes.entries()) {
       const inputTime = note.time + offset;
       while (session.elapsed + dt + 1e-8 < inputTime) step();
       if (!missedStages.includes(note.stage) && !missedNotes.includes(index)) step({ [note.button]: true });
     }
-    for (let i = 0; world.comboState.session; i++) {
+    for (let i = 0; world.comboState.session === session; i++) {
       assert.ok(i < 2000);
       step();
     }
     return session;
   }
-  return { context, world, patch, storage, target, near, far, step, advance, begin, perform };
+  const perform = (missedStages, offset, missedNotes) => playRound(begin(), missedStages, offset, missedNotes);
+  return { context, world, patch, storage, target, near, far, step, advance, begin, perform, playRound };
 }
 
 test('successful R1 and R2 stages trigger the normal strikes and automatic finisher', () => {
@@ -270,8 +274,12 @@ test('starter parts are owned and equipped on an empty save without replacing ex
   const options = { grantStarterParts: true };
   const f = fixture([], options);
   const parts = f.patch.items;
-  assert.deepEqual(parts.map(part => part.effectId), ['repeat_next', 'magic_a_twice', 'poison_double']);
+  assert.deepEqual(parts.map(part => part.effectId), [
+    'repeat_next', 'magic_a_twice', 'poison_double', 'poison_strike', 'followup', 'stamina_return',
+    'poise_break', 'critical_power', 'critical_drain'
+  ]);
   assert.deepEqual(f.patch.slots, [1, 2, 3]);
+  assert.deepEqual(f.patch.loadouts, [[1, 2, 3], [4, 5, 6], [7, 8, 9]]);
   assert.equal(f.begin().chart.notes.length, 9);
 
   assert.ok(f.patch.equip(0, null));
@@ -279,12 +287,98 @@ test('starter parts are owned and equipped on an empty save without replacing ex
   const progression = new Progression(f.storage);
   const restored = installPatch8({ world: f.world, progression }, options);
   assert.deepEqual(restored.items, parts);
-  assert.deepEqual(restored.slots, [null, 2, 3]);
+  assert.deepEqual(restored.loadouts, [[null, 2, 3], [4, 5, 6], [7, 8, 9]]);
 
   const existing = fixture([['guard_charge', 'even']], options);
   assert.deepEqual(existing.patch.items.map(part => part.effectId), ['guard_charge']);
   assert.deepEqual(existing.patch.slots, [1, null, null]);
   assert.equal(new Progression(existing.storage).data.comboParts.items[0].rhythmId, 'longShortShort');
+});
+
+test('the original three starter parts are upgraded once while preserving their saved slot choices', () => {
+  const f = fixture([
+    ['repeat_next', 'longShortShort', 'light'], ['magic_a_twice', 'shortLongShort', 'heavy'],
+    ['poison_double', 'shortShortLong', 'light']
+  ]);
+  f.patch.uninstall();
+  const saved = new Progression(f.storage);
+  delete saved.data.comboParts.followupSets;
+  saved.data.comboParts.slots = [3, 1, null];
+  saved.save();
+  const patch = installPatch8({ world: f.world, progression: saved }, { grantStarterParts: true });
+  assert.equal(patch.items.length, 9);
+  assert.deepEqual(patch.loadouts, [[3, 1, null], [4, 5, 6], [7, 8, 9]]);
+  assert.equal(patch.equip(0, 4, 2), false);
+  assert.equal(patch.equip(0, 2, 1), true);
+  assert.deepEqual(patch.loadouts, [[3, 1, null], [5, 6, 2], [7, 8, 9]]);
+  patch.uninstall();
+  const restored = installPatch8({ world: f.world, progression: new Progression(f.storage) }, { grantStarterParts: true });
+  assert.equal(restored.items.length, 9);
+  assert.deepEqual(restored.loadouts, [[3, 1, null], [5, 6, 2], [7, 8, 9]]);
+});
+
+test('a single parry runs three different equipped sets in order, then the next parry resets the chain', () => {
+  const f = fixture([], { grantStarterParts: true }, { continuousCombos: true });
+  const expected = [
+    ['2連', '魔法A 双発', '毒増幅'], ['毒牙', '追撃', '息継ぎ'], ['体勢崩し', '断罪の刃', '奪命の刻印']
+  ];
+  const { comboState } = f.world;
+  f.begin();
+  for (const [index, names] of expected.entries()) {
+    const session = comboState.session;
+    assert.equal(session.rhythmRound, index + 1);
+    assert.equal(session.chart.notes.length, 9);
+    assert.deepEqual(session.chart.effects.map(effect => effect.name), names);
+    f.playRound(session);
+    assert.ok(session.chart.notes.every(note => note.result === true));
+  }
+  assert.equal(comboState.session, null);
+  const events = f.world.drainEvents();
+  assert.deepEqual(events.filter(event => event.type === 'comboStart').map(event => event.round), [1, 2, 3]);
+  assert.equal(events.filter(event => event.type === 'comboStreak').length, 2);
+  assert.equal(events.filter(event => event.type === 'criticalStart').length, 3);
+  assert.deepEqual(new Set(events.filter(event => event.type === 'patch8EffectActivated').map(event => event.name)),
+    new Set(expected.flat()));
+  assert.equal(f.begin().rhythmRound, 1);
+});
+
+test('a missed section prevents the next patched combo even when a partial finisher still lands', () => {
+  const f = fixture([], { grantStarterParts: true }, { continuousCombos: true });
+  f.playRound(f.begin());
+  assert.equal(f.world.comboState.session.rhythmRound, 2);
+  const second = f.playRound(f.world.comboState.session, [], 0, [4]);
+  assert.deepEqual(second.results, [true, false, true, true]);
+  assert.equal(f.world.comboState.session, null);
+  const events = f.world.drainEvents();
+  assert.deepEqual(events.filter(event => event.type === 'comboStart').map(event => event.round), [1, 2]);
+  assert.equal(events.filter(event => event.type === 'criticalStart').length, 2);
+});
+
+test('a fourth equipped part pushes out the earliest equipped part after reordering and reloading', () => {
+  const f = fixture([['repeat_next'], ['magic_a_twice'], ['poison_double'], ['poison_strike'], ['followup']]);
+  for (const [index, id] of [[0, null], [1, null], [2, null], [1, 2], [0, 1], [2, 3], [2, 2]]) {
+    assert.ok(f.patch.equip(index, id));
+  }
+  assert.deepEqual(f.patch.slots, [1, 3, 2]);
+
+  f.patch.uninstall();
+  const progression = new Progression(f.storage);
+  const patch = installPatch8({ world: f.world, progression });
+  assert.ok(patch.equip(0, 4));
+  assert.deepEqual(patch.slots, [1, 3, 4]);
+  assert.ok(patch.equip(1, 5));
+  assert.deepEqual(patch.slots, [3, 4, 5]);
+  assert.deepEqual(patch.items.map(part => part.id), [1, 2, 3, 4, 5]);
+  assert.deepEqual(new Progression(f.storage).data.comboParts.slots, [3, 4, 5]);
+});
+
+test('a legacy loadout uses stage order for FIFO and rejects replacements that exceed capacity', () => {
+  const f = fixture([['stamina_return'], ['repeat_next'], ['guard_charge'], ['shockwave'], ['poison_strike']]);
+  assert.equal(f.patch.equip(2, 4), false);
+  assert.deepEqual(f.patch.slots, [1, 2, 3]);
+  assert.deepEqual(new Progression(f.storage).data.comboParts.slots, [1, 2, 3]);
+  assert.ok(f.patch.equip(1, 5));
+  assert.deepEqual(f.patch.slots, [2, 3, 5]);
 });
 
 test('the playtest build uses all three starter rhythms in combat when an existing save has no equipped parts', () => {
@@ -305,6 +399,22 @@ test('the playtest build uses all three starter rhythms in combat when an existi
   const equipped = f.begin().chart;
   assert.deepEqual(equipped.notes.map(note => note.duration), [1.5, 0.375, 0.75, 0.375, 1.5]);
   assert.equal(equipped.effects[1].name, '備え');
+});
+
+test('by default each defeated enemy drops a combo part alongside its enchantment', () => {
+  const f = fixture([['poison_strike']], { random: () => 0.9 });
+  const enchantments = installPatch7(f.context, { random: () => 0.9 });
+  f.target.x = 12;
+  for (const enemy of [f.target, f.near]) {
+    enemy.hp = 0;
+    f.world.kill(enemy);
+    f.world.kill(enemy);
+  }
+  assert.equal(f.patch.drops.length, 2);
+  assert.equal(enchantments.drops.length, 2);
+  const [part, enchantment] = [f.patch.drops[0], enchantments.drops[0]];
+  assert.ok(Math.abs(part.x - enchantment.x) > enchantments.config.pickupRadius);
+  assert.equal(part.z, enchantment.z);
 });
 
 test('drops of the same effect get independent rhythms and buttons that persist after collection and reload', () => {
@@ -336,6 +446,48 @@ test('drops of the same effect get independent rhythms and buttons that persist 
   assert.equal(loaded.slots[0], null);
   assert.deepEqual(loaded.items, collected);
   loaded.uninstall();
+});
+
+test('the thirty Summoner parts only drop for the Summoner in standard and Wave encounters', () => {
+  let draw = 0;
+  const f = fixture([], { random: () => draw });
+  installPatch10_1(f.context, null);
+  const summonerIds = Object.keys(PATCH8_SUMMONER_PARTS);
+  assert.equal(summonerIds.length, 30);
+  assert.equal(new Set(Object.values(PATCH8_SUMMONER_PARTS).map(part => part.name)).size, 30);
+
+  const reset = (mode, playerMode) => f.world.reset({ mode, playerMode, encounter: 'group', progression: f.context.progression });
+  const kill = enemy => {
+    enemy.hp = 0;
+    f.world.kill(enemy);
+    return f.world.drainEvents().find(event => event.type === 'patch8Drop')?.part.effectId;
+  };
+
+  reset('normal', 'summoner');
+  const choices = f.patch.waveDropOptions;
+  const firstSummonerPart = choices.findIndex(choice => choice.group === 'summoning');
+  assert.ok(firstSummonerPart >= 0);
+  draw = (firstSummonerPart + 0.5) / choices.length;
+  assert.ok(summonerIds.includes(kill(f.world.live()[0])));
+
+  reset('normal', 'normal');
+  assert.ok(f.patch.waveDropOptions.every(choice => !summonerIds.includes(choice.id)));
+  const ordinaryDrop = kill(f.world.live()[0]);
+  assert.ok(ordinaryDrop && !summonerIds.includes(ordinaryDrop));
+
+  for (const group of new Set(f.patch.waveDropOptions.map(choice => choice.group))) {
+    assert.ok(f.patch.setWaveDropGroupEnabled(group, false));
+  }
+  reset('wave', 'normal');
+  assert.equal(kill(f.world.live()[0]), undefined);
+
+  reset('wave', 'summoner');
+  const drops = summonerIds.map(() => {
+    const enemy = actor('soldier', 3, 0);
+    f.world.enemies.push(enemy);
+    return kill(enemy);
+  });
+  assert.deepEqual(new Set(drops), new Set(summonerIds));
 });
 
 test('patch7 fire coexists with stacked combo poison, and a poison kill credits one drop and reward', () => {
@@ -373,7 +525,17 @@ test('wave drop exclusions default to none, affect future wave drops, and surviv
   };
   firstKill('wave');
   assert.deepEqual(f.patch.drops.map(drop => drop.part.effectId), ['fire_chain']);
+  const exported = JSON.parse(f.patch.exportWaveDropTable());
+  assert.equal(exported.version, 1);
+  assert.equal(exported.drawMode, 'without-replacement');
+  assert.deepEqual(exported.entries, f.patch.waveDropOptions);
+  assert.deepEqual(exported.entries.filter(choice => choice.enabled).map(choice => choice.id), ['fire_chain']);
   f.patch.setWaveDropEnabled('fire_chain', false);
+  assert.deepEqual(f.patch.drops.map(drop => drop.part.effectId), ['fire_chain']);
+  f.step();
+  const [nextEnemy] = f.world.live();
+  nextEnemy.hp = 0;
+  f.world.kill(nextEnemy);
   assert.deepEqual(f.patch.drops.map(drop => drop.part.effectId), ['fire_chain']);
 
   f.patch.uninstall();
@@ -389,9 +551,44 @@ test('wave drop exclusions default to none, affect future wave drops, and surviv
   assert.deepEqual(restored.drops.map(drop => drop.part.effectId), ['poison_strike']);
 });
 
+test('wave runs draw each enabled effect once per cycle across waves and use edits on the next drop', () => {
+  let random = 0.99;
+  const f = fixture([], { random: () => random });
+  const { progression } = f.context;
+  const effects = ['repeat_next', 'magic_a_twice', 'poison_strike'];
+  for (const { id } of f.patch.waveDropOptions) f.patch.setWaveDropEnabled(id, effects.includes(id));
+  const start = () => f.world.reset({ mode: 'wave', progression });
+  const kill = () => {
+    const [enemy] = f.world.live();
+    enemy.hp = 0;
+    f.world.kill(enemy);
+    return f.world.drainEvents().find(event => event.type === 'patch8Drop')?.part.effectId;
+  };
+
+  start();
+  assert.equal(kill(), 'poison_strike');
+  f.patch.setWaveDropEnabled('magic_a_twice', false);
+  f.patch.setWaveDropEnabled('followup', true);
+  f.step();
+  assert.equal(f.world.wave, 2);
+  assert.equal(kill(), 'followup');
+  f.patch.setWaveDropEnabled('magic_a_twice', true);
+  f.step();
+  assert.equal(f.world.wave, 3);
+  assert.equal(kill(), 'magic_a_twice');
+  assert.equal(kill(), 'repeat_next');
+  random = 0;
+  f.step();
+  assert.equal(kill(), 'magic_a_twice');
+
+  random = 0.3;
+  start();
+  assert.equal(kill(), 'magic_a_twice');
+});
+
 test('bulk wave switches isolate any new drop group and preserve individual overrides after reload', () => {
   const f = fixture([], { random: () => 0 });
-  const groups = { blaze: 5, venom: 5, execution: 5, rhythm: 5, ground: 10, legacy: 17 };
+  const groups = { blaze: 5, venom: 5, execution: 5, rhythm: 5, ground: 10, cadence: 3, echo: 3, formation: 3, legacy: 17 };
   const { progression } = f.context;
   for (const [group, count] of Object.entries(groups)) {
     assert.equal(f.patch.waveDropOptions.filter(choice => choice.group === group && choice.enabled).length, count);
@@ -423,8 +620,7 @@ test('each of the twenty linked parts powers resonance and shares its mark with 
     event.type === 'hit' && event.patch8Effect === 'ground_resonance' && event.id === f.target.id
   )?.damage;
   const base = resonanceDamage(baseline);
-  for (const [id, effect] of Object.entries(PATCH8_EFFECTS)) {
-    if (!effect.dropGroup || effect.dropGroup === 'ground') continue;
+  for (const [id, effect] of Object.entries(PATCH8_LINK_PARTS)) {
     const f = fixture([[id], ['ground_resonance']]);
     f.perform([2]);
     f.advance(1);
@@ -477,6 +673,83 @@ test('floor attacks stay at the cast position and lightning is stronger where di
   assert.ok(firstPulse([['ground_resonance'], ['ground_conductor']]) > standalone);
 });
 
+test('cadence attacks use the button and number of preceding stages that landed', () => {
+  const damage = (firstButton, secondButton, missedStages = []) => {
+    const f = fixture([
+      ['cadence_same', 'single', firstButton], ['cadence_switch', 'single', secondButton], ['cadence_finish']
+    ]);
+    assert.deepEqual(f.patch.slots, [1, 2, 3]);
+    f.perform(missedStages);
+    return Object.fromEntries(f.world.drainEvents().filter(event => event.type === 'hit' && event.patch8Effect)
+      .map(event => [event.patch8Effect, event.damage]));
+  };
+  assert.deepEqual(damage('light', 'heavy'), { cadence_same: 3, cadence_switch: 6, cadence_finish: 9 });
+  assert.deepEqual(damage('light', 'light'), { cadence_same: 3, cadence_switch: 3, cadence_finish: 9 });
+  assert.deepEqual(damage('light', 'heavy', [0]), { cadence_switch: 3, cadence_finish: 6 });
+  assert.deepEqual(damage('light', 'heavy', [0, 1]), { cadence_finish: 4 });
+
+  const f = fixture([['cadence_same', 'single', 'light']]);
+  assert.ok(f.patch.equip(1, 1));
+  f.perform();
+  const hit = f.world.drainEvents().find(event => event.type === 'hit' && event.patch8Effect === 'cadence_same');
+  assert.equal(hit.damage, 6);
+});
+
+test('echo attacks resolve once before the finisher and are strengthened by amplifying and releasing in order', () => {
+  const seed = ['echo_seed'];
+  const amplify = ['echo_amplify'];
+  const release = ['echo_release'];
+  const hits = (parts, missedStages) => {
+    const f = fixture(parts);
+    f.perform(missedStages);
+    return f.world.drainEvents().filter(event => event.type === 'hit' && event.id === f.target.id);
+  };
+  const combined = hits([seed, amplify, release]);
+  assert.deepEqual(combined.map(event => event.patch8Effect ?? (event.comboFinisher ? 'finisher' : 'basic')),
+    ['basic', 'basic', 'basic', 'echo_seed', 'echo_amplify', 'echo_release', 'finisher']);
+  assert.deepEqual(combined.filter(event => event.patch8Effect).map(event => event.damage), [7, 3, 7]);
+  assert.deepEqual(hits([amplify, seed, release]).filter(event => event.patch8Effect).map(event => event.damage), [3, 5, 7]);
+  assert.deepEqual(hits([seed, amplify, release], [2]).filter(event => event.patch8Effect).map(event => event.damage), [7, 3]);
+  assert.deepEqual(hits([release, seed, amplify]).filter(event => event.patch8Effect).map(event => event.damage), [4, 7, 3]);
+  assert.deepEqual(hits([['repeat_next'], seed, amplify]).filter(event => event.patch8Effect).map(event => event.damage), [7, 7, 3]);
+});
+
+test('interrupting a combo discards stored echoes before the next parry', () => {
+  const f = fixture([['echo_seed']]);
+  const session = f.begin();
+  for (const note of session.chart.notes) {
+    while (session.elapsed + dt + 1e-8 < note.time) f.step();
+    f.step({ [note.button]: true });
+  }
+  for (let i = 0; !session.patch8?.echoes.length; i++) {
+    assert.ok(i < 400);
+    f.step();
+  }
+  f.world.comboState.finish('interrupted');
+  f.advance(1);
+  assert.ok(!f.world.drainEvents().some(event => event.patch8Effect === 'echo_seed'));
+  f.perform([1, 2]);
+  assert.equal(f.world.drainEvents().filter(event => event.patch8Effect === 'echo_seed').length, 1);
+});
+
+test('formation attacks pick the nearest enemy in each direction and sweep only their confirmed targets', () => {
+  const f = fixture([['formation_pierce'], ['formation_flank'], ['formation_sweep']]);
+  Object.assign(f.near, { x: 0.3, z: 4.5 });
+  Object.assign(f.far, { x: -2, z: 2 });
+  const right = actor('hollow', 1.4, 2, { hp: 20000 });
+  const fartherRight = actor('hollow', 2.8, 2, { hp: 20000 });
+  const fartherRear = actor('hollow', 0, 5.8, { hp: 20000 });
+  const inFront = actor('hollow', 0, -0.4, { hp: 20000 });
+  f.world.enemies.push(right, fartherRight, fartherRear, inFront);
+  f.perform();
+  const events = f.world.drainEvents();
+  const targets = effectId => events.filter(event => event.type === 'hit' && event.patch8Effect === effectId)
+    .map(event => [event.id, event.damage]);
+  assert.deepEqual(targets('formation_pierce'), [[f.target.id, 3], [f.near.id, 5]]);
+  assert.deepEqual(targets('formation_flank'), [[f.target.id, 3], [f.far.id, 4], [right.id, 4]]);
+  assert.deepEqual(targets('formation_sweep'), [[f.target.id, 4], [right.id, 7], [f.far.id, 7], [f.near.id, 7]]);
+});
+
 test('additional attacks, poise, recovery and the one-use damage reduction resolve in combat', () => {
   const f = fixture([['followup'], ['shockwave'], ['poise_break']]);
   Object.assign(f.target, { poise: 133, maxPoise: 133 });
@@ -518,7 +791,19 @@ test('fire execution checks health after the basic hit and deals a single fire h
       assert.equal(hits[0].damageType, 'fire');
       assert.equal(hits[0].damage, f.world.weaponAR(f.world.player));
     }
+    assert.equal(events.filter(event => event.type === 'element' && event.patch8 && event.element === 'fire').length, expectedHits);
     assert.equal(f.patch.poisonStacks(f.target), 0);
+  }
+});
+
+test('a lethal combo fire hit preserves the fire death effect through the combo finish', () => {
+  for (const [hp, element] of [[35, 'fire'], [40, undefined]]) {
+    const f = fixture([['fire_execute']]);
+    Object.assign(f.target, { hp, maxHp: 150 });
+    f.perform([1, 2]);
+    const deaths = f.world.drainEvents().filter(event => event.type === 'death');
+    assert.deepEqual(deaths.map(event => [event.id, event.elementalDeath]), [[f.target.id, element]]);
+    assert.equal(f.world.kills, 1);
   }
 });
 

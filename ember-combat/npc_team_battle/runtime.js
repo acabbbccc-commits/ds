@@ -1,5 +1,6 @@
 import { installMethodLayer } from '../src/core/method-layers.js';
-import { BATTLE_TIME_LIMIT, NPC_TEAM_BATTLE_MODE, NpcTeamBattle, REINFORCEMENT_TIME } from './battle.js';
+import { BATTLE_TIME_LIMIT, NPC_TEAM_BATTLE_MODE, NpcTeamBattle, TOTAL_COMBATANTS } from './battle.js';
+import { createTeamMarkers } from './markers.js';
 
 function createPresentation(doc, navigation, start) {
   if (!doc) return null;
@@ -7,7 +8,7 @@ function createPresentation(doc, navigation, start) {
   button.type = 'button';
   button.id = 'npc-team-battle-button';
   const lineup = doc.createElement('small');
-  lineup.textContent = '10対10 · 両軍に増援';
+  lineup.textContent = `10対10で開戦 · 計${TOTAL_COMBATANTS}体`;
   button.append('NPC合戦を観戦', lineup);
   button.onclick = start;
   doc.querySelector('.start-buttons')?.append(button);
@@ -42,9 +43,9 @@ function createPresentation(doc, navigation, start) {
       text(red, `赤軍 ${battle.redAlive}体`);
       text(blue, `青軍 ${battle.blueAlive}体`);
       text(clock, `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`);
-      text(reinforcements, battle.reinforcementsArrived
-        ? '増援到着 · 出撃 40 / 40体'
-        : `増援まで ${REINFORCEMENT_TIME - second}秒 · 出撃 20 / 40体`);
+      const deployment = `出撃 ${battle.spawned} / ${TOTAL_COMBATANTS}体`;
+      const nextWave = Math.max(0, Math.ceil(battle.nextReinforcementAt - battle.world.clock));
+      text(reinforcements, battle.spawned === TOTAL_COMBATANTS ? `全増援到着 · ${deployment}` : `増援まで ${nextWave}秒 · ${deployment}`);
     },
     remove() {
       const index = navigation?.indexOf(button) ?? -1;
@@ -59,6 +60,7 @@ function createPresentation(doc, navigation, start) {
 export function installNpcTeamBattle(app, doc = globalThis.document) {
   const { world, scene, hud } = app;
   const undo = [];
+  const markers = scene.scene ? createTeamMarkers(scene.scene) : null;
   const start = () => app.startMode(NPC_TEAM_BATTLE_MODE);
   const presentation = createPresentation(doc, app.enemyPreview?.buttons, start);
 
@@ -77,7 +79,7 @@ export function installNpcTeamBattle(app, doc = globalThis.document) {
   }));
 
   undo.push(installMethodLayer(world, 'kill', next => function (combatant, ...args) {
-    if (!this.npcTeamBattle || !combatant.npcTeamColor) return next.call(this, combatant, ...args);
+    if (!this.npcTeamBattle?.combatants.includes(combatant)) return next.call(this, combatant, ...args);
     if (combatant.state === 'dead') return;
     combatant.hp = 0;
     combatant.speed = 0;
@@ -99,6 +101,7 @@ export function installNpcTeamBattle(app, doc = globalThis.document) {
   }));
 
   undo.push(installMethodLayer(scene.cameraRig, 'update', next => function (...args) {
+    markers?.update(world.npcTeamBattle);
     if (!world.npcTeamBattle) return next.apply(this, args);
     const playerRig = scene.rigs.find(rig => rig.actor === world.player);
     if (playerRig) playerRig.root.visible = false;
@@ -130,6 +133,7 @@ export function installNpcTeamBattle(app, doc = globalThis.document) {
     uninstall() {
       const returnHome = Boolean(world.npcTeamBattle);
       for (const remove of undo.reverse()) remove();
+      markers?.dispose();
       presentation?.remove();
       if (returnHome) {
         world.npcTeamBattle = null;

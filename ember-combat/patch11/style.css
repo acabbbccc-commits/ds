@@ -1,0 +1,110 @@
+#patch11-boss-tests .enemy-catalog-heading {
+  margin-bottom: 10px;
+}
+
+#patch11-boss-tests button {
+  min-height: 45px;
+}
+
+#patch11-boss-tests button > span {
+  font-size: 12px;
+}
+
+#patch11-boss-tests button > small {
+  font-size: 10px;
+}
+
+#patch11-boss-tests button:focus-visible {
+  outline: 2px solid #dba46d;
+  outline-offset: 2px;
+}
+
+body.patch11-preview #title-screen .hero-copy > :not(.hero-buttons),
+body.patch11-preview #title-screen .hero-buttons > :not(#patch11-boss-tests),
+body.patch11-preview #title-screen .location-label,
+body.patch11-preview #title-screen .title-footer {
+  display: none;
+}
+
+body.patch11-preview #patch11-boss-tests {
+  margin-top: 0;
+}
+
+body.patch11-preview #patch11-title {
+  font-size: 18px;
+}
+
+body.patch11-duel #enemy-labels .enemy-health {
+  display: none;
+}
+
+#patch11-boss-hud {
+  position: absolute;
+  bottom: clamp(84px, 13vh, 125px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(540px, 80vw);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 16px;
+  color: #fff4dd;
+  text-shadow: 0 2px 5px #000, 0 0 7px #000;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+#patch11-boss-hud[hidden] {
+  display: none;
+}
+
+#patch11-boss-hud strong {
+  grid-column: 1 / -1;
+  font-size: 16px;
+  letter-spacing: .06em;
+}
+
+#patch11-boss-hud meter {
+  width: 100%;
+  height: 13px;
+}
+
+#patch11-boss-hud meter::-webkit-meter-bar {
+  border: 1px solid #bd8b5a;
+  border-radius: 2px;
+  background: #1c1510ef;
+}
+
+#patch11-boss-hud meter::-webkit-meter-optimum-value {
+  background: linear-gradient(90deg, #843e30, #e1a260);
+}
+
+#patch11-boss-hud meter::-moz-meter-bar {
+  background: #bc7353;
+}
+
+.patch11-boss-technique, .patch11-boss-hint {
+  grid-column: 1 / -1;
+  min-height: 1.2em;
+}
+
+.patch11-boss-technique {
+  color: #ffc97f;
+  font-weight: 700;
+}
+
+.patch11-boss-technique:empty, .patch11-boss-hint:empty {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  #patch11-boss-tests .enemy-preview-buttons {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #patch11-boss-hud {
+    width: min(540px, 90vw);
+    bottom: 110px;
+  }
+}

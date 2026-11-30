@@ -340,9 +340,8 @@ export class ComboState {
     }
   }
 
-  continueAfter(session) {
+  continueAfter(session, segments = session.sequence.length + 1, ...beginArgs) {
     const { config, world } = this;
-    const segments = session.sequence.length + 1;
     if (config.continuousCombos === false || world.finished || world.player !== session.player ||
       segments > config.maxSegments || !allSuccessful(session)) return;
     let nearest = null;
@@ -357,7 +356,7 @@ export class ComboState {
     if (nearest) {
       world.emit('comboStreak', session.player, { segments });
       world.setState(nearest, 'parried', 2.6, { parriedBy: session.player.id });
-      this.begin(nearest, segments);
+      this.begin(nearest, segments, ...beginArgs);
     }
   }
 }

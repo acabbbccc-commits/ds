@@ -174,6 +174,7 @@ export function createComboGauge(doc, input = null, practiceMount = null) {
       else if (currentNote.result === false) time.textContent = 'この区画は失敗';
       else time.textContent = currentNote.firstPress ? '入力済み' : `${key} を1回押す`;
     }
+    if (session.rhythmRound) title.textContent = `${session.rhythmRound}/${session.rhythmRounds} 回目 · ${title.textContent}`;
   }
 
   return {

@@ -1,0 +1,11 @@
+{
+  "appId": "com.embercombat.study",
+  "appName": "EMBER Combat Study",
+  "webDir": "www",
+  "backgroundColor": "#141a19",
+  "plugins": {
+    "SystemBars": {
+      "hidden": true
+    }
+  }
+}

@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "vite build && node scripts/export-static.mjs",
+    "build:patch8-check": "node scripts/build-patch8-check.mjs",
     "export:black-knight": "node scripts/export-black-knight.mjs",
     "qa:knights": "electron scripts/check-knight-ui.cjs",
     "qa:parries": "electron scripts/check-knight-parries.cjs",
