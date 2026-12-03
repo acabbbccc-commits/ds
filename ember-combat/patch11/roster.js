@@ -9,6 +9,7 @@ import reedCutthroat from './reed-cutthroat/boss.js';
 import amberCantor from './amber-cantor/boss.js';
 import winterMarshal from './winter-marshal/boss.js';
 import { signatureChoreography } from './signature-motions.js';
+import { bossSpecialMoves } from './special-moves.js';
 
 export const PATCH11_BOSSES = Object.freeze([
   slateSentinel,
@@ -21,4 +22,8 @@ export const PATCH11_BOSSES = Object.freeze([
   reedCutthroat,
   amberCantor,
   winterMarshal,
-].map(profile => Object.freeze({ ...profile, attackChoreography: signatureChoreography })));
+].map(profile => Object.freeze({
+  ...profile,
+  signatures: Object.freeze([profile.signature, ...bossSpecialMoves[profile.id].map(move => move.definition)]),
+  attackChoreography: signatureChoreography,
+})));

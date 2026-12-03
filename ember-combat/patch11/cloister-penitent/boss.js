@@ -26,7 +26,7 @@ export default defineNpc({
   palette: { cloth: 0x503e49, metal: 0x7f655f, trim: 0xc78979, skin: 0xb27c62 },
   loadout: { armor: 'brigandine', head: 'hood', weapon: 'axe', offhand: 'round' },
   combat: {
-    hp: 408, ar: 135, speed: 2.51, pause: .66, souls: 0, stamina: 110, poise: 45,
+    hp: 1224, ar: 765, speed: 2.51, pause: .66, souls: 0, stamina: 110, poise: 45,
     attacks: [
       strike('hook', { id: 'cloister-hook', label: '回廊の鉤払い', windup: .52, recovery: .53, reach: 1.61, advance: .43, arc: 1.83, damage: 1.05, poise: 31, staminaDamage: 58 }),
       strike('bash', { id: 'round-bump', label: '円盾の押し返し', windup: .32, active: .12, recovery: .45, reach: 1.2, advance: .32, damage: .69, staminaDamage: 57, unparryable: true }),

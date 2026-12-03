@@ -78,6 +78,50 @@ test('starter parts and drops carry the rolled effect through pickup and saving'
   assert.deepEqual(f.reload().data.comboParts.items.at(-1), part);
 });
 
+test('evicted starter parts keep their three sections in the default build and after reloading', () => {
+  const options = { grantStarterParts: true, random: () => 0 };
+  const f = fixture([], options);
+  const openingParts = f.patch.items.slice(0, 3);
+  const [, firstEnemy, secondEnemy] = f.world.enemies;
+  for (const enemy of [firstEnemy, secondEnemy]) {
+    enemy.hp = 0;
+    f.world.kill(enemy);
+    const [{ x, y, z }] = f.patch.drops;
+    Object.assign(f.world.player, { x, y, z });
+    for (let tick = 0; tick < 25; tick++) f.step();
+  }
+  assert.equal(f.patch.items.length, 9);
+  assert.deepEqual(f.patch.slots, [null, null, 3]);
+  assert.deepEqual(f.perform().loadouts[0], openingParts);
+  f.patch.uninstall();
+
+  const progression = f.reload();
+  const restored = installPatch8_4({ world: f.world, progression }, options);
+  const session = f.perform();
+  assert.deepEqual(session.loadouts[0], openingParts);
+  assert.deepEqual(session.chart.notes.map(({ duration }) => duration),
+    [0.75, 0.375, 0.375, 0.375, 0.75, 0.375, 0.375, 0.375, 0.75]);
+  assert.ok(restored.equip(0, restored.items.at(-1).id));
+  assert.deepEqual(f.perform().chart.notes.filter(note => note.stage === 1).map(note => note.duration), [1.5]);
+});
+
+test('a pre-fix save restores missing default parts and keeps deliberately empty slots', () => {
+  const options = { grantStarterParts: true, random: () => 0 };
+  const f = fixture([], options);
+  const progression = f.reload();
+  const saved = progression.data.comboParts;
+  for (const set of [saved, ...saved.followupSets]) delete set.starterParts;
+  saved.items = saved.items.filter(({ id }) => id > 2);
+  saved.slots = [null, null, 3];
+  saved.followupSets[0].slots[0] = null;
+  f.patch.uninstall();
+  const restored = installPatch8_4({ world: f.world, progression }, options);
+  assert.deepEqual(restored.loadouts, [[null, null, 3], [null, 5, 6], [7, 8, 9]]);
+  const { chart, loadouts } = f.perform();
+  assert.equal(chart.notes.length, 9);
+  assert.equal(loadouts[1][0], null);
+});
+
 test('a borrowed repeat applies to both effects on the next successful stage', () => {
   for (const missed of [[], [0], [1]]) {
     const f = fixture([['followup', 'repeat_next'], ['poison_strike', 'stamina_return']]);

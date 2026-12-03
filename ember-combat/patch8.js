@@ -258,6 +258,10 @@ const STARTER_SETS = [
   ]
 ];
 
+function matchesStarterPart(item, part) {
+  return item?.effectId === part.effectId && item.rhythmId === part.rhythmId && item.button === part.button;
+}
+
 function createInventory(progression, options, random, isSummoner) {
   const { retention, grantStarterParts, partEffects } = options;
   const effects = { ...(options.effects ?? PATCH8_EFFECTS), ...PATCH8_SUMMONER_PARTS };
@@ -336,11 +340,13 @@ function createInventory(progression, options, random, isSummoner) {
     const equippedIds = loadout.filter(id => id !== null);
     return [...new Set([...order.filter(id => equippedIds.includes(id)), ...equippedIds])];
   }
+  const starterItems = STARTER_SETS.flat().map((part, index) => ({
+    part, id: index + 1, owned: matchesStarterPart(items.get(index + 1), part)
+  }));
+  const hasStarterItems = starterItems.some(({ owned }) => owned);
   const savedFollowups = Array.isArray(saved?.followupSets) ? saved.followupSets : null;
-  const upgradeStarterSave = !savedFollowups && items.size === STAGES && STARTER_SETS[0].every((part, index) => {
-    const item = items.get(index + 1);
-    return item && item.effectId === part.effectId && item.rhythmId === part.rhythmId && item.button === part.button;
-  });
+  const upgradeStarterSave = !savedFollowups && items.size === STAGES &&
+    starterItems.slice(0, STAGES).every(({ owned }) => owned);
   let firstGrantRound = COMBO_ROUNDS;
   if (grantStarterParts) {
     if (!items.size) firstGrantRound = 0;
@@ -365,11 +371,38 @@ function createInventory(progression, options, random, isSummoner) {
     for (let index = slots.length - 1; cost(slots) > CAPACITY; index--) slots[index] = null;
     for (const id of slots) if (id !== null) assigned.add(id);
     const storedOrder = !grant && Array.isArray(stored?.equipOrder) ? stored.equipOrder : [];
-    return { slots, equipOrder: withEquippedIds(storedOrder, slots) };
+    const set = { slots, equipOrder: withEquippedIds(storedOrder, slots) };
+    if (retention && grantStarterParts) {
+      const originals = starterItems.slice(round * STAGES, (round + 1) * STAGES);
+      const usesStarterLayout = hasStarterItems && originals.every(({ id, owned }, index) =>
+        slots[index] === null ? !items.has(id) : slots[index] === id && owned);
+      if (grant) set.starterParts = slots.map(id => items.get(id) ?? null);
+      else if (stored?.starterParts === null) set.starterParts = null;
+      else if (Array.isArray(stored?.starterParts)) {
+        set.starterParts = starterParts.map((part, index) => {
+          const original = stored.starterParts[index];
+          return matchesStarterPart(original, part) ? original : null;
+        });
+      } else if (usesStarterLayout) {
+        set.starterParts = originals.map(({ part, id }) => items.get(id) ?? preparePart(part));
+      }
+    }
+    return set;
   });
+  function partsInSet({ slots, starterParts }) {
+    let remaining = CAPACITY - cost(slots);
+    return slots.map((id, index) => {
+      if (id !== null) return items.get(id);
+      const part = starterParts?.[index];
+      const effect = effectOf(part);
+      if (!effect || effect.cost > remaining) return null;
+      remaining -= effect.cost;
+      return part;
+    });
+  }
   function save() {
     if (!progression) return;
-    const [first, ...followupSets] = sets.map(({ slots, equipOrder }) => ({ slots: [...slots], equipOrder: [...equipOrder] }));
+    const [first, ...followupSets] = sets.map(set => ({ ...set, slots: [...set.slots], equipOrder: [...set.equipOrder] }));
     progression.data.comboParts = {
       ...first, followupSets, items: [...items.values()], enabled, excludedWaveDrops: [...excludedWaveDrops]
     };
@@ -377,6 +410,7 @@ function createInventory(progression, options, random, isSummoner) {
   }
   function change(set, next) {
     if (cost(next) > CAPACITY) return false;
+    if (set.starterParts) set.starterParts = null;
     set.equipOrder = withEquippedIds(set.equipOrder, next);
     set.slots = next;
     save();
@@ -394,14 +428,15 @@ function createInventory(progression, options, random, isSummoner) {
   const [first, ...followupSets] = sets;
   if (firstGrantRound < COMBO_ROUNDS && items.size || saved && (migratedParts || evictedOnLoad.length ||
     JSON.stringify(saved.slots) !== JSON.stringify(first.slots) || JSON.stringify(saved.equipOrder) !== JSON.stringify(first.equipOrder) ||
+    JSON.stringify(saved.starterParts) !== JSON.stringify(first.starterParts) ||
     JSON.stringify(savedFollowups) !== JSON.stringify(followupSets))) save();
   return {
     effectOf, effectsOf, preparePart,
     get items() { return [...items.values()]; },
     get loadouts() { return sets.map(set => [...set.slots]); },
-    get hasEquippedParts() { return sets.some(set => set.equipOrder.length > 0); },
-    parts(round) { return sets[round].slots.map(id => items.get(id) ?? null); },
-    cost: round => cost(sets[round].slots),
+    get hasEquippedParts() { return sets.some(set => partsInSet(set).some(Boolean)); },
+    parts(round) { return partsInSet(sets[round]); },
+    cost: round => partsInSet(sets[round]).reduce((total, part) => total + (effectOf(part)?.cost ?? 0), 0),
     get size() { return items.size; },
     get limit() { return retention?.limit; },
     get enabled() { return enabled; },
@@ -459,6 +494,7 @@ function createInventory(progression, options, random, isSummoner) {
       const set = sets[round];
       if (!set || ![index, other].every(value => Number.isInteger(value) && value >= 0 && value < STAGES)) return false;
       const next = [...set.slots];
+      if (next[index] === next[other]) return false;
       [next[index], next[other]] = [next[other], next[index]];
       return change(set, next);
     }
@@ -1460,6 +1496,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
       <div id="patch8-slots"></div>
       <p id="patch8-error" role="status"></p>
       <p id="patch8-demo" hidden>全セットが空欄のため、試奏と戦闘でテスト用パーツを使います。</p>
+      <p id="patch8-starter" hidden>初期装備で空き枠を補っています。このセットを編集すると、所持パーツで組み直せます。</p>
       <div id="patch8-practice"></div>
       <button type="button" class="compact" id="patch8-try">この譜面を試奏</button>
     </section>`;
@@ -1531,6 +1568,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
   const full = dialog.querySelector('#patch8-full');
   const error = dialog.querySelector('#patch8-error');
   const demo = dialog.querySelector('#patch8-demo');
+  const starter = dialog.querySelector('#patch8-starter');
   const slotList = dialog.querySelector('#patch8-slots');
   const enemyStatuses = new Map();
   let trial = null;
@@ -1595,7 +1633,12 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
         options.push(option);
       }
       select.replaceChildren(...options);
-      select.value = slots[index] ?? '';
+      if (slots[index] === null && part) {
+        const starterOption = new Option(`初期装備 · ${formatEffectNames(effects)} · ${rhythmText(part)}`, 'starter');
+        starterOption.disabled = true;
+        select.add(starterOption);
+        select.value = starterOption.value;
+      } else select.value = slots[index] ?? '';
       const canRepeatNext = inventory.effectsOf(parts[index + 1]).some(effect => effect.trigger !== 'repeat');
       summary.textContent = effects.map(effect => {
         const ineffective = effect.trigger === 'repeat' && !canRepeatNext;
@@ -1603,6 +1646,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
       }).join(' ');
     }
     demo.hidden = parts.some(Boolean) || !previewParts.some(Boolean);
+    starter.hidden = !parts.some((part, index) => part && slots[index] === null);
     trialGauge.update({ chart: chartFor(previewParts, inventory.effectsOf), phase: 'layout' }, null, true);
   }
 

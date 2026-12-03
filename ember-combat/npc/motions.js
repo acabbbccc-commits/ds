@@ -376,7 +376,8 @@ function poseAttack(rig, time, attack, profile) {
     const cast = smooth(progress(time, windup * .76, windup)) * (1 - release);
     shoulders[1].rotation.x -= .76 * effort - .46 * cast;
     hands[0].rotation.x += -.25 * effort + .38 * cast;
-    weaponAim(rig, aim, -.08, mix(.92, .15, cast), -.11, effort * .78);
+    const pitch = mix(.92 + (timing?.windupPitch ?? 0), .15 + (timing?.contactPitch ?? 0), cast);
+    weaponAim(rig, aim, -.08, pitch, -.11, effort * .78, timing?.contactPitch !== undefined);
   }
   if (motion === 'shoot') {
     const recoil = smooth(progress(time, windup, windup + active * .45)) * (1 - release);
@@ -395,7 +396,9 @@ function poseAttack(rig, time, attack, profile) {
     const yaw = sweeps.has(motion) ? direction * (mix(arc * .92, arc * .5, releaseAim) - along * arc) : -.1 * (1 - contact);
     const pitch = motion === 'cleave' ? mix(1.27, -.35, releaseAim) - along * .32
       : motion === 'thrust' ? mix(.34, .015, releaseAim) : .19 + .11 * (1 - releaseAim) - along * .21;
-    weaponAim(rig, aim, yaw, pitch, direction * mix(.24, 1.21, along), effort, motion === 'cleave');
+    const pitchOffset = mix(timing?.windupPitch ?? 0, timing?.contactPitch ?? 0, releaseAim);
+    weaponAim(rig, aim, yaw, pitch + pitchOffset, direction * mix(.24, 1.21, along), effort,
+      motion === 'cleave' || timing?.windupPitch !== undefined);
     if (profile.support && profile.emptyHand && !projectile) {
       guideLeftHand(rig, new Vector3(0, -.235, 0), effort * mix(.63, .97, profile.load));
     }

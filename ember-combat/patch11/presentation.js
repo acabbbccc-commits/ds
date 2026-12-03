@@ -70,7 +70,8 @@ export function createBossPresentation(doc, roster, start, preview) {
         : boss.time < (zone?.impactAt ?? action.windup) ? '予備動作'
         : boss.time < (zone?.impactAt ?? action.windup) + action.active ? '攻撃'
         : '振り終わり';
-      cue = `${index + 1}/${definition.steps.length} ${step.label} · ${status} / ${definition.cue}`;
+      const stageLabel = step.label === definition.label ? '' : `${index + 1}/${definition.steps.length} ${step.label} · `;
+      cue = `${stageLabel}${status} / ${definition.cue}`;
     }
     if (boss.state === 'parried') cue = 'パリィ成功 · 致命の一撃';
     if (hint.textContent !== cue) hint.textContent = cue;

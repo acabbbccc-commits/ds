@@ -26,7 +26,7 @@ export default defineNpc({
   palette: { cloth: 0x273949, metal: 0x667886, trim: 0xd6b777, skin: 0xae8062 },
   loadout: { armor: 'plate', head: 'barred', weapon: 'sword', offhand: 'tower' },
   combat: {
-    hp: 385, ar: 113, speed: 2.3, pause: .64, souls: 0, stamina: 102, poise: 42,
+    hp: 1155, ar: 765, speed: 2.3, pause: .64, souls: 0, stamina: 102, poise: 42,
     attacks: [
       strike('bash', { id: 'gate-bash', label: '門止めの盾打ち', windup: .39, reach: 1.26, advance: .34, staminaDamage: 67, unparryable: true }),
       strike('slash', { id: 'lintel-cut', label: '横木払い', windup: .45, reach: 1.62, arc: 1.57 }),

@@ -27,7 +27,7 @@ export default defineNpc({
   palette: { cloth: 0x23385a, metal: 0x7186a0, trim: 0xd3e6fb, skin: 0x94715e },
   loadout: { armor: 'segmented', head: 'coif', weapon: 'saber', offhand: 'none' },
   combat: {
-    hp: 475, ar: 140, speed: 2.88, pause: .42, souls: 0, stamina: 126, poise: 52,
+    hp: 1425, ar: 765, speed: 2.88, pause: .42, souls: 0, stamina: 126, poise: 52,
     attacks: [
       strike('backcut', { id: 'winter-return', label: '枯枝の返し', windup: .3, active: .14, recovery: .44, reach: 1.66, advance: .4, arc: 1.67, damage: .93 }),
       strike('thrust', { id: 'saber-entry', label: '隊列抜け', windup: .47, active: .14, recovery: .52, reach: 1.79, minRange: .92, advance: .74, damage: 1.15 }),

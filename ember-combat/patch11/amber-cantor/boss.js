@@ -29,7 +29,7 @@ export default defineNpc({
   palette: { cloth: 0x86613b, metal: 0x4f4c42, trim: 0xffc76a, skin: 0xd8a389 },
   loadout: { armor: 'robe', head: 'widehat', weapon: 'staff', offhand: 'none' },
   combat: {
-    hp: 365, ar: 124, speed: 2.52, pause: .47, souls: 0, stamina: 120, poise: 29,
+    hp: 1095, ar: 765, speed: 2.52, pause: .47, souls: 0, stamina: 120, poise: 29,
     attacks: [
       strike('slash', { id: 'chorus-swing', label: '詠杖の横払い', windup: .53, active: .2, recovery: .65, reach: 1.96, advance: .38, arc: 2.11, damage: 1.05, staminaDamage: 64 }),
       strike('thrust', { id: 'measure-beat', label: '拍取りの杖突き', windup: .36, active: .13, recovery: .42, reach: 2.02, minRange: 1.35, advance: .28, damage: .82 }),

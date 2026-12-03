@@ -7,6 +7,7 @@ import { installBossSignatures, prepareBossSignatures } from './signatures.js';
 import { installSignatureEffects } from './signature-effects.js';
 
 const MODE_PREFIX = 'patch11:';
+const BLACK_KNIGHT_HP_MULTIPLIER = 1.5;
 export const PATCH11_PREVIEW_PARAM = 'patch11Preview';
 
 export function installPatch11(app, doc = globalThis.document) {
@@ -22,6 +23,14 @@ export function installPatch11(app, doc = globalThis.document) {
   const presentation = doc ? createBossPresentation(doc, PATCH11_BOSSES, start, preview) : null;
   const removeSignatures = installBossSignatures(world);
   const removeEffects = installSignatureEffects(world, scene);
+  const removeEnemyActor = installMethodLayer(world, 'createEnemyActor', next => function (...args) {
+    const enemy = next.apply(this, args);
+    if (enemy.type === 'blackKnight') {
+      enemy.maxHp = Math.round(enemy.maxHp * BLACK_KNIGHT_HP_MULTIPLIER);
+      enemy.hp = Math.round(enemy.hp * BLACK_KNIGHT_HP_MULTIPLIER);
+    }
+    return enemy;
+  });
   const removeReset = installMethodLayer(world, 'reset', next => function (options = this.options) {
     this.patch11Boss = null;
     const result = next.call(this, options);
@@ -55,6 +64,7 @@ export function installPatch11(app, doc = globalThis.document) {
       removeHudUpdate();
       removeHudReset();
       removeReset();
+      removeEnemyActor();
       removeEffects();
       removeSignatures();
       world.patch11Boss = null;

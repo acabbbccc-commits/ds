@@ -132,7 +132,7 @@ export function createEncounterNpc(world, id, position) {
   if (!profile) throw new RangeError(`不明なNPC ID ${id}`);
   if (!profile.type) return createNpcCombatant(world, profile, position);
   const { x, z, ...options } = position;
-  const enemy = actor(profile.type, x, z, { y: world.ground(x, z), ...options });
+  const enemy = world.createEnemyActor(profile.type, x, z, { y: world.ground(x, z), ...options });
   applyKnightRegion(enemy);
   return enemy;
 }

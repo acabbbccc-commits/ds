@@ -91,6 +91,9 @@ export class CombatWorld {
   reset(...args) {
     return this.witchMode ? this.witchMode.reset.apply(this, args) : this.resetDefault(...args);
   }
+  createEnemyActor(type, x, z, options) {
+    return actor(type, x, z, options);
+  }
   resetDefault(options = this.options) {
     this.comboState.reset();
     this.attackHolds = {};
@@ -124,7 +127,7 @@ export class CombatWorld {
     const enemyTypes = encounterEnemyTypes(options);
     this.enemies = enemyTypes.map((type, index) => {
       const {x, z, brain} = encounterSpawnPosition(index, enemyTypes.length);
-      return actor(type, x, z, { brain });
+      return this.createEnemyActor(type, x, z, { brain });
     });
     for (const enemy of this.enemies) {
       applyKnightRegion(enemy, options.knightRegion);
@@ -163,7 +166,7 @@ export class CombatWorld {
       const angle = towardCenter + (i - (count - 1) / 2) * Math.min(0.65, Math.PI / Math.max(1, count - 1));
       const x = clamp(this.player.x + Math.sin(angle) * 5, -6, 10.5);
       const z = clamp(this.player.z + Math.cos(angle) * 5, -10.5, 10.5);
-      const enemy = actor(type, x, z, {
+      const enemy = this.createEnemyActor(type, x, z, {
         y: this.ground(x, z),
         angle: facing({
           x,

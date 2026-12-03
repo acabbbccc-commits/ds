@@ -26,7 +26,7 @@ export default defineNpc({
   palette: { cloth: 0x4e5836, metal: 0x6c7150, trim: 0xd9be66, skin: 0xab7157 },
   loadout: { armor: 'scout', head: 'mask', weapon: 'dagger', offhand: 'parryBlade' },
   combat: {
-    hp: 305, ar: 116, speed: 3.48, pause: .24, souls: 0, stamina: 105, poise: 17,
+    hp: 915, ar: 765, speed: 3.48, pause: .24, souls: 0, stamina: 105, poise: 17,
     attacks: [
       strike('thrust', { id: 'reed-dart', label: '葦抜けの刺し', windup: .31, active: .12, recovery: .37, reach: 1.24, advance: .73, damage: .91 }),
       strike('backcut', { id: 'low-reverse', label: '低い返し刃', windup: .24, active: .12, recovery: .34, reach: 1.14, advance: .31, arc: 1.36, damage: .77 }),

@@ -25,7 +25,7 @@ export default defineNpc({
   palette: { cloth: 0x625879, metal: 0xaabecb, trim: 0x94e5e1, skin: 0xc29a86 },
   loadout: { armor: 'vestment', head: 'circlet', weapon: 'rapier', offhand: 'buckler' },
   combat: {
-    hp: 325, ar: 119, speed: 3.04, pause: .36, souls: 0, stamina: 106, poise: 21,
+    hp: 975, ar: 765, speed: 3.04, pause: .36, souls: 0, stamina: 106, poise: 21,
     attacks: [
       strike('thrust', { id: 'facet-jab', label: '小面突き', windup: .28, active: .12, recovery: .39, reach: 1.67, advance: .32, damage: .87 }),
       strike('backcut', { id: 'glass-rip', label: '硝刃の返し', windup: .38, recovery: .45, reach: 1.65, advance: .26, arc: 1.45, damage: .95 }),

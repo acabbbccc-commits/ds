@@ -5,11 +5,14 @@ import { installMethodLayer } from '../src/core/method-layers.js';
 const FOLLOW_UP_TURN = Math.PI / 3;
 const SIGNATURE_COOLDOWN = 5.2;
 const FIRST_SIGNATURE_DELAY = 1.55;
+const FIRST_SPECIAL_DELAY = 3.2;
 const ZONE_HEIGHT = .48;
 
 export function prepareBossSignatures(boss, clock) {
   boss.patch11Signature = null;
   boss.patch11SignatureReadyAt = clock + FIRST_SIGNATURE_DELAY;
+  boss.patch11SpecialsUnlockAt = clock + FIRST_SPECIAL_DELAY;
+  boss.patch11SignatureCursor = 0;
 }
 
 function isPlaying(boss, sequence) {
@@ -63,21 +66,30 @@ function startStage(world, boss, sequence) {
 }
 
 function trySignature(world, boss, dt) {
-  const { signature } = boss.npcProfile;
-  if (!signature || !world.available(boss) || world.aiFrozen || world.finished || boss.brain > dt || boss.stamina <= 0 ||
-      world.riposteState.active?.yielding.has(boss) || boss.hp > boss.maxHp * (signature.phaseAt ?? 1)) return false;
+  if (!world.available(boss) || world.aiFrozen || world.finished || boss.brain > dt || boss.stamina <= 0 ||
+      world.riposteState.active?.yielding.has(boss) || world.clock + .8 < boss.patch11SignatureReadyAt) return false;
   const target = world.attackTarget(boss);
-  if (!target) return false;
-  const { trigger, minRange = 0, maxRange } = signature;
-  const reactive = trigger === 'guard' && target.guard || trigger === 'attack' && target.state === 'attack';
-  if (world.clock + (reactive ? .8 : 0) < boss.patch11SignatureReadyAt) return false;
-  const gap = distance(boss, target);
-  if (gap < minRange || gap > maxRange || Math.abs(angleDelta(boss.angle, facing(boss, target))) > .42 ||
+  if (!target || Math.abs(angleDelta(boss.angle, facing(boss, target))) > .42 ||
       !world.lineOfSight(boss, target)) return false;
-  const sequence = { definition: signature, index: 0, target };
-  boss.patch11Signature = sequence;
-  if (startStage(world, boss, sequence)) return true;
-  finishSignature(world, boss);
+  const gap = distance(boss, target);
+  const { signatures } = boss.npcProfile;
+  for (let offset = 0; offset < signatures.length; offset++) {
+    const slot = (boss.patch11SignatureCursor + offset) % signatures.length;
+    const definition = signatures[slot];
+    const { trigger, minRange, maxRange, phaseAt = 1 } = definition;
+    if (gap < minRange || gap > maxRange || boss.hp > boss.maxHp * phaseAt ||
+        (slot > 0 && world.clock < boss.patch11SpecialsUnlockAt)) continue;
+    const reactive = trigger === 'guard' && target.guard || trigger === 'attack' && target.state === 'attack';
+    if (world.clock + (reactive ? .8 : 0) < boss.patch11SignatureReadyAt) continue;
+    const sequence = { definition, index: 0, target };
+    boss.patch11Signature = sequence;
+    if (!startStage(world, boss, sequence)) {
+      finishSignature(world, boss);
+      return false;
+    }
+    boss.patch11SignatureCursor = (slot + 1) % signatures.length;
+    return true;
+  }
   return false;
 }
 

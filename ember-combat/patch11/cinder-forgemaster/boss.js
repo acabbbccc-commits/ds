@@ -28,7 +28,7 @@ export default defineNpc({
   palette: { cloth: 0x833b2d, metal: 0x514a42, trim: 0xf28d50, skin: 0xc08261 },
   loadout: { armor: 'apron', head: 'wrap', weapon: 'maul', offhand: 'none' },
   combat: {
-    hp: 510, ar: 149, speed: 2.15, pause: .48, souls: 0, stamina: 125, poise: 61,
+    hp: 1530, ar: 765, speed: 2.15, pause: .48, souls: 0, stamina: 125, poise: 61,
     attacks: [
       strike('cleave', { id: 'furnace-drop', label: '火床の落槌', windup: 1.12, active: .2, recovery: 1.03, reach: 1.86, advance: .4, damage: 1.66, poise: 66, staminaDamage: 78 }),
       strike('backcut', { id: 'slag-sweep', label: '鉱滓払い', windup: .66, active: .23, recovery: .68, reach: 1.79, arc: 2.25, damage: 1.06, poise: 40, staminaDamage: 49 }),

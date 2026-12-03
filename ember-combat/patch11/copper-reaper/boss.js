@@ -25,7 +25,7 @@ export default defineNpc({
   palette: { cloth: 0x41635b, metal: 0x8b6651, trim: 0x91c18b, skin: 0xc88d66 },
   loadout: { armor: 'lamellar', head: 'crested', weapon: 'poleaxe', offhand: 'none' },
   combat: {
-    hp: 440, ar: 133, speed: 2.49, pause: .54, souls: 0, stamina: 123, poise: 48,
+    hp: 1320, ar: 765, speed: 2.49, pause: .54, souls: 0, stamina: 123, poise: 48,
     attacks: [
       strike('hook', { id: 'verdig-sweep', label: '緑青の大薙ぎ', windup: .66, active: .24, recovery: .77, reach: 2.1, advance: .48, arc: 2.77, damage: 1.18, poise: 37 }),
       strike('thrust', { id: 'beak-entry', label: '嘴刃の踏み込み', windup: .49, active: .14, recovery: .5, reach: 2.29, minRange: 1.65, advance: .56, damage: .92 }),

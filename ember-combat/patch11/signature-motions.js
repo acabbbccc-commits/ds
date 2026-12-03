@@ -1,4 +1,5 @@
 import { smooth } from '../src/core/math.js';
+import { bendLeg as leg, bossSpecialMoves } from './special-moves.js';
 
 const timing = {
   ram: { chamber: .58, release: .82 },
@@ -12,13 +13,6 @@ const timing = {
   cast: { chamber: .51, release: .87 },
   rhythm: { chamber: .56, release: .88 }
 };
-
-function leg(rig, index, hip, knee, spread = 0) {
-  rig.thighs[index].rotation.x += hip;
-  rig.thighs[index].rotation.z += spread;
-  rig.shins[index].rotation.x += knee;
-  rig.ankles[index].rotation.x -= hip + knee;
-}
 
 const poses = {
   ram(rig, { hold, strike, follow }, attack) {
@@ -128,6 +122,11 @@ const poses = {
     leg(rig, 1, .14 * strike, .24 * hold, .1 * follow);
   }
 };
+
+for (const { definition, timing: motionTiming, pose } of Object.values(bossSpecialMoves).flat()) {
+  timing[definition.id] = motionTiming;
+  poses[definition.id] = pose;
+}
 
 function apply(rig, time, attack) {
   const pose = poses[attack.pose];

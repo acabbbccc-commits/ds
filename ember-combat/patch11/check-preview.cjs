@@ -140,17 +140,17 @@ function playBossAttack(game) {
   return { attacks, damage: hp - player.hp, locked: world.lock === boss, fault: world.equipmentFault?.message };
 }
 
-function playSignature(game, { outside = false, fullHp = false, preview = false, counter } = {}) {
+function playSignature(game, { outside = false, fullHp = false, preview = false, counter, slot = 0 } = {}) {
   const { world, scene, hud } = game.__ember;
   const boss = world.patch11Boss;
   const player = world.player;
-  const definition = boss.npcProfile.signature;
+  const definition = boss.npcProfile.signatures[slot];
   const followUp = definition.steps.find(stage => stage.followUp)?.followUp;
   const startGap = (definition.minRange + definition.maxRange) / 2;
-  Object.assign(boss, { x: 0, z: 0, angle: 0, brain: 0, patch11SignatureReadyAt: 0 });
-  Object.assign(player, { x: 0, z: startGap, angle: Math.PI });
+  Object.assign(boss, { x: 0, z: 0, angle: 0, brain: 0, patch11SignatureReadyAt: 0, patch11SignatureCursor: slot });
+  Object.assign(player, { x: 0, z: startGap, angle: Math.PI, hp: 1000, maxHp: 1000 });
   world.lock = boss;
-  world.clock = 2;
+  world.clock = slot === 0 ? 2 : 4;
   if (definition.phaseAt && !fullHp) boss.hp = Math.floor(boss.maxHp * definition.phaseAt);
   if (followUp === 'guardbreak' && !outside) {
     player.stamina = player.maxStamina * .25;
@@ -392,6 +392,10 @@ async function checkTitle(url, preview) {
       console.log(`${id}: ${combat.attacks.join(', ')} / ${combat.damage} damage`);
       assert.deepEqual(await runInGame(restartBoss), { id, fresh: true, mode: 'play' });
       verifySignatureRun(await runInGame(playSignature, { preview: true }), `Browser ${id}`, { preview: true });
+      for (const slot of [1, 2, 3]) {
+        assert.deepEqual(await runInGame(restartBoss), { id, fresh: true, mode: 'play' });
+        verifySignatureRun(await runInGame(playSignature, { preview: true, slot }), `Browser ${id} move ${slot}`, { preview: true });
+      }
     }
     if (index === 0) {
       const pausedRestart = await runInGame(restartBoss);
@@ -451,9 +455,23 @@ async function checkSignatureCombat() {
       app.patch11.start(profile.id);
       assert.deepEqual(playSignature(game, { fullHp: true }).tells, [], `Phase gate ${profile.id}`);
     }
+    assert.equal(profile.signatures.length, 4, profile.id);
+    for (const [slot, definition] of profile.signatures.entries()) {
+      if (slot === 0) continue;
+      app.patch11.start(profile.id);
+      const result = playSignature(game, { slot });
+      verifySignatureRun(result, definition.id);
+      assert.equal(result.expectedStages, 1, definition.id);
+      assert.ok(!ids.has(result.id), definition.id);
+      ids.add(result.id);
+      app.patch11.start(profile.id);
+      verifySignatureRun(playSignature(game, { slot, outside: true }), `${definition.id} out of range`, { outside: true });
+    }
+    app.patch11.start(profile.id);
+    verifySignatureRotation(world, profile);
     console.log(`${profile.id}: ${exposed.label}, ${exposed.starts.length} stage(s), ${exposed.impacts.length} zone(s)`);
   }
-  assert.equal(ids.size, 10);
+  assert.equal(ids.size, 40);
   app.patch11.start('amber-cantor');
   const sidestep = playSignature(game, { counter: 'sidestep' });
   verifySignatureRun(sidestep, 'Walking outside the Amber Cantor seal', { outside: true });
@@ -469,7 +487,27 @@ async function checkSignatureCombat() {
   assert.equal(parry.parries, 1);
   assert.deepEqual(parry.starts.map(stage => stage.index), [0], 'Parry interrupts the second Copper Reaper sweep');
   assert.equal(parry.contacts.length, 0);
+  console.log('30 additional moves hit within range, miss outside it and rotate through normal boss AI');
   console.log('Walking, guarding, rolling and parrying counter tests passed');
+}
+
+function verifySignatureRotation(world, profile) {
+  const boss = world.patch11Boss;
+  const player = world.player;
+  player.hp = player.maxHp = 10000;
+  if (profile.signature.phaseAt) boss.hp = Math.floor(boss.maxHp * profile.signature.phaseAt);
+  const used = [];
+  for (let tick = 0; tick < 120 * 60 && used.length < profile.signatures.length + 1; tick++) {
+    if (world.available(boss)) {
+      Object.assign(boss, { x: 0, z: 0, angle: 0 });
+      Object.assign(player, { x: 0, z: 1.42, angle: Math.PI });
+    }
+    world.step(1 / 120);
+    for (const event of world.drainEvents()) {
+      if (event.type === 'patch11Signature' && event.id === boss.id) used.push(event.signatureId);
+    }
+  }
+  assert.deepEqual(used, [...profile.signatures, profile.signature].map(move => move.id), `${profile.id} rotation`);
 }
 
 async function checkSignatureMotion() {
@@ -480,13 +518,15 @@ async function checkSignatureMotion() {
   function sample(model, attack, time) {
     model.pose('attack', time, attack);
     const values = [];
-    model.root.traverse(object => { if (object.isGroup) values.push(...object.quaternion.toArray()); });
+    model.root.traverse(object => {
+      if (object.isGroup) values.push(...object.position.toArray(), ...object.quaternion.toArray());
+    });
     return values;
   }
   for (const profile of PATCH11_BOSSES) {
     const model = createNpcModel(profile);
     try {
-      for (const attack of profile.signature.steps) {
+      for (const attack of profile.signatures.flatMap(move => move.steps)) {
         stages++;
         poseNames.add(attack.pose);
         const { pose, ...basicAttack } = attack;
@@ -507,7 +547,7 @@ async function checkSignatureMotion() {
       model.dispose();
     }
   }
-  assert.equal(poseNames.size, 10);
+  assert.equal(poseNames.size, 40);
   console.log(`${stages} signature animation stages differ from the corresponding base motions`);
 }
 

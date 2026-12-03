@@ -26,7 +26,7 @@ export default defineNpc({
   palette: { cloth: 0xa79b7f, metal: 0x747b79, trim: 0xf8e6b9, skin: 0x8a503d },
   loadout: { armor: 'scout', head: 'bald', weapon: 'mace', offhand: 'none' },
   combat: {
-    hp: 400, ar: 128, speed: 3.18, pause: .39, souls: 0, stamina: 116, poise: 44,
+    hp: 1200, ar: 765, speed: 3.18, pause: .39, souls: 0, stamina: 116, poise: 44,
     attacks: [
       strike('kick', { id: 'arena-kick', label: '土壇の押し蹴り', windup: .44, recovery: .39, reach: 1.23, advance: .31, damage: .72, staminaDamage: 91, unparryable: true }),
       strike('bash', { id: 'chalk-blow', label: '小手の打ち込み', windup: .29, active: .12, recovery: .42, reach: 1.23, advance: .39, damage: .79, poise: 30 }),

@@ -24,7 +24,7 @@ export default defineNpc({
   palette: { cloth: 0x36766f, metal: 0x83918d, trim: 0xe1dcab, skin: 0xb68164 },
   loadout: { armor: 'surcoat', head: 'cap', weapon: 'spear', offhand: 'none' },
   combat: {
-    hp: 365, ar: 121, speed: 2.82, pause: .56, souls: 0, stamina: 113, poise: 32,
+    hp: 1095, ar: 765, speed: 2.82, pause: .56, souls: 0, stamina: 113, poise: 32,
     attacks: [
       strike('thrust', { id: 'tideline-pierce', label: '潮目の長突き', windup: .63, active: .17, recovery: .63, reach: 2.34, minRange: 1.85, advance: .92, damage: 1.18 }),
       strike('backcut', { id: 'shaft-sweep', label: '潮返しの柄払い', windup: .43, reach: 1.76, advance: .16, arc: 2.03, damage: .88 }),

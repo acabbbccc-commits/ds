@@ -5,6 +5,8 @@ import { CombatWorld } from '../src/combat/world.js';
 import { BLACK_KNIGHT_ATTACKS } from '../src/data/black-knight.js';
 import { incomingParryCue } from '../src/combat/parry-timing.js';
 import { Rig } from '../src/render/rig.js';
+import { NpcTeamBattle, REINFORCEMENT_TIME } from '../npc_team_battle/battle.js';
+import { installPatch11 } from '../patch11/patch11.js';
 const STEP = 1 / 120;
 const empty = {
   move: {
@@ -67,6 +69,40 @@ test('black knight starts at 750 HP and awards 800 souls once', () => {
   assert.equal(w.souls, 0);
   assert.equal(w.enemies[0].hp, 750);
 });
+
+test('patch11 grants black knights 1125 HP in duels, waves and team reinforcements', () => {
+  const world = new CombatWorld();
+  const patch = installPatch11({ world, scene: {}, hud: {} });
+  const assertBoostedHealth = enemy => {
+    assert.equal(enemy.hp, 1125);
+    assert.equal(enemy.maxHp, 1125);
+  };
+
+  world.reset({ mode: 'blackKnight' });
+  assertBoostedHealth(world.enemies[0]);
+  world.enemies[0].hp -= 100;
+  world.reset();
+  assertBoostedHealth(world.enemies[0]);
+
+  world.reset({ mode: 'wave', waveStage: 5 });
+  world.wave = world.waveCounts.length - 1;
+  world.spawnWave();
+  const waveKnights = world.enemies.filter(enemy => enemy.type === 'blackKnight');
+  assert.equal(waveKnights.length, 3);
+  waveKnights.forEach(assertBoostedHealth);
+
+  world.reset({});
+  const battle = new NpcTeamBattle(world);
+  world.clock = REINFORCEMENT_TIME;
+  battle.update();
+  assertBoostedHealth(battle.combatants.find(enemy => enemy.type === 'blackKnight'));
+
+  patch.uninstall();
+  world.reset({ mode: 'blackKnight' });
+  assert.equal(world.enemies[0].hp, 750);
+  assert.equal(world.enemies[0].maxHp, 750);
+});
+
 for (const [id, move] of Object.entries(BLACK_KNIGHT_ATTACKS)) {
   test(`${ id }: real simulation hits once per contact with the specified physical damage`, () => {
     const {w, p, e} = fixture(id);
