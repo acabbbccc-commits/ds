@@ -6,6 +6,7 @@
   --mobile-button-size: clamp(44px, 6.6vw, 54px);
   --mobile-stick-size: clamp(72px, 15vw, 112px);
   --mobile-gap: clamp(4px, 1vw, 7px);
+  --mobile-actions-width: calc(3 * var(--mobile-button-size) + 2 * var(--mobile-gap));
 }
 
 .mobile-build #game { touch-action: none; }
@@ -107,6 +108,18 @@
 
 .mobile-build #hud :is(#parry-gauge, .combo-gauge) {
   transform: translate(-50%, -50%) scale(.8);
+}
+
+.mobile-build #combo-gauge {
+  --mobile-combo-hint-width: 270px;
+  --mobile-combo-gauge-clearance: calc(.4 * var(--mobile-combo-hint-width) + 6px);
+  left: min(50%, calc(100% - var(--mobile-right) - var(--mobile-stick-size) - var(--mobile-gap) - var(--mobile-actions-width) - var(--mobile-combo-gauge-clearance)));
+}
+
+.mobile-build #combo-gauge .combo-hint {
+  top: calc(100% - 18px);
+  width: var(--mobile-combo-hint-width);
+  white-space: normal;
 }
 
 .mobile-build #pause-button {
@@ -265,9 +278,43 @@
 }
 
 .mobile-actions {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(3, var(--mobile-button-size));
   gap: var(--mobile-gap);
+}
+
+.mobile-attacks {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, var(--mobile-button-size));
+  justify-self: end;
+  gap: var(--mobile-gap);
+}
+
+.mobile-actions.combo-input > button { visibility: hidden; }
+
+.mobile-actions.combo-input::after {
+  content: '';
+  grid-column: 1 / -1;
+  height: var(--mobile-button-size);
+}
+
+.mobile-actions.combo-input .mobile-attacks {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  grid-column: auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  justify-self: stretch;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+#mobile-controls .combo-input .mobile-attacks [data-mobile-action="light"] { grid-column: auto; }
+#mobile-controls .combo-input .mobile-attacks button {
+  font-size: clamp(17px, 2.8vw, 22px);
 }
 
 [data-layout="witch"] .mobile-actions { grid-template-columns: repeat(2, var(--mobile-button-size)); }

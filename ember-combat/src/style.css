@@ -2285,6 +2285,39 @@ body.modal #hud {
   text-shadow: 0 2px 5px #000;
 }
 
+.patch9-choice-sign {
+  position: absolute;
+  transform: translate(-50%,-50%);
+  padding: 5px 9px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: #101713ee;
+  font: clamp(12px,1vw,18px)/1.35 sans-serif;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.patch9-choice-sign small {
+  display: block;
+  color: #f6f1e5;
+}
+
+#patch9-choice-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 12%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 85vw;
+  padding: 8px 14px;
+  border: 1px solid #8c967f;
+  border-radius: 5px;
+  background: #101713ef;
+  color: #f6f1e5;
+  font: 14px/1.6 sans-serif;
+  text-align: center;
+}
+
 @media(max-width:600px) {
   #wave-status {
     top: 108px;

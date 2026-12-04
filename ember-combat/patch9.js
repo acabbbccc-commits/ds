@@ -39,38 +39,24 @@ function placeChoices(world, yaw) {
 }
 
 function createSign(doc, choice, wager) {
-  const canvas = doc.createElement('canvas');
-  canvas.width = 640;
-  canvas.height = 192;
-  const ink = canvas.getContext('2d');
-  ink.fillStyle = '#101713ee';
-  ink.strokeStyle = choice.color;
-  ink.lineWidth = 4;
-  ink.beginPath();
-  ink.roundRect(8, 8, 624, 176, 18);
-  ink.fill();
-  ink.stroke();
-  ink.textAlign = 'center';
-  ink.fillStyle = choice.color;
-  ink.font = 'bold 53px sans-serif';
-  ink.fillText(choice.label, 320, 78);
-  ink.fillStyle = '#f6f1e5';
-  ink.font = '32px sans-serif';
-  ink.fillText(choice.id === 'high' ? `${wager.toLocaleString()} SOULS を賭ける` : '通常の難易度で続行', 320, 139);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthWrite: false, toneMapped: false }));
-  sign.renderOrder = 2;
-  sign.position.y = 1.65;
-  sign.scale.set(3.15, 0.945, 1);
+  const sign = doc.createElement('div');
+  sign.className = 'patch9-choice-sign';
+  sign.hidden = true;
+  sign.style.color = choice.color;
+  const title = doc.createElement('strong');
+  title.textContent = choice.label;
+  const detail = doc.createElement('small');
+  detail.textContent = choice.id === 'high' ? `${wager.toLocaleString()} SOULS を賭ける` : '通常の難易度で続行';
+  sign.append(title, detail);
   return sign;
 }
 
 function showChoices(scene, doc, choices, wager) {
-  if (!scene?.scene || !doc) return () => {};
+  const hud = doc?.getElementById('hud');
+  if (!scene?.scene || !hud) return null;
   const root = new THREE.Group();
   root.name = 'patch9-wave-choice';
-  for (const choice of choices) {
+  const signs = choices.map(choice => {
     const portal = new THREE.Group();
     portal.name = `patch9-${choice.id}`;
     portal.position.set(choice.x, choice.y, choice.z);
@@ -86,32 +72,48 @@ function showChoices(scene, doc, choices, wager) {
     ring.position.y = 0.07;
     floor.position.y = 0.05;
     floor.renderOrder = 1;
-    portal.add(floor, ring, createSign(doc, choice, wager));
+    portal.add(floor, ring);
     root.add(portal);
-  }
+    const sign = createSign(doc, choice, wager);
+    hud.append(sign);
+    return { choice, sign };
+  });
   scene.scene.add(root);
   const prompt = doc.createElement('div');
   prompt.id = 'patch9-choice-prompt';
   prompt.setAttribute('role', 'status');
-  prompt.style.cssText = 'position:absolute;left:50%;top:15%;transform:translateX(-50%);width:max-content;max-width:85vw;box-sizing:border-box;background:#101713ef;border:1px solid #8c967f;border-radius:5px;padding:8px 14px;color:#f6f1e5;text-align:center;font:14px/1.6 sans-serif';
   const instruction = doc.createElement('strong');
   instruction.textContent = '円に入って残りのウェーブの難易度を選択';
   const terms = doc.createElement('div');
   terms.textContent = `ハイステークス：敵HP ${HEALTH_MULTIPLIER}倍・攻撃力 ${ATTACK_MULTIPLIER}倍。全クリアで賭け金が${PAYOUT_MULTIPLIER}倍、敗北・リタイアで没収。`;
   prompt.append(instruction, terms);
-  doc.getElementById('hud')?.append(prompt);
+  hud.append(prompt);
   const damageFlash = doc.getElementById('damage-flash');
   const wasFlashHidden = damageFlash?.hidden;
   if (damageFlash) damageFlash.hidden = true;
-  return () => {
-    root.removeFromParent();
-    root.traverse(object => {
-      if (object.isMesh) object.geometry.dispose();
-      object.material?.map?.dispose();
-      object.material?.dispose();
-    });
-    prompt.remove();
-    if (damageFlash) damageFlash.hidden = wasFlashHidden;
+  return {
+    update() {
+      for (const { choice, sign } of signs) {
+        const { x, y, visible } = scene.project(choice, 1.65);
+        sign.hidden = !visible;
+        if (visible) {
+          sign.style.left = `${x}px`;
+          sign.style.top = `${y}px`;
+        }
+      }
+    },
+    dispose() {
+      root.removeFromParent();
+      root.traverse(object => {
+        if (object.isMesh) {
+          object.geometry.dispose();
+          object.material.dispose();
+        }
+      });
+      for (const { sign } of signs) sign.remove();
+      prompt.remove();
+      if (damageFlash) damageFlash.hidden = wasFlashHidden;
+    }
   };
 }
 
@@ -120,21 +122,23 @@ export function installPatch9(context) {
   const { world, scene, document: doc = globalThis.document } = context;
   let startingSouls = world.totalSouls;
   let choices = null;
-  let hideChoices = null;
+  let choiceDisplay = null;
   let selected = null;
   let wager = 0;
   const strengthened = new Set();
   const inWaveRun = () => world.waveMode && !world.bossMode;
   const clearChoices = () => {
-    hideChoices?.();
-    hideChoices = null;
+    choiceDisplay?.dispose();
+    choiceDisplay = null;
     choices = null;
   };
 
   if (scene?.update) {
     installMethodLayer(scene, 'update', next => function (...args) {
       if (choices) this.shake = 0;
-      return next.apply(this, args);
+      const result = next.apply(this, args);
+      choiceDisplay?.update();
+      return result;
     });
   }
 
@@ -154,7 +158,7 @@ export function installPatch9(context) {
         this.projectiles.length = 0;
         wager = Math.max(0, Math.min(this.souls, this.totalSouls - startingSouls));
         choices = placeChoices(this, scene?.yaw);
-        hideChoices = showChoices(scene, doc, choices, wager);
+        choiceDisplay = showChoices(scene, doc, choices, wager);
       }
       return;
     }

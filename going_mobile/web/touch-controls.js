@@ -9,7 +9,9 @@ const baseActions = [
   ['stance', '持ち替え', '片手持ち・両手持ち切替'],
   ['parry', 'パリィ'],
   ['guard', 'ガード', '長押しでガード'],
-  ['dodge', '回避', '短押しで回避・移動中の長押しでダッシュ'],
+  ['dodge', '回避', '短押しで回避・移動中の長押しでダッシュ']
+];
+const attackButtons = [
   ['heavy', 'K 強攻撃', '強攻撃'],
   ['light', 'J 通常攻撃', '通常攻撃']
 ];
@@ -108,6 +110,7 @@ export function mountMobileControls(context) {
   const camera = stickControl('camera', 'カメラ');
   const equipment = group('mobile-equipment', '装備切替');
   const actions = group('mobile-actions', '戦闘操作');
+  const attacks = group('mobile-attacks', '通常攻撃と強攻撃');
   const spells = group('mobile-spells', '魔女の攻撃');
   const right = group('mobile-right', '戦闘操作とカメラ');
   right.append(actions, camera.element);
@@ -245,10 +248,11 @@ export function mountMobileControls(context) {
 
   addActions(equipment, equipmentActions);
   addActions(actions, baseActions);
+  addActions(attacks, attackButtons);
+  actions.append(attacks);
   const summon = equipment.querySelector('[data-mobile-action="summon"]');
   const equipmentSwitches = [...equipment.children].filter(button => button !== summon);
   const witchHiddenActions = [...actions.children].filter(button => ['stance', 'guard'].includes(button.dataset.mobileAction));
-  const attackButtons = [...actions.children].filter(button => attackActions.includes(button.dataset.mobileAction));
   for (const { id, name } of BOSS_PATTERNS) {
     const button = actionButton(name);
     button.dataset.mobileSpell = id;
@@ -278,26 +282,29 @@ export function mountMobileControls(context) {
       && !body.classList.contains('cutscene-active');
     const previewing = world.knightDrill?.mode === 'preview' || world.enemyDrill?.mode === 'preview';
     const witch = Boolean(world.player.witchPlayer);
-    const witchCombo = witch && Boolean(world.comboState.session);
+    const combo = world.comboState.session;
+    const comboInput = Boolean(combo && combo.phase !== 'executing');
     const layout = !playing || world.enemyDrill?.mode === 'preview' ? 'hidden'
       : world.npcTeamBattle || previewing || !context.equipmentLab.panel.hidden ? 'menu'
-      : witchCombo ? 'witch-combo'
+      : witch && combo ? 'witch-combo'
       : witch ? 'witch'
       : world.player.summonerPlayer ? 'summoner'
       : 'combat';
-    if (layout === currentLayout) return;
+    if (layout === currentLayout && actions.classList.contains('combo-input') === comboInput) return;
     if (layout === 'hidden' || layout === 'menu') clearTouch();
     currentLayout = layout;
     overlay.hidden = layout === 'hidden' || layout === 'menu';
     menu.hidden = layout === 'hidden';
     overlay.dataset.layout = layout;
+    actions.classList.toggle('combo-input', comboInput);
     summon.hidden = layout !== 'summoner';
     spells.hidden = layout !== 'witch';
     for (const control of [...witchHiddenActions, ...equipmentSwitches]) control.hidden = witch;
-    for (const control of attackButtons) control.hidden = layout === 'witch';
+    attacks.hidden = layout === 'witch';
     equipment.hidden = witch;
     for (const [id, { element }] of pointers) {
-      if (element.hidden || element.parentElement.hidden) finishPointer(id, true);
+      const parent = element.parentElement;
+      if (element.hidden || parent.hidden || (comboInput && parent === actions)) finishPointer(id, true);
     }
   }
 

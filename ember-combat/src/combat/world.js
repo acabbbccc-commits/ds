@@ -1302,7 +1302,7 @@ export class CombatWorld {
     if (combo) this.comboState.splashHit(combo, amount, data.damageType || 'normal');
     return true;
   }
-  kill(combatant, relock = false) {
+  kill(combatant, relock = false, { damageOverTime = false } = {}) {
     if (combatant.state === 'dead') {
       return;
     }
@@ -1336,7 +1336,7 @@ export class CombatWorld {
       }
     }
     if (combo && this.comboState.session === combo) {
-      if (combatant === combo.target) this.comboState.finish('targetDied');
+      if (combatant === combo.target) this.comboState.finish('targetDied', { damageOverTime });
       else if (combatant === combo.player) this.comboState.finish('interrupted');
     }
   }

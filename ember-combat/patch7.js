@@ -355,7 +355,7 @@ export function installPatch7(context, options = {}) {
         const amount = Math.min(actor.hp, config.tickDamage);
         actor.hp = Math.max(0, actor.hp - amount);
         world.emit('patch7Dot', actor, { damage: amount, element: status.element, from: world.player.id });
-        if (actor.hp <= 0) world.kill(actor, true);
+        if (actor.hp <= 0) world.kill(actor, true, { damageOverTime: true });
       }
       if (status.remaining <= 1e-9 && actor.hp > 0 && statuses.get(actor) === status) {
         statuses.delete(actor);

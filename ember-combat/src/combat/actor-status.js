@@ -45,7 +45,7 @@ function advanceDamageOverTime(world, combatant, deltaTime) {
       combatant[status] = Math.max(0, combatant[status] - deltaTime);
       combatant.hp = Math.max(0, combatant.hp - deltaTime * damagePerSecond * statusDamageScale(combatant.type, combatant.region, combatant.isFinalBoss));
       if (combatant.hp <= 0) {
-        world.kill(combatant);
+        world.kill(combatant, false, { damageOverTime: true });
       }
     }
   }

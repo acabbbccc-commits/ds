@@ -45,12 +45,15 @@ function fixture(parts = [], options = {}, combo = {}) {
     world.setState(enemy, 'parried', 2.5, { parriedBy: world.player.id });
     return world.comboState.session;
   }
-  function playRound(session, missedStages = [], offset = 0, missedNotes = []) {
+  function playInput(session, missedStages = [], offset = 0, missedNotes = []) {
     for (const [index, note] of session.chart.notes.entries()) {
       const inputTime = note.time + offset;
       while (session.elapsed + dt + 1e-8 < inputTime) step();
       if (!missedStages.includes(note.stage) && !missedNotes.includes(index)) step({ [note.button]: true });
     }
+  }
+  function playRound(session, missedStages, offset, missedNotes) {
+    playInput(session, missedStages, offset, missedNotes);
     for (let i = 0; world.comboState.session === session; i++) {
       assert.ok(i < 2000);
       step();
@@ -58,7 +61,7 @@ function fixture(parts = [], options = {}, combo = {}) {
     return session;
   }
   const perform = (missedStages, offset, missedNotes) => playRound(begin(), missedStages, offset, missedNotes);
-  return { context, world, patch, storage, target, near, far, step, advance, begin, perform, playRound };
+  return { context, world, patch, storage, target, near, far, step, advance, begin, perform, playInput, playRound };
 }
 
 test('successful R1 and R2 stages trigger the normal strikes and automatic finisher', () => {
@@ -352,6 +355,59 @@ test('a missed section prevents the next patched combo even when a partial finis
   const events = f.world.drainEvents();
   assert.deepEqual(events.filter(event => event.type === 'comboStart').map(event => event.round), [1, 2]);
   assert.equal(events.filter(event => event.type === 'criticalStart').length, 2);
+});
+
+test('lethal enchantment DoT during a strike carries a perfect rhythm combo into the next loadout', () => {
+  const f = fixture([], { grantStarterParts: true }, { continuousCombos: true });
+  f.patch.uninstall();
+  const enchantments = installPatch7(f.context);
+  installPatch8(f.context, { grantStarterParts: true });
+  assert.equal(enchantments.collect(enchantments.spawnDrop('fire', f.world.player)), true);
+  const session = f.begin();
+  f.playInput(session);
+  for (let i = 0; !enchantments.getStatus(f.target); i++) {
+    assert.ok(i < 240);
+    f.step();
+  }
+  assert.equal(session.phase, 'executing');
+  assert.equal(f.world.player.state, 'attack');
+  assert.ok(session.results.every(result => result === true));
+  f.target.hp = 1;
+  f.advance(enchantments.config.tickSeconds);
+
+  assert.equal(f.target.state, 'dead');
+  assert.equal(f.world.kills, 1);
+  const next = f.world.comboState.session;
+  assert.equal(next?.target.id, f.near.id);
+  assert.equal(next.rhythmRound, 2);
+  assert.equal(next.loadouts, session.loadouts);
+  const events = f.world.drainEvents();
+  assert.equal(events.filter(event => event.type === 'patch7Dot' && event.id === f.target.id && event.element === 'fire').length, 1);
+  assert.equal(events.filter(event => event.type === 'death' && event.id === f.target.id).length, 1);
+  assert.deepEqual(events.filter(event => event.type === 'comboStart').map(event => event.round), [1, 2]);
+});
+
+test('existing combo poison can kill before the first strike lands and still start the next round', () => {
+  const f = fixture([['poison_strike']], {}, { continuousCombos: true });
+  f.perform([1, 2]);
+  assert.equal(f.patch.poisonStacks(f.target), 1);
+  const session = f.begin();
+  f.playInput(session);
+  for (let i = 0; session.phase !== 'executing'; i++) {
+    assert.ok(i < 240);
+    f.step();
+  }
+  assert.equal(session.totals.size, 0);
+  f.world.drainEvents();
+  f.target.hp = 1;
+  f.advance(0.2);
+
+  assert.equal(f.target.state, 'dead');
+  assert.equal(session.totals.size, 0);
+  assert.equal(f.world.comboState.session?.target.id, f.near.id);
+  assert.equal(f.world.comboState.session.rhythmRound, 2);
+  const death = f.world.drainEvents().find(event => event.type === 'death' && event.id === f.target.id);
+  assert.equal(death?.elementalDeath, 'poison');
 });
 
 test('a fourth equipped part pushes out the earliest equipped part after reordering and reloading', () => {

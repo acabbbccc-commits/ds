@@ -37,42 +37,71 @@ function walkIntoChoice(world, high) {
   world.step(1 / 120);
 }
 
-test('choice markers use separated render layers and combat flashes stop while choosing', () => {
+test('choice signs follow the rendered camera in the HUD and are removed when choosing ends', () => {
+  let cameraX = 0;
+  let signVisible = true;
   const scene = {
     scene: new Scene(),
     yaw: 0,
     shake: 0,
-    update() { return this.shake; }
+    update() { cameraX += 10; return this.shake; },
+    project(choice, height) {
+      assert.equal(height, 1.65);
+      return { x: 100 + choice.x * 10 + cameraX, y: 120, visible: signVisible };
+    }
   };
   const damageFlash = { hidden: false };
+  const hudChildren = new Set();
+  const hud = { append: element => hudChildren.add(element) };
   const document = {
-    getElementById: id => id === 'damage-flash' ? damageFlash : null,
-    createElement: () => ({
-      style: {},
-      setAttribute() {},
-      append() {},
-      remove() {},
-      getContext: () => ({ beginPath() {}, roundRect() {}, fill() {}, stroke() {}, fillText() {} })
-    })
+    getElementById: id => ({ 'damage-flash': damageFlash, hud })[id],
+    createElement: () => {
+      const children = [];
+      const element = {
+        children,
+        style: {},
+        setAttribute() {},
+        append: (...entries) => children.push(...entries),
+        remove: () => hudChildren.delete(element)
+      };
+      return element;
+    }
   };
   const { world } = playToChoice({ scene, document });
   const markers = scene.scene.getObjectByName('patch9-wave-choice');
   assert.equal(markers.children.length, 2);
   for (const portal of markers.children) {
-    const [floor, ring, sign] = portal.children;
+    const [floor, ring] = portal.children;
+    assert.equal(portal.children.length, 2);
     assert.ok(floor.position.y < ring.position.y);
-    assert.ok(0 < floor.renderOrder && floor.renderOrder < sign.renderOrder);
+    assert.ok(0 < floor.renderOrder);
     assert.equal(floor.material.depthWrite, false);
   }
-  for (let frame = 0; frame < 2; frame++) {
-    scene.shake = 0.16;
-    world.step(1 / 120);
-    assert.equal(scene.update(), 0);
-    assert.equal(damageFlash.hidden, true);
-    assert.equal(scene.scene.getObjectByName('patch9-wave-choice'), markers);
-  }
+  const [normal, high, prompt] = hudChildren;
+  assert.equal(normal.children[0].textContent, 'ノーマル');
+  assert.equal(high.children[0].textContent, 'ハイステークス');
+  assert.equal(high.children[1].textContent, `${world.souls.toLocaleString()} SOULS を賭ける`);
+  assert.equal(prompt.id, 'patch9-choice-prompt');
+  assert.equal(high.hidden, true);
+
+  scene.shake = 0.16;
+  world.step(1 / 120);
+  assert.equal(scene.update(), 0);
+  assert.equal(high.hidden, false);
+  assert.equal(high.style.left, '92.5px');
+  assert.equal(high.style.top, '120px');
+  assert.equal(damageFlash.hidden, true);
+  scene.update();
+  assert.equal(high.style.left, '102.5px');
+  signVisible = false;
+  scene.update();
+  assert.equal(high.hidden, true);
+  assert.equal(scene.scene.getObjectByName('patch9-wave-choice'), markers);
+  assert.equal(hudChildren.size, 3);
+
   walkIntoChoice(world, false);
   assert.equal(scene.scene.getObjectByName('patch9-wave-choice'), undefined);
+  assert.equal(hudChildren.size, 0);
   assert.equal(damageFlash.hidden, false);
   scene.shake = 0.13;
   assert.equal(scene.update(), 0.13);

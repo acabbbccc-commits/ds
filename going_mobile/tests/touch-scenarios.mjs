@@ -299,6 +299,46 @@ export async function scenarios(page, test) {
     }
   });
 
+  await test('parry combo covers the combat buttons with enlarged K and J touch targets', async () => {
+    const buttons = ['heavy', 'light'].map(action);
+    const covered = ['heal', 'lock', 'stance', 'parry', 'guard', 'dodge'].map(action);
+    const normal = await Promise.all(buttons.map(point));
+    const heal = await point(action('heal'));
+    await evaluate(() => {
+      const { world } = window.__ember;
+      world.setState(world.enemies[0], 'parried', 2.6, { parriedBy: world.player.id });
+    });
+    try {
+      await show('#combo-gauge');
+      for (const selector of covered) await show(selector, false);
+      const enlarged = await Promise.all(buttons.map(point));
+      const [heavy, light] = enlarged;
+      assert.ok(heavy.y < light.y);
+      assert.equal(heavy.y - heavy.height / 2, heal.y - heal.height / 2);
+      assert.equal(light.y + light.height / 2, normal[1].y + normal[1].height / 2);
+      for (const [index, selector] of buttons.entries()) {
+        const { x, y, width, height } = enlarged[index];
+        assert.ok(width > normal[index].width && height > normal[index].height);
+        const expandedPoint = { x, y: y - height / 2 + 2 };
+        assert.equal(await evaluate((selector, { x, y }) =>
+          Boolean(document.elementFromPoint(x, y)?.closest(selector)), selector, expandedPoint), true);
+      }
+    } finally {
+      await evaluate(() => {
+        const { world } = window.__ember;
+        world.comboState.finish('skipped');
+        world.setState(world.enemies[0], 'idle');
+      });
+    }
+    await show('#combo-gauge', false);
+    for (const selector of covered) await show(selector);
+    for (const [index, selector] of buttons.entries()) {
+      const { width, height } = await point(selector);
+      assert.equal(width, normal[index].width);
+      assert.equal(height, normal[index].height);
+    }
+  });
+
   await test('simultaneous movement and dodge hold produce a sprint', async () => {
     await replenish();
     await clearEvents();

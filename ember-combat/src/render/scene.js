@@ -326,8 +326,8 @@ export class Scene {
     const stage = world.enemyDrill?.mode === 'preview' ? document.getElementById('enemy-stage')?.getBoundingClientRect() : null;
     this.renderer.setScissorTest(false);
     this.renderer.setViewport(0, 0, innerWidth, innerHeight);
-    this.renderer.clear();
     if (stage?.width > 0 && stage?.height > 0) {
+      this.renderer.clear();
       this.renderer.setViewport(stage.left, innerHeight - stage.bottom, stage.width, stage.height);
       this.renderer.setScissor(stage.left, innerHeight - stage.bottom, stage.width, stage.height);
       this.renderer.setScissorTest(true);

@@ -488,6 +488,27 @@ test('target DoT death during preparation, normal strikes or the critical motion
   }
 });
 
+test('lethal DoT starts a new round only after full input success and with an eligible target nearby', () => {
+  for (const scenario of ['attack', 'critical', 'preview', 'partial', 'out of range']) {
+    const f = fixture({ continuousCombos: true });
+    if (scenario !== 'preview') f.select(scenario === 'partial' ? [true, false, true] : undefined);
+    if (scenario === 'critical') f.advance(1.55);
+    if (scenario === 'out of range') f.near.x = 10;
+    const continues = scenario === 'attack' || scenario === 'critical';
+    f.world.drainEvents();
+    f.target.hp = 0.00001;
+    f.target.poison = 1;
+    f.world.step(DT, empty, 0);
+
+    assert.equal(f.target.state, 'dead', scenario);
+    assert.equal(f.player.state, 'idle', scenario);
+    assert.equal(f.combo.session?.target.id, continues ? f.near.id : undefined, scenario);
+    const events = f.world.drainEvents();
+    assert.equal(events.filter(event => event.type === 'comboStreak').length, continues ? 1 : 0, scenario);
+    if (continues) assert.equal(f.combo.session.sequence.length, 4, scenario);
+  }
+});
+
 
 test('parry gauge forecasts the next attack during post-combo invulnerability without removing protection', () => {
   const f=fixture();

@@ -533,6 +533,23 @@ function planEffects(chart, perfect) {
   };
 }
 
+function nextChartPart({ chart, patch8, strike: currentStrike, finalCritical }) {
+  if (finalCritical) return null;
+  let strike = 0;
+  for (const [stage, effects] of chart.stageEffects.entries()) {
+    if (!patch8) {
+      if (effects.length && stage >= (chart.activeNote?.stage ?? 0) &&
+        !chart.notes.some(note => note.stage === stage && note.result === false)) return { stage, effects };
+      continue;
+    }
+    if (!chart.results[stage]) continue;
+    const activations = patch8.stages[strike++];
+    if (strike >= currentStrike && activations.some(({ effect }) => effect.trigger === 'after' ||
+      effect.trigger === 'hit' && !patch8.contacted.has(strike))) return { stage, effects };
+  }
+  return null;
+}
+
 function makeLootModel(item) {
   const fire = item.element === 'fire';
   const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.38), new THREE.MeshStandardMaterial({
@@ -586,6 +603,21 @@ export function installPatch8(context, options = {}) {
     if ((!options.grantStarterParts && !inTraining) || inventory.hasEquippedParts) return inventory.parts(round);
     return demoParts[round] ??= STARTER_SETS[round].map(part =>
       inventory.effectOf(part) ? inventory.preparePart(part) : null);
+  }
+
+  function battleParts(round) {
+    const summoner = isSummoner();
+    return partsForCombo(round, training()).map(part => !summoner && inventory.effectOf(part)?.summonerOnly ? null : part);
+  }
+
+  const waveLoadouts = () => world.waveMode ? waveSynergy?.loadouts : null;
+
+  function upcomingPart() {
+    const { session } = combo;
+    if (session) return session.chart ? nextChartPart(session) : null;
+    const parts = waveLoadouts()?.[0] ?? battleParts(0);
+    const stage = parts.findIndex(Boolean);
+    return stage < 0 ? null : { stage, effects: inventory.effectsOf(parts[stage]) };
   }
 
   function waveSynergyOptions() {
@@ -796,7 +828,7 @@ export function installPatch8(context, options = {}) {
     } else {
       const previous = elementalKill;
       elementalKill = { target: enemy, element: 'poison' };
-      try { world.kill(enemy, true); } finally { elementalKill = previous; }
+      try { world.kill(enemy, true, { damageOverTime: true }); } finally { elementalKill = previous; }
     }
   }
 
@@ -1100,10 +1132,7 @@ export function installPatch8(context, options = {}) {
   layer(combo, 'begin', next => function(target, segments, continuation) {
     if (!inventory.enabled) return next.call(this, target, segments);
     const round = continuation?.round ?? 0;
-    const summoner = isSummoner();
-    const testLoadouts = world.waveMode ? waveSynergy?.loadouts : null;
-    const loadouts = continuation?.loadouts ?? testLoadouts ?? STARTER_SETS.map((_, index) => partsForCombo(index, training())
-      .map(part => !summoner && inventory.effectOf(part)?.summonerOnly ? null : part));
+    const loadouts = continuation?.loadouts ?? waveLoadouts() ?? STARTER_SETS.map((_, index) => battleParts(index));
     const chart = chartFor(loadouts[round], inventory.effectsOf);
     const sequence = chart.notes.filter(note => note.section === 0).map(note => note.button);
     this.session = {
@@ -1187,9 +1216,9 @@ export function installPatch8(context, options = {}) {
     return next.call(this, player);
   });
 
-  layer(combo, 'finish', next => function(reason = 'complete') {
+  layer(combo, 'finish', next => function(reason = 'complete', ...args) {
     const { session } = this;
-    if (!session?.chart) return next.call(this, reason);
+    if (!session?.chart) return next.call(this, reason, ...args);
     if (reason !== 'complete') {
       for (let index = shots.length - 1; index >= 0; index--) {
         if (shots[index].session === session) removeShot(index);
@@ -1202,7 +1231,7 @@ export function installPatch8(context, options = {}) {
     const previous = finishingSession;
     finishingSession = session;
     let result;
-    try { result = next.call(this, reason); } finally { finishingSession = previous; }
+    try { result = next.call(this, reason, ...args); } finally { finishingSession = previous; }
     for (const guard of guards) {
       if (guard.session === session) {
         guard.expires = time + guard.duration;
@@ -1388,7 +1417,8 @@ export function installPatch8(context, options = {}) {
           buffs.push(buff.hits === null ? `${name} ${Math.ceil(buff.expires - time)}秒` : `${name} ×${buff.hits}`);
         }
       }
-      view.drawBattle(show ? poison : null, show ? marks : null, this.enemyEls, buffs, show ? effectNotices : []);
+      const nextPart = show && combo.enabled && world.player.hp > 0 ? upcomingPart() : null;
+      view.drawBattle(show ? poison : null, show ? marks : null, this.enemyEls, buffs, show ? effectNotices : [], nextPart);
     }
     return result;
   });
@@ -1536,6 +1566,19 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
     #patch8-effect{position:absolute;z-index:4;left:50%;bottom:calc(50% + 138px);transform:translateX(-50%);width:max-content;max-width:min(420px,90vw);padding:6px 10px;background:#181022eb;color:#f4e8ff;border:1px solid #9c72cd;border-radius:4px;text-align:center;pointer-events:none}
     #patch8-effect strong,#patch8-effect small{display:block}
     #patch8-effect small{margin-top:2px;color:#dfc5ff;font-size:12px}
+    #patch8-next-part{
+      position:absolute;left:clamp(12px,3vw,36px);top:max(148px,25vh);width:min(280px,29vw);
+      padding:8px 11px;border:1px solid #9c72cd80;border-left:3px solid #b888ed;border-radius:4px;
+      background:#181022eb;color:#f4e8ff;font:12px/1.45 sans-serif;overflow-wrap:anywhere;
+    }
+    #patch8-next-part small,#patch8-next-part strong{display:block}
+    #patch8-next-part small{color:#dbc4fa}
+    #patch8-next-part strong{margin:2px 0 4px;font-size:14px}
+    #patch8-next-part div{white-space:pre-line}
+    @media(max-width:600px){
+      #patch8-next-part{top:148px;width:min(212px,52vw);padding:6px 8px;font-size:11px}
+      #patch8-next-part strong{font-size:12px}
+    }
     .patch8-enemy-status{position:absolute;bottom:21px;left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:3px;width:max-content;max-width:142px;pointer-events:none}
     .patch8-marks{display:flex;flex-wrap:wrap;justify-content:center;gap:3px}
     .patch8-mark,.patch8-poison{display:inline-flex;align-items:center;gap:3px;padding:2px 5px;border:1px solid var(--patch8-status-color);border-radius:4px;background:#121117f5;color:var(--patch8-status-color);font:bold 11px/1.15 sans-serif;letter-spacing:0;white-space:nowrap;box-shadow:0 1px 3px #000c}
@@ -1558,6 +1601,14 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
   const effectDescription = doc.createElement('small');
   effectNotice.append(effectNames, effectDescription);
   hud.append(effectNotice);
+  const nextPart = doc.createElement('section');
+  nextPart.id = 'patch8-next-part';
+  nextPart.hidden = true;
+  const nextPartLabel = doc.createElement('small');
+  const nextPartName = doc.createElement('strong');
+  const nextPartDescription = doc.createElement('div');
+  nextPart.append(nextPartLabel, nextPartName, nextPartDescription);
+  hud.append(nextPart);
   const trialGauge = createComboGauge(doc, context.input, dialog.querySelector('#patch8-practice'));
   const panel = dialog.querySelector('#patch8-loadout');
   const setSelect = dialog.querySelector('#patch8-round');
@@ -1668,6 +1719,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
   function clearStatus() {
     buffs.hidden = true;
     effectNotice.hidden = true;
+    nextPart.hidden = true;
     for (const { element } of enemyStatuses.values()) element.remove();
     enemyStatuses.clear();
   }
@@ -1812,7 +1864,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
       trialTime = current;
       trialGauge.update({ chart: trial }, null, true);
     },
-    drawBattle(poison, marks, enemyEls, activeBuffs, effects) {
+    drawBattle(poison, marks, enemyEls, activeBuffs, effects, upcoming) {
       buffs.hidden = activeBuffs.length === 0;
       buffs.textContent = activeBuffs.join(' · ');
       effectNotice.hidden = effects.length === 0;
@@ -1823,6 +1875,16 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
         if (effectNames.textContent !== title) effectNames.textContent = title;
         if (effectDescription.textContent !== description) effectDescription.textContent = description;
       }
+      nextPart.hidden = !upcoming;
+      if (upcoming) {
+        const { stage, effects } = upcoming;
+        const label = `次のコンボパーツ · 第${stage + 1}段`;
+        const name = formatEffectNames(effects);
+        const description = effects.map(effect => formatEffectDescription(effect, effects.length)).join('\n');
+        if (nextPartLabel.textContent !== label) nextPartLabel.textContent = label;
+        if (nextPartName.textContent !== name) nextPartName.textContent = name;
+        if (nextPartDescription.textContent !== description) nextPartDescription.textContent = description;
+      }
       drawEnemyStatuses(poison, marks, enemyEls);
     },
     dispose() {
@@ -1830,7 +1892,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
       clearStatus();
       synergyMenu?.dispose();
       waveDrops?.remove();
-      for (const node of [button, dialog, buffs, effectNotice, style]) node.remove();
+      for (const node of [button, dialog, buffs, effectNotice, nextPart, style]) node.remove();
     }
   };
 }

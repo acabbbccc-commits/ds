@@ -309,13 +309,15 @@ export class ComboState {
     enemy.time = VICTIM_FALL_TIME;
   }
 
-  finish(reason = 'complete') {
+  finish(reason = 'complete', { damageOverTime = false } = {}) {
     const { session, world } = this;
     if (!session) return;
     const { player, target } = session;
     const complete = reason === 'complete' && session.hits > 0 && player.hp > 0;
+    const canContinue = complete ||
+      reason === 'targetDied' && damageOverTime && session.phase === 'executing' && player.hp > 0;
     if (complete) this.grantRecovery(player);
-    this.transitioning = complete;
+    this.transitioning = canContinue;
     this.session = null;
     try {
       if (player.state === 'attack' && player.data.comboExecution ||
@@ -334,7 +336,7 @@ export class ComboState {
           world.kill(enemy, true);
         }
       }
-      if (complete) this.continueAfter(session);
+      if (canContinue) this.continueAfter(session);
     } finally {
       this.transitioning = false;
     }
