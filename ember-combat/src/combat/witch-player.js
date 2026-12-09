@@ -48,7 +48,7 @@ export function createWitchPlayer(context) {
     projectiles = []; cast = null; previous.clear(); pendingKeys.clear(); pendingParry = false;
   };
   const captureKey = event => {
-    if (!active() || context.mode !== 'play' || /INPUT|SELECT|TEXTAREA/.test(event.target?.tagName) || event.repeat) return;
+    if (!active() || context.mode !== 'play' || context.patch8_5?.isInputActive() || /INPUT|SELECT|TEXTAREA/.test(event.target?.tagName) || event.repeat) return;
     if (event.code === 'KeyR') pendingParry = true;
     const binding = bindings.find(b => b.key === event.code);
     if (binding) { event.preventDefault(); pendingKeys.add(binding.id); }

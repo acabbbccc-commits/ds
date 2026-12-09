@@ -356,7 +356,7 @@ button:disabled {
   }
 }
 
-.parry-gauge-setting {
+.title-gauge-setting {
   border: 0;
   padding: 0;
   margin: 24px 0 -13px;
@@ -370,14 +370,14 @@ button:disabled {
   letter-spacing: .6px;
 }
 
-.parry-gauge-setting legend {
+.title-gauge-setting legend {
   float: left;
   padding: 0;
   margin-right: 6px;
   line-height: 24px;
 }
 
-.parry-gauge-setting label {
+.title-gauge-setting label {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -387,7 +387,7 @@ button:disabled {
   letter-spacing: 1px;
 }
 
-.parry-gauge-setting input {
+.title-gauge-setting input {
   accent-color: #edaf63;
   margin: 0;
   width: 14px;
@@ -395,12 +395,12 @@ button:disabled {
   cursor: pointer;
 }
 
-.parry-gauge-setting input:focus-visible {
+.title-gauge-setting input:focus-visible {
   outline: 2px solid #e7b77f;
   outline-offset: 4px;
 }
 
-.parry-gauge-setting p {
+.title-gauge-setting p {
   flex-basis: 100%;
   margin: -14px 0 0;
   font-size: 8px;
@@ -522,15 +522,15 @@ button:disabled {
 }
 
 @media(max-width:600px) {
-  .parry-gauge-setting {
+  .title-gauge-setting {
     width: 290px;
     max-width: 100%;
     gap: 16px;
   }
-  .parry-gauge-setting label {
+  .title-gauge-setting label {
     min-height: 32px;
   }
-  .parry-gauge-setting p {
+  .title-gauge-setting p {
     font-size: 7px;
   }
   #parry-gauge {
@@ -582,7 +582,7 @@ button:disabled {
   #title-screen .hero-buttons,#title-screen .test-mode-button {
     width: min(290px,100%);
   }
-  #title-screen .parry-gauge-setting {
+  #title-screen .title-gauge-setting {
     width: 100%;
   }
 }
@@ -796,6 +796,48 @@ h1 {
 .hero-buttons {
   margin-top: 36px;
   width: 335px;
+}
+
+.enemy-multipliers {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 12px 0;
+  padding: 5px 12px 9px;
+  border: 1px solid #d8dfcb33;
+  background: #151e18e0;
+  color: #e1e6d3;
+  font-size: 12px;
+}
+
+.enemy-multipliers legend {
+  padding: 0 5px;
+  color: #e6b581;
+}
+
+.enemy-multipliers div {
+  display: grid;
+  grid-template-columns: 3.5em minmax(0, 1fr) 4em;
+  align-items: center;
+  gap: 8px;
+}
+
+.enemy-multipliers input {
+  width: 100%;
+  min-height: 22px;
+  margin: 0;
+  accent-color: #dbaa77;
+  cursor: pointer;
+}
+
+.enemy-multipliers input:focus-visible {
+  outline: 2px solid #dbaa77;
+  outline-offset: 2px;
+}
+
+.enemy-multipliers output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .primary {

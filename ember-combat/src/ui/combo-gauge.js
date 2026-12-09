@@ -82,7 +82,7 @@ export function createComboGauge(doc, input = null, practiceMount = null) {
   const status = element('small', { class: 'combo-status' });
   if (!practiceMount) status.id = 'combo-status';
   status.hidden = true;
-  const hint = element('div', { class: 'combo-hint' }, '上から時計回り · R1 / J・R2 / K · 移動・見送り可');
+  const hint = element('div', { class: 'combo-hint' });
   copy.append(title, finisherKey, detail, status, time);
   gauge.append(svg, copy, hint);
   const readout = !practiceMount && element('aside', { class: 'combo-damage-readout' });
@@ -131,7 +131,7 @@ export function createComboGauge(doc, input = null, practiceMount = null) {
     const layout = session.phase === 'layout';
     const executing = session.phase === 'executing';
 
-    drawOuter(elapsed / previewSeconds);
+    drawOuter(previewSeconds ? elapsed / previewSeconds : 1);
     playhead.setAttribute('visibility', !layout && !ended && !preview ? 'visible' : 'hidden');
     playhead.setAttribute('d', line(76, 113, inputElapsed / inputSeconds));
     for (const [index, press] of chart.presses.entries()) {
@@ -169,7 +169,7 @@ export function createComboGauge(doc, input = null, practiceMount = null) {
     status.hidden = true;
     copy.setAttribute('class', 'combo-copy rhythm');
     hint.hidden = executing;
-    hint.textContent = '上から時計回り · 表示どおりに入力 · 移動・見送り可';
+    hint.textContent = practiceMount ? '上から時計回り · 表示どおりに入力' : '上から時計回り · コンボ入力中は戦闘停止';
     if (ended) {
       title.textContent = executing ? '連撃コンボ' : '試奏結果';
       detail.textContent = `${chart.results.filter(Boolean).length} / ${effects.length} 段成功`;
@@ -206,6 +206,7 @@ export function createComboGauge(doc, input = null, practiceMount = null) {
       const count = session.sequence.length;
       const gamepad = input?.pad?.connected === true;
       const buttonLabel = button => comboButtonLabel(button, gamepad);
+      const { previewSeconds } = session;
       const segmentSeconds = session.segmentSeconds || config.segmentSeconds;
       if (rhythmChart || segments.length !== count) {
         rhythmChart = null;
@@ -219,16 +220,16 @@ export function createComboGauge(doc, input = null, practiceMount = null) {
       finisherKey.textContent = buttonLabel('light');
       copy.setAttribute('class', `combo-copy${finisher ? ' finisher' : ''}`);
       hint.hidden = session.phase === 'executing';
-      hint.textContent = gamepad ? '上から時計回り · R1・R2 · 移動・見送り可' : '上から時計回り · J・Kキー · 移動・見送り可';
-      const remaining = preview ? config.previewSeconds - session.elapsed : selecting ?
-        config.previewSeconds + (session.index + 1) * segmentSeconds - session.elapsed :
-        config.previewSeconds + count * segmentSeconds + config.finisherSeconds - session.elapsed;
-      const progress = preview ? session.elapsed / config.previewSeconds : 1;
+      hint.textContent = gamepad ? '上から時計回り · R1・R2' : '上から時計回り · J・Kキー';
+      const remaining = preview ? previewSeconds - session.elapsed : selecting ?
+        previewSeconds + (session.index + 1) * segmentSeconds - session.elapsed :
+        previewSeconds + count * segmentSeconds + config.finisherSeconds - session.elapsed;
+      const progress = preview ? session.elapsed / previewSeconds : 1;
       drawOuter(progress);
       for (let i = 0; i < segments.length; i++) {
         const result = session.results[i];
         const state = result === true ? 'success' : result === false ? 'failed' : selecting && session.index === i ? 'active' : '';
-        const consumed = Math.max(0, Math.min(1, (session.elapsed - config.previewSeconds - i * segmentSeconds) / segmentSeconds));
+        const consumed = Math.max(0, Math.min(1, (session.elapsed - previewSeconds - i * segmentSeconds) / segmentSeconds));
         const color = session.sequence[i] === 'light' ? 'r1' : 'r2';
         segments[i].text.setAttribute('class', `combo-button ${color}`);
         segments[i].ticks.forEach((tick, j) => tick.setAttribute('class', `combo-segment ${color} ${state}${j / 32 < consumed ? ' elapsed' : ''}`));

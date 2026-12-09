@@ -4,37 +4,41 @@ import { clamp, distance, facing, forward } from './src/core/math.js';
 import { installMethodLayer } from './src/core/method-layers.js';
 
 const CHOICE_AFTER_WAVE = 3;
-const RADIUS = 0.95;
-const PORTAL_SPACING = 1.75;
+const PORTAL_RADIUS = 0.95;
+const PORTAL_SIDE_OFFSET = 1.75;
+const PORTAL_FORWARD_OFFSET = 4;
 const HEALTH_MULTIPLIER = 3;
 const ATTACK_MULTIPLIER = 2;
 const PAYOUT_MULTIPLIER = 2;
-const OPTIONS = [
+const DIFFICULTY_OPTIONS = [
   { id: 'normal', label: 'ノーマル', color: '#a6e7df' },
   { id: 'high', label: 'ハイステークス', color: '#ffc174' }
 ];
 
-function placeChoices(world, yaw) {
+function positionDifficultyPortals(world, yaw) {
   const player = world.player;
-  const center = { x: 0, z: 0 };
+  const arenaCenter = { x: 0, z: 0 };
   let direction = forward(yaw ?? player.angle);
-  const limit = ARENA_HALF_EXTENT - RADIUS;
-  const centerInDirection = () => ({ x: player.x + direction.x * 4, z: player.z + direction.z * 4 });
-  let position = centerInDirection();
-  if (Math.abs(position.x) > limit || Math.abs(position.z) > limit) {
-    direction = forward(facing(player, center));
-    position = centerInDirection();
+  const portalCenterLimit = ARENA_HALF_EXTENT - PORTAL_RADIUS;
+  const projectRowCenter = () => ({
+    x: player.x + direction.x * PORTAL_FORWARD_OFFSET,
+    z: player.z + direction.z * PORTAL_FORWARD_OFFSET
+  });
+  let rowCenter = projectRowCenter();
+  if (Math.abs(rowCenter.x) > portalCenterLimit || Math.abs(rowCenter.z) > portalCenterLimit) {
+    direction = forward(facing(player, arenaCenter));
+    rowCenter = projectRowCenter();
   }
-  const side = { x: -direction.z * PORTAL_SPACING, z: direction.x * PORTAL_SPACING };
-  const xLimit = limit - Math.abs(side.x);
-  const zLimit = limit - Math.abs(side.z);
-  const x = clamp(position.x, -xLimit, xLimit);
-  const z = clamp(position.z, -zLimit, zLimit);
-  return OPTIONS.map((option, index) => {
-    const sign = index === 0 ? -1 : 1;
-    const px = x + side.x * sign;
-    const pz = z + side.z * sign;
-    return { ...option, x: px, y: world.ground(px, pz), z: pz };
+  const sideOffset = { x: -direction.z * PORTAL_SIDE_OFFSET, z: direction.x * PORTAL_SIDE_OFFSET };
+  const xLimit = portalCenterLimit - Math.abs(sideOffset.x);
+  const zLimit = portalCenterLimit - Math.abs(sideOffset.z);
+  const rowX = clamp(rowCenter.x, -xLimit, xLimit);
+  const rowZ = clamp(rowCenter.z, -zLimit, zLimit);
+  return DIFFICULTY_OPTIONS.map((option, index) => {
+    const side = index === 0 ? -1 : 1;
+    const portalX = rowX + sideOffset.x * side;
+    const portalZ = rowZ + sideOffset.z * side;
+    return { ...option, x: portalX, y: world.ground(portalX, portalZ), z: portalZ };
   });
 }
 
@@ -51,7 +55,7 @@ function createSign(doc, choice, wager) {
   return sign;
 }
 
-function showChoices(scene, doc, choices, wager) {
+function showDifficultyPortals(scene, doc, choices, wager) {
   const hud = doc?.getElementById('hud');
   if (!scene?.scene || !hud) return null;
   const root = new THREE.Group();
@@ -61,11 +65,11 @@ function showChoices(scene, doc, choices, wager) {
     portal.name = `patch9-${choice.id}`;
     portal.position.set(choice.x, choice.y, choice.z);
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(RADIUS - 0.1, RADIUS, 48),
+      new THREE.RingGeometry(PORTAL_RADIUS - 0.1, PORTAL_RADIUS, 48),
       new THREE.MeshBasicMaterial({ color: choice.color, toneMapped: false })
     );
     const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(RADIUS - 0.1, 48),
+      new THREE.CircleGeometry(PORTAL_RADIUS - 0.1, 48),
       new THREE.MeshBasicMaterial({ color: choice.color, transparent: true, opacity: 0.22, depthWrite: false })
     );
     ring.rotation.x = floor.rotation.x = -Math.PI / 2;
@@ -120,68 +124,70 @@ function showChoices(scene, doc, choices, wager) {
 export function installPatch9(context) {
   if (context.patch9) return context.patch9;
   const { world, scene, document: doc = globalThis.document } = context;
-  let startingSouls = world.totalSouls;
-  let choices = null;
-  let choiceDisplay = null;
-  let selected = null;
+  let totalSoulsAtRunStart = world.totalSouls;
+  let difficultyPortals = null;
+  let difficultyDisplay = null;
+  let selectedDifficulty = null;
   let wager = 0;
-  const strengthened = new Set();
-  const inWaveRun = () => world.waveMode && !world.bossMode;
-  const clearChoices = () => {
-    choiceDisplay?.dispose();
-    choiceDisplay = null;
-    choices = null;
+  const highStakesEnemyIds = new Set();
+  const isRegularWaveRun = () => world.waveMode && !world.bossMode;
+  const clearDifficultyPortals = () => {
+    difficultyDisplay?.dispose();
+    difficultyDisplay = null;
+    difficultyPortals = null;
   };
 
   if (scene?.update) {
     installMethodLayer(scene, 'update', next => function (...args) {
-      if (choices) this.shake = 0;
+      if (difficultyPortals) this.shake = 0;
       const result = next.apply(this, args);
-      choiceDisplay?.update();
+      difficultyDisplay?.update();
       return result;
     });
   }
 
   installMethodLayer(world, 'reset', next => function (...args) {
-    clearChoices();
-    selected = null;
+    clearDifficultyPortals();
+    selectedDifficulty = null;
     wager = 0;
-    strengthened.clear();
+    highStakesEnemyIds.clear();
     const result = next.apply(this, args);
-    startingSouls = this.totalSouls;
+    totalSoulsAtRunStart = this.totalSouls;
     return result;
   });
 
-  installMethodLayer(world, 'spawnWave', next => function (...args) {
-    if (inWaveRun() && !this.finished && this.wavePending && this.wave === CHOICE_AFTER_WAVE && !selected) {
-      if (!choices) {
+  installMethodLayer(world, 'spawnWave', next => function (healthMultiplier = 1) {
+    if (isRegularWaveRun() && !this.finished && this.wavePending && this.wave === CHOICE_AFTER_WAVE && !selectedDifficulty) {
+      if (!difficultyPortals) {
         this.projectiles.length = 0;
-        wager = Math.max(0, Math.min(this.souls, this.totalSouls - startingSouls));
-        choices = placeChoices(this, scene?.yaw);
-        choiceDisplay = showChoices(scene, doc, choices, wager);
+        wager = Math.max(0, Math.min(this.souls, this.totalSouls - totalSoulsAtRunStart));
+        difficultyPortals = positionDifficultyPortals(this, scene?.yaw);
+        difficultyDisplay = showDifficultyPortals(scene, doc, difficultyPortals, wager);
       }
       return;
     }
-    const firstNewEnemy = this.enemies.length;
-    const result = next.apply(this, args);
-    if (selected === 'high' && inWaveRun()) {
-      for (const enemy of this.enemies.slice(firstNewEnemy)) {
-        enemy.hp = enemy.maxHp = Math.round(enemy.maxHp * HEALTH_MULTIPLIER);
-        strengthened.add(enemy.id);
+    const firstNewEnemyIndex = this.enemies.length;
+    const highStakes = selectedDifficulty === 'high' && isRegularWaveRun();
+    const result = next.call(this, highStakes ? healthMultiplier * HEALTH_MULTIPLIER : healthMultiplier);
+    if (highStakes) {
+      for (const enemy of this.enemies.slice(firstNewEnemyIndex)) {
+        highStakesEnemyIds.add(enemy.id);
       }
     }
     return result;
   });
 
   installMethodLayer(world, 'step', next => function (...args) {
-    const wasChoosing = Boolean(choices);
+    const portalsWereAvailable = Boolean(difficultyPortals);
     const result = next.apply(this, args);
-    if (!result || !wasChoosing || !choices || this.finished || this.player.hp <= 0) return result;
-    const choice = choices.find(point => distance(point, this.player) <= RADIUS && Math.abs(this.player.y - point.y) < 0.75);
-    if (!choice) return result;
-    selected = choice.id;
-    clearChoices();
-    if (selected === 'high' && wager) {
+    if (!result || !portalsWereAvailable || !difficultyPortals || this.finished || this.player.hp <= 0) return result;
+    const enteredPortal = difficultyPortals.find(candidatePortal =>
+      distance(candidatePortal, this.player) <= PORTAL_RADIUS && Math.abs(this.player.y - candidatePortal.y) < 0.75
+    );
+    if (!enteredPortal) return result;
+    selectedDifficulty = enteredPortal.id;
+    clearDifficultyPortals();
+    if (selectedDifficulty === 'high' && wager) {
       this.souls -= wager;
       if (this.progression) {
         this.progression.data.souls -= wager;
@@ -195,25 +201,25 @@ export function installPatch9(context) {
   });
 
   installMethodLayer(world, 'resolveHit', next => function (attacker, target, data, ...args) {
-    const attack = target.player && strengthened.has(attacker.id) ? { ...data, ar: data.ar * ATTACK_MULTIPLIER } : data;
+    const attack = target.player && highStakesEnemyIds.has(attacker.id) ? { ...data, ar: data.ar * ATTACK_MULTIPLIER } : data;
     return next.call(this, attacker, target, attack, ...args);
   });
 
   installMethodLayer(world, 'kill', next => function (actor, ...args) {
     const result = next.call(this, actor, ...args);
     if (this.finished) {
-      if (selected === 'high' && wager && this.outcome === 'victory') {
+      if (selectedDifficulty === 'high' && wager && this.outcome === 'victory') {
         const payout = wager * PAYOUT_MULTIPLIER;
         this.souls += payout;
         this.progression?.earn(payout);
       }
       wager = 0;
-      clearChoices();
+      clearDifficultyPortals();
     }
     return result;
   });
 
   return context.patch9 = {
-    get choosing() { return choices !== null; }
+    get choosing() { return difficultyPortals !== null; }
   };
 }

@@ -38,9 +38,14 @@ export function statusDamageScale(type, region, isFinalBoss = false) {
   return (REGION_HP[type]?.[region] || ENEMY_HP[type]) / (REFERENCE_REGION_HP[type]?.[region] || REFERENCE_ENEMY_HP[type]);
 }
 
+export function normalizeEnemyMultiplier(value) {
+  return Number.isFinite(value) ? Math.min(10, Math.max(0.1, value)) : 1;
+}
+
 export function incomingAttackPower(attacker, ar, critical = false) {
   const power = Number.isFinite(ar) ? Math.max(0, ar) : 0;
-  return !attacker.player || attacker.witchPlayer && !critical ? power * REFERENCE_ATTACK_SCALE : power;
+  if (!attacker.player) return power * REFERENCE_ATTACK_SCALE * (attacker.enemyAttackMultiplier ?? 1);
+  return attacker.witchPlayer && !critical ? power * REFERENCE_ATTACK_SCALE : power;
 }
 
 export function positiveDamage(amount) {

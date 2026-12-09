@@ -11,7 +11,7 @@ export function installTest1Patch(context, target = globalThis, now = () => perf
   const onKeyDown = event => {
     const { world } = context;
     const editable = event.target?.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName);
-    if (context.mode !== 'play' || !world.waveMode || world.finished || world.player.hp <= 0 || editable || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) {
+    if (context.mode !== 'play' || !world.waveMode || world.finished || world.player.hp <= 0 || context.patch8_5?.isInputActive() || editable || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) {
       reset();
       return;
     }

@@ -1,8 +1,9 @@
-import { PLAYER_BALANCE, REFERENCE_WEAPON_AR, incomingAttackPower, positiveDamage } from '../data/combat-balance.js';
+import { PLAYER_BALANCE, REFERENCE_WEAPON_AR, incomingAttackPower, normalizeEnemyMultiplier, positiveDamage } from '../data/combat-balance.js';
 import { RangedParryState } from './ranged-parry.js';
 import { STAMINA_MULTIPLIER } from '../data/ranged-parry.js';
 import { RiposteState } from './riposte.js';
 import { ComboState } from './combo.js';
+import { BattleDamage } from './battle-damage.js';
 import { CRITICAL_DURATION_SECONDS, CRITICAL_VICTIM_SECONDS } from '../data/critical.js';
 import {
   actor,
@@ -94,8 +95,22 @@ export class CombatWorld {
   createEnemyActor(type, x, z, options) {
     return actor(type, x, z, options);
   }
+  createEncounterEnemy(type, x, z, { knightRegion, healthMultiplier = 1, ...options }) {
+    const enemy = this.createEnemyActor(type, x, z, options);
+    applyKnightRegion(enemy, knightRegion);
+    if (enemy.faction !== 'player') {
+      const hpMultiplier = normalizeEnemyMultiplier(this.options.enemyHpMultiplier);
+      if (healthMultiplier !== 1 || hpMultiplier !== 1) {
+        enemy.maxHp = Math.max(1, Math.round(enemy.maxHp * healthMultiplier * hpMultiplier));
+        enemy.hp = Math.round(enemy.hp * healthMultiplier * hpMultiplier);
+      }
+      enemy.enemyAttackMultiplier = normalizeEnemyMultiplier(this.options.enemyAttackMultiplier);
+    }
+    return enemy;
+  }
   resetDefault(options = this.options) {
     this.comboState.reset();
+    this.battleDamage = new BattleDamage(this);
     this.attackHolds = {};
     this.equipmentFault = null;
     this.pendingWeaponSwitches = 0;
@@ -127,11 +142,8 @@ export class CombatWorld {
     const enemyTypes = encounterEnemyTypes(options);
     this.enemies = enemyTypes.map((type, index) => {
       const {x, z, brain} = encounterSpawnPosition(index, enemyTypes.length);
-      return this.createEnemyActor(type, x, z, { brain });
+      return this.createEncounterEnemy(type, x, z, { brain, knightRegion: options.knightRegion });
     });
-    for (const enemy of this.enemies) {
-      applyKnightRegion(enemy, options.knightRegion);
-    }
     this.flasks = 5;
     this.timeScale = 1;
     this.message = '';
@@ -154,11 +166,12 @@ export class CombatWorld {
       this.spawnWave();
     }
   }
-  spawnWave() {
+  spawnWave(healthMultiplier = 1) {
     if (this.finished || this.wave >= WAVE_COUNTS.length) {
       return;
     }
     const types = waveEnemyTypes(this.waveDifficulty, this.waveStage, this.wave++);
+    this.battleDamage.startWave();
     const count = types.length;
     const towardCenter = Math.atan2(-this.player.x, -this.player.z);
     for (let i = 0; i < count; i++) {
@@ -166,15 +179,16 @@ export class CombatWorld {
       const angle = towardCenter + (i - (count - 1) / 2) * Math.min(0.65, Math.PI / Math.max(1, count - 1));
       const x = clamp(this.player.x + Math.sin(angle) * 5, -6, 10.5);
       const z = clamp(this.player.z + Math.cos(angle) * 5, -10.5, 10.5);
-      const enemy = this.createEnemyActor(type, x, z, {
+      const enemy = this.createEncounterEnemy(type, x, z, {
         y: this.ground(x, z),
         angle: facing({
           x,
           z
         }, this.player),
-        brain: 0.9 + i * 0.7
+        brain: 0.9 + i * 0.7,
+        knightRegion: WAVE_REGIONS[type],
+        healthMultiplier
       });
-      applyKnightRegion(enemy, WAVE_REGIONS[type]);
       this.enemies.push(enemy);
     }
     this.wavePending = false;
@@ -1192,6 +1206,7 @@ export class CombatWorld {
       target.regenDelay = target.player ? PLAYER.regenDelay : 0.65;
       if (target.player) this.staminaState.recovering = false;
       const chipDamage = Math.max(0, Math.round(power * (1 - shield.cut)));
+      this.battleDamage.record(attacker, target, chipDamage, data.damageReportSource ?? 'ガード削り');
       target.hp = Math.max(0, target.hp - chipDamage);
       const knockbackDirection = forward(attacker.angle);
       const slide = 0.35 * (1 - shield.stability / 100);
@@ -1234,7 +1249,13 @@ export class CombatWorld {
     if (attacker.buff === 'lightning' || attacker.buff === 'magic') {
       amount += PLAYER_BALANCE.elementalBonus;
     }
-    amount = this.modifyDirectDamage(attacker, target, positiveDamage(amount));
+    const combo = critical && this.isComboExecution(attacker, target) ? this.comboState.session : null;
+    const bonuses = [];
+    amount = this.modifyDirectDamage(attacker, target, positiveDamage(amount), bonuses);
+    const source = data.damageReportSource ?? (attacker.faction === 'player' && !attacker.player ? '召喚・味方の攻撃' :
+      combo ? (combo.finalCritical ? 'コンボ致命' : 'コンボ基本攻撃') : critical ? '致命攻撃' :
+        data.kind === 'magic' ? '魔法攻撃' : '通常攻撃');
+    this.battleDamage.record(attacker, target, amount, source, bonuses);
     target.hp = Math.max(0, target.hp - amount);
     target.poise -= data.poise;
     target.poiseTimer = 4;
@@ -1260,7 +1281,9 @@ export class CombatWorld {
     target.bleed += data.bleed || 0;
     if (target.bleed >= 100) {
       target.bleed = 0;
-      target.hp = Math.max(0, target.hp - Math.round(target.maxHp * 0.3));
+      const damage = Math.round(target.maxHp * 0.3);
+      this.battleDamage.record(attacker, target, damage, '出血');
+      target.hp = Math.max(0, target.hp - damage);
       this.emit('bleed', target);
     }
     if (attacker.statusAttack) {
@@ -1275,7 +1298,6 @@ export class CombatWorld {
     if (attacker.buff && attacker.buff !== 'none') {
       this.emit('element', target, { element: attacker.buff, sourceType: attacker.type, visualOnly: !attacker.player });
     }
-    const combo = critical && this.isComboExecution(attacker, target) ? this.comboState.session : null;
     this.emit('hit', target, {
       damage: amount,
       critical,
@@ -1326,6 +1348,12 @@ export class CombatWorld {
         }
       }
       if (this.live().length === 0 && !this.finished) {
+        if (this.waveMode && !this.bossMode) {
+          const report = this.battleDamage.clearWave();
+          if (report) this.emit('waveCleared', this.player, {
+            wave: this.wave, difficulty: this.waveDifficulty, stage: this.waveStage, report
+          });
+        }
         if (this.waveMode && this.wave < WAVE_COUNTS.length) {
           this.wavePending = true;
         } else {

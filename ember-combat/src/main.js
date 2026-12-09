@@ -7,6 +7,7 @@ import {
   equipmentDiagnostics
 } from './ui/equipment-diagnostics.js';
 import { SHIELDS } from './data/weapons.js';
+import { normalizeEnemyMultiplier } from './data/combat-balance.js';
 import { WAVE_DIFFICULTIES, waveLabel } from './data/waves.js';
 import './style.css';
 import { Input } from './core/input.js';
@@ -21,6 +22,7 @@ import { MOVES } from './data/moves.js';
 import { Scene } from './render/scene.js';
 import { Sound } from './audio/sound.js';
 import { HUD } from './ui/hud.js';
+import { createBattleDamageReport } from './ui/battle-damage-report.js';
 import {
   WEAPONS,
   rollClass
@@ -31,6 +33,7 @@ import { BlackKnightTest } from './ui/black-knight-test.js';
 import { KnightPreview } from './ui/knight-preview.js';
 import { confirmTitle } from './ui/title-input.js';
 import {
+  adjustMenuRange,
   menuDirection,
   moveMenuFocus,
   keyboardMenuInput
@@ -61,7 +64,8 @@ const settings = {
   load: 35,
   encounter: 'soldier',
   ring: 'none',
-  parryGauge: true
+  parryGauge: true,
+  comboDemonstration: false
 };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('ember-settings') || '{}'));
@@ -71,6 +75,37 @@ try {
 } catch {
 }
 settings.parryGauge = settings.parryGauge !== false;
+settings.comboDemonstration = settings.comboDemonstration === true;
+const gaugeSettings = {
+  parryGauge: [...document.querySelectorAll('input[name="parry-gauge"]')],
+  comboDemonstration: [...document.querySelectorAll('input[name="combo-demonstration"]')]
+};
+const enemyMultiplierInputs = [...document.querySelectorAll('.enemy-multipliers input')];
+
+function saveSettings() {
+  try {
+    localStorage.setItem('ember-settings', JSON.stringify(settings));
+  } catch {
+  }
+}
+
+function updateEnemyMultiplier(slider) {
+  const multiplier = slider.valueAsNumber;
+  settings[slider.name] = multiplier;
+  const label = `${multiplier.toFixed(1)}倍`;
+  slider.nextElementSibling.value = label;
+  slider.setAttribute('aria-valuetext', label);
+}
+
+for (const slider of enemyMultiplierInputs) {
+  slider.value = normalizeEnemyMultiplier(settings[slider.name]);
+  updateEnemyMultiplier(slider);
+  slider.addEventListener('input', () => {
+    updateEnemyMultiplier(slider);
+    saveSettings();
+  });
+}
+
 let progressStorage;
 try {
   progressStorage = localStorage;
@@ -108,6 +143,11 @@ try {
 const input = new Input();
 const sound = new Sound();
 const hud = new HUD(settings, input);
+const waveDamageReport = createBattleDamageReport($('hud'), { compact: true });
+const pauseDamageReport = createBattleDamageReport($('pause-dialog'));
+const resultDamageReport = createBattleDamageReport($('result'));
+$('result').insertBefore(resultDamageReport.element, $('result').querySelector('.result-actions'));
+const waveDamageHistory = [];
 const debug = new DebugPanel();
 input.bindCombatMouse($('game'), () => mode === 'play' && !dialog);
 addEventListener('error', event => {
@@ -167,22 +207,23 @@ function updateWeaponStats() {
   }
 }
 
-function syncGaugeSetting() {
-  for (const radio of document.querySelectorAll('input[name="parry-gauge"]')) {
-    radio.checked = radio.value === 'on' === settings.parryGauge;
+function syncGaugeSettings() {
+  for (const [key, radios] of Object.entries(gaugeSettings)) {
+    for (const radio of radios) radio.checked = (radio.value === 'on') === settings[key];
   }
+  world.comboState.config.showDemonstration = settings.comboDemonstration;
 }
 syncSettings();
-syncGaugeSetting();
+syncGaugeSettings();
 $('weapon-select').onchange = updateWeaponStats;
-for (const radio of document.querySelectorAll('input[name="parry-gauge"]')) {
-  radio.addEventListener('change', () => {
-    settings.parryGauge = radio.value === 'on';
-    try {
-      localStorage.setItem('ember-settings', JSON.stringify(settings));
-    } catch {
-    }
-  });
+for (const [key, radios] of Object.entries(gaugeSettings)) {
+  for (const radio of radios) {
+    radio.addEventListener('change', () => {
+      settings[key] = radio.value === 'on';
+      syncGaugeSettings();
+      saveSettings();
+    });
+  }
 }
 const qa = new QASetup(world, scene, hud, debug, start, input);
 const blackTest = new BlackKnightTest(world, scene, hud, input, debug, start);
@@ -263,15 +304,27 @@ function openDialog(id) {
   closeDialog();
   dialog = $(id);
   if (id === 'controls-dialog') gameContext.witchPlayer.refreshGuide();
-  if (id === 'pause-dialog') gameContext.patch8?.refreshWaveDropMenu();
+  if (id === 'pause-dialog') {
+    gameContext.patch8?.refreshWaveDropMenu();
+    const report = waveDamageHistory.at(-1);
+    if (report) pauseDamageReport.show(report);
+  }
   dialog.showModal();
   document.body.classList.add('modal');
   dialogElements()[0]?.focus();
 }
 
+function resetDamageReports() {
+  waveDamageHistory.length = 0;
+  waveDamageReport.hide();
+  pauseDamageReport.hide();
+  resultDamageReport.hide();
+}
+
 function start() {
   closeDialog();
   sound.stopComboHit();
+  resetDamageReports();
   world.reset({
     ...settings,
     progression,
@@ -304,6 +357,7 @@ function home() {
   gameMode = 'normal';
   closeDialog();
   sound.stopComboHit();
+  resetDamageReports();
   mode = 'title';
   enemyPreview.close();
   document.body.classList.remove('playing');
@@ -318,8 +372,12 @@ function home() {
   scene.bind(world);
   hud.reset(world);
   syncSettings();
-  syncGaugeSetting();
+  syncGaugeSettings();
   $('start-button').focus({ preventScroll: true });
+}
+
+function isComboInputActive() {
+  return gameContext.patch8_5?.isInputActive() ?? false;
 }
 
 function pause() {
@@ -340,13 +398,19 @@ function apply() {
   settings.weapon = $('weapon-select').value;
   settings.shield = $('shield-select').value;
   settings.encounter = $('encounter-select').value;
-  try {
-    localStorage.setItem('ember-settings', JSON.stringify(settings));
-  } catch {
-  }
+  saveSettings();
   syncSettings();
   gameMode = 'normal';
   start();
+}
+
+function damageReportContext() {
+  const weapon = world.player.witchPlayer ? '蝕みの魔女' : WEAPONS[world.player.weapon]?.label;
+  return [
+    world.waveMode && !world.bossMode && `ステージ ${waveLabel(world.waveDifficulty, world.waveStage)}`,
+    weapon && `終了時の装備・形態 ${weapon}`,
+    `設定倍率 敵HP ${normalizeEnemyMultiplier(world.options.enemyHpMultiplier)} / 敵攻撃力 ${normalizeEnemyMultiplier(world.options.enemyAttackMultiplier)}`
+  ].filter(Boolean);
 }
 
 function result() {
@@ -355,6 +419,7 @@ function result() {
     enemyPreview.close();
   }
   const victory = world.outcome === 'victory';
+  waveDamageReport.hide();
   if (!battle) world.restoreAfterBattle();
   mode = 'result';
   $('result').hidden = false;
@@ -373,6 +438,18 @@ function result() {
   $('result-en').textContent = victory ? 'VICTORY ACHIEVED' : 'YOU DIED';
   $('result-jp').textContent = `${ victory ? `${ world.waveMode ? `${ waveLabel(world.waveDifficulty, world.waveStage) } · 全${ WAVE_COUNTS.length }ウェーブクリア · ` : '' }${ world.kills }体の敵を撃破` : '心が折れぬ限り、再び。' } · 獲得 ${ world.souls.toLocaleString() } / 所持 ${ world.totalSouls.toLocaleString() } SOULS`;
   $('result-restored').textContent = 'HP・持久力 全回復 / エスト瓶 全補充';
+  const context = damageReportContext();
+  const history = [...waveDamageHistory];
+  if (!victory && world.waveMode && !world.bossMode) {
+    const unfinishedWave = world.battleDamage.snapshotWave();
+    if (unfinishedWave) history.push({ ...unfinishedWave, heading: `ウェーブ ${world.wave} / ${WAVE_COUNTS.length} ゲームオーバー`, context });
+  }
+  resultDamageReport.show({
+    ...world.battleDamage.snapshot(),
+    heading: `${victory ? '勝利' : 'ゲームオーバー'} · 戦闘全体`,
+    context,
+    history
+  });
   syncSettings();
 }
 $('start-button').onclick = () => {
@@ -444,7 +521,9 @@ for (const d of document.querySelectorAll('dialog')) {
     }
   });
 }
-$('pause-button').onclick = pause;
+$('pause-button').onclick = () => {
+  if (!isComboInputActive()) pause();
+};
 $('resume-button').onclick = resume;
 $('restart-button').onclick = start;
 $('retry-button').onclick = start;
@@ -495,22 +574,13 @@ function backFromMenu() {
     home();
   }
 }
-addEventListener('keydown', event => {
-  if (!dialog && mode === 'play' && world.knightCatalogMode && event.code === 'Escape') {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    pause();
-    return;
-  }
-  if (!dialog && mode !== 'title' && mode !== 'result') {
-    return;
-  }
-  const elements = dialog ? dialogElements() : mode === 'result' ? [
-    $('retry-button'),
-    $('result-home')
-  ] : gameContext.patch11?.preview ? gameContext.patch11.buttons : [
+function titleMenuElements() {
+  const patch11 = gameContext.patch11;
+  if (patch11?.preview) return [...patch11.buttons, ...enemyMultiplierInputs];
+  return [
     $('start-button'),
-    ...(gameContext.patch11?.buttons ?? []),
+    ...enemyMultiplierInputs,
+    ...(patch11?.buttons ?? []),
     ...cutscenes.buttons,
     ...waveButtons,
     $('progression-button'),
@@ -519,16 +589,35 @@ addEventListener('keydown', event => {
     $('weapon-upgrade-button'),
     $('loadout-button'),
     $('controls-button'),
-    $('parry-gauge-on'),
-    $('parry-gauge-off'),
-      ...document.querySelectorAll('#witch-player-mode input[type=radio]'),
+    ...gaugeSettings.parryGauge,
+    ...gaugeSettings.comboDemonstration,
+    ...document.querySelectorAll('#witch-player-mode input[type=radio]'),
     $('test-mode-button'),
     $('black-knight-button'),
     equipmentLab.button,
-    ...enemyPreview.buttons,
-    $('sound-button'),
-    $('fullscreen-button')
+    ...enemyPreview.buttons
   ];
+}
+
+function resultMenuElements() {
+  return [resultDamageReport.detailsButton, resultDamageReport.copyButton, $('retry-button'), $('result-home')]
+    .filter(element => element.getClientRects().length);
+}
+
+addEventListener('keydown', event => {
+  if (!dialog && mode === 'play' && world.knightCatalogMode && event.code === 'Escape') {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!isComboInputActive()) pause();
+    return;
+  }
+  if (!dialog && mode !== 'title' && mode !== 'result') {
+    return;
+  }
+  const elements = dialog ? dialogElements() : mode === 'result' ? resultMenuElements() : titleMenuElements();
+  if (!dialog && mode === 'title' && !gameContext.patch11?.preview) {
+    elements.push($('sound-button'), $('fullscreen-button'));
+  }
   if (keyboardMenuInput(event, elements, document.activeElement, backFromMenu)) {
     input.device = 'keyboard';
     document.body.classList.remove('gamepad-input');
@@ -587,46 +676,35 @@ function loop(now) {
     dialogInput(frame);
   } else if (mode === 'title') {
     const patch11 = gameContext.patch11;
-    const titleButtons = patch11?.preview ? patch11.buttons : [
-      $('start-button'),
-      ...(patch11?.buttons ?? []),
-      ...cutscenes.buttons,
-      ...waveButtons,
-      $('progression-button'),
-      ...(gameContext.patch8?.button ? [gameContext.patch8.button] : []),
-      $('delete-save-button'),
-      $('weapon-upgrade-button'),
-      $('loadout-button'),
-      $('controls-button'),
-      $('parry-gauge-on'),
-      $('parry-gauge-off'),
-      ...document.querySelectorAll('#witch-player-mode input[type=radio]'),
-      $('test-mode-button'),
-      $('black-knight-button'),
-      equipmentLab.button,
-      ...enemyPreview.buttons
-    ];
+    const titleButtons = titleMenuElements();
+    const active = document.activeElement;
     if (input.pad && presentationClock > nextMenuNavigationTime) {
       const direction = menuDirection(input.pad, input.dpad);
       const step = direction.y || direction.x;
       if (step) {
-        moveMenuFocus(titleButtons, document.activeElement, step);
+        if (direction.x && enemyMultiplierInputs.includes(active)) {
+          adjustMenuRange(active, direction.x);
+        } else {
+          moveMenuFocus(titleButtons, active, step);
+        }
         nextMenuNavigationTime = presentationClock + 0.25;
       }
     }
     const startDefault = patch11?.preview ? patch11.startFirst : start;
     if (frame.pressed.confirm) {
-      confirmTitle(input.device, document.activeElement, titleButtons, startDefault);
+      const focused = document.activeElement;
+      if (enemyMultiplierInputs.includes(focused)) {
+        moveMenuFocus(titleButtons, focused, 1);
+      } else {
+        confirmTitle(input.device, focused, titleButtons, startDefault);
+      }
     } else if (frame.pressed.menu) {
       startDefault();
     } else if (frame.pressed.help) {
       openDialog('controls-dialog');
     }
   } else if (mode === 'result') {
-    const buttons = [
-      $('retry-button'),
-      $('result-home')
-    ];
+    const buttons = resultMenuElements();
     if (input.pad && presentationClock > nextMenuNavigationTime) {
       const direction = menuDirection(input.pad, input.dpad);
       const step = direction.y || direction.x;
@@ -653,12 +731,14 @@ function loop(now) {
       enemyPreview.navigate(frame, input, presentationClock);
     }
   } else if (mode === 'play') {
-    if (frame.pressed.menu) {
-      pause();
-    } else if (frame.pressed.help) {
-      mode = 'pause';
-      returnToPause = true;
-      openDialog('controls-dialog');
+    if (!isComboInputActive()) {
+      if (frame.pressed.menu) {
+        pause();
+      } else if (frame.pressed.help) {
+        mode = 'pause';
+        returnToPause = true;
+        openDialog('controls-dialog');
+      }
     }
     if (mode === 'play') {
       simulation.advance(elapsed, frame, world.timeScale || 1, (deltaTime, simulationInput) => world.step(deltaTime, simulationInput, scene.yaw));
@@ -673,6 +753,15 @@ function loop(now) {
         }
         if (combatEvent.type === 'victory' || combatEvent.type === 'defeat') {
           resultAt = world.clock + 1.8;
+        }
+        if (combatEvent.type === 'waveCleared') {
+          const report = {
+            ...combatEvent.report,
+            heading: `ウェーブ ${combatEvent.wave} / ${WAVE_COUNTS.length} クリア`,
+            context: damageReportContext()
+          };
+          waveDamageHistory.push(report);
+          waveDamageReport.show(report);
         }
       }
       if (world.clock >= resultAt && (world.npcTeamBattle || world.patch11Boss || !cutscenes.playAfterBattle(world.outcome))) {
@@ -692,7 +781,12 @@ function loop(now) {
   equipmentLab.update();
   progressionMenu.update(presentationClock);
   rangedParryPreview.update(mode === 'title');
-  scene.update(deltaTime, mode === 'title' ? presentationClock : world.clock, frame, mode === 'title');
+  const comboInputActive = isComboInputActive();
+  $('pause-button').disabled = comboInputActive;
+  $('black-knight-panel').inert = comboInputActive;
+  $('enemy-preview').inert = comboInputActive;
+  $('debug-panel').inert = comboInputActive;
+  scene.update(comboInputActive ? 0 : deltaTime, mode === 'title' ? presentationClock : world.clock, frame, mode === 'title');
   if (mode !== 'title') {
     hud.update(deltaTime, world, scene, mode === 'play');
   }

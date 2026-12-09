@@ -43,9 +43,11 @@ export class ComboState {
   begin(target, segments) {
     const { config, world } = this;
     const segmentSeconds = config.firstSegments * config.segmentSeconds / segments;
+    const previewSeconds = config.showDemonstration ? config.previewSeconds : 0;
     this.session = {
       player: world.player, target, originalDuration: target.duration,
-      phase: 'preview', elapsed: 0, index: 0, demonstrationIndex: 0, segmentSeconds,
+      phase: previewSeconds ? 'preview' : 'segments', elapsed: 0, index: 0,
+      demonstrationIndex: 0, previewSeconds, segmentSeconds,
       sequence: Array.from({ length: segments }, () => this.random() < 0.5 ? 'light' : 'heavy'),
       results: Array(segments + 1).fill(null), totals: new Map(), strike: 0, hits: 0
     };
@@ -56,7 +58,7 @@ export class ComboState {
 
   inputDuration() {
     const { config, session } = this;
-    return config.previewSeconds + session.sequence.length * session.segmentSeconds + config.finisherSeconds;
+    return session.previewSeconds + session.sequence.length * session.segmentSeconds + config.finisherSeconds;
   }
 
   clearAttackInput() {
@@ -109,16 +111,17 @@ export class ComboState {
   }
 
   advanceInput(dt, pressed) {
-    const { config, session, world } = this;
+    const { session, world } = this;
+    const { previewSeconds } = session;
     session.elapsed += dt;
     const count = session.sequence.length;
-    while (session.demonstrationIndex < count && session.elapsed + EPSILON >=
-      config.previewSeconds * (session.demonstrationIndex + 0.5) / count) {
+    while (previewSeconds && session.demonstrationIndex < count && session.elapsed + EPSILON >=
+      previewSeconds * (session.demonstrationIndex + 0.5) / count) {
       const index = session.demonstrationIndex++;
       world.emit('comboCue', session.player, { button: session.sequence[index], index, demonstration: true });
     }
-    if (session.elapsed + EPSILON < config.previewSeconds) return;
-    const inputTime = Math.max(0, session.elapsed - config.previewSeconds);
+    if (session.elapsed + EPSILON < previewSeconds) return;
+    const inputTime = Math.max(0, session.elapsed - previewSeconds);
     const index = Math.min(count, Math.floor((inputTime + EPSILON) / session.segmentSeconds));
     for (let i = 0; i < index; i++) {
       if (session.results[i] === null) session.results[i] = false;
@@ -294,6 +297,7 @@ export class ComboState {
     if (damage <= 0) return;
     for (const enemy of world.live()) {
       if (enemy === target || distance(player, enemy) > config.splashRadius) continue;
+      world.battleDamage.record(player, enemy, damage, 'コンボ範囲攻撃');
       enemy.hp = Math.max(0, enemy.hp - damage);
       const comboTotal = this.recordDamage(enemy, damage);
       world.emit('hit', enemy, {

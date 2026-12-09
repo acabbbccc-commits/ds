@@ -45,6 +45,8 @@ async function run() {
   await win.loadFile(path.join(buildDir, 'index.html'));
   win.webContents.focus();
   assert.equal(await js('!!window.__ember?.world.comboState'), true);
+  assert.equal(await js('document.getElementById("combo-demonstration-off").checked'), true);
+  await js('document.getElementById("combo-demonstration-on").click()');
   await js(`(() => {
     window.comboRAF = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = () => 0;

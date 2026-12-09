@@ -258,7 +258,6 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     return app.boss;
   }
   const THREE = options.THREE || await import('three');
-  const {actor} = await import('./src/combat/world.js');
   const {basicMoveId} = await import('./src/data/weapons.js');
   const {createWitch2Model} = await import('./models/witch2.js');
   const {world, scene, hud} = app;
@@ -452,7 +451,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     scene.scene.fog = new THREE.FogExp2(2169133, 0.019);
   }
   function spawn() {
-    boss = actor('hollow', 0, -5.8, {
+    boss = world.createEncounterEnemy('hollow', 0, -5.8, {
       hp: config.hp,
       maxHp: config.hp,
       poise: 9999,
@@ -504,7 +503,7 @@ export async function installBoss(app = globalThis.window?.__ember, options = {}
     doc.body.classList.add('boss-battle');
     name.textContent = config.name;
     health.setAttribute('aria-label', `${config.name} HP`);
-    health.setAttribute('aria-valuemax', String(config.hp));
+    health.setAttribute('aria-valuemax', String(boss.maxHp));
     world.say(`${config.name} — 弾幕をしのぎ、接近を待て`);
   }
   function launch(mode) {

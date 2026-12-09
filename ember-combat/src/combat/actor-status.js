@@ -10,6 +10,7 @@ const STATUS_DAMAGE_PER_SECOND = {
   poison: 3,
   toxic: 9
 };
+const STATUS_DAMAGE_LABELS = { poison: '毒（継続）', toxic: '猛毒（継続）' };
 const STAMINA_RECOVERY_STATES = new Set(['idle', 'guard', 'stagger', 'parried']);
 
 function advanceAnimationClock(combatant, deltaTime) {
@@ -43,7 +44,9 @@ function advanceDamageOverTime(world, combatant, deltaTime) {
     }
     if (combatant[status] > 0 && combatant.hp > 0 && !world.finished) {
       combatant[status] = Math.max(0, combatant[status] - deltaTime);
-      combatant.hp = Math.max(0, combatant.hp - deltaTime * damagePerSecond * statusDamageScale(combatant.type, combatant.region, combatant.isFinalBoss));
+      const damage = deltaTime * damagePerSecond * statusDamageScale(combatant.type, combatant.region, combatant.isFinalBoss);
+      world.battleDamage?.record(null, combatant, damage, STATUS_DAMAGE_LABELS[status]);
+      combatant.hp = Math.max(0, combatant.hp - damage);
       if (combatant.hp <= 0) {
         world.kill(combatant, false, { damageOverTime: true });
       }
@@ -57,6 +60,7 @@ function resolveCurse(world, combatant) {
     return;
   }
   combatant.curseBuild = 0;
+  world.battleDamage?.record(null, combatant, combatant.hp, '呪死');
   combatant.hp = 0;
   combatant.cursed = true;
   world.emit('curse', combatant);
@@ -69,7 +73,9 @@ function resolveBleed(world, combatant) {
     return;
   }
   combatant.bleed = 0;
-  combatant.hp = Math.max(0, combatant.hp - combatant.maxHp * BLEED_MAX_HP_FRACTION);
+  const damage = combatant.maxHp * BLEED_MAX_HP_FRACTION;
+  world.battleDamage?.record(null, combatant, damage, '出血');
+  combatant.hp = Math.max(0, combatant.hp - damage);
   world.emit('bleed', combatant);
   if (combatant.hp <= 0) {
     world.kill(combatant);

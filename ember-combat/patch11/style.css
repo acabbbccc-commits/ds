@@ -20,7 +20,7 @@
 }
 
 body.patch11-preview #title-screen .hero-copy > :not(.hero-buttons),
-body.patch11-preview #title-screen .hero-buttons > :not(#patch11-boss-tests),
+body.patch11-preview #title-screen .hero-buttons > :not(#patch11-boss-tests, .enemy-multipliers),
 body.patch11-preview #title-screen .location-label,
 body.patch11-preview #title-screen .title-footer {
   display: none;

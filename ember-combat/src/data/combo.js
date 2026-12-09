@@ -1,4 +1,5 @@
 export const COMBO = Object.freeze({
+  showDemonstration: true,
   previewSeconds: 1.5,
   segmentSeconds: 0.5,
   finisherSeconds: 1,

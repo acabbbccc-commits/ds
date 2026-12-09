@@ -1,0 +1,218 @@
+.battle-damage-report {
+  flex: 0 0 auto;
+  width: min(540px, calc(100vw - 32px));
+  padding: 12px 16px;
+  border: 1px solid #a3b18e55;
+  border-top-color: #c9a86b99;
+  background: #151c16f5;
+  box-shadow: 0 5px 18px #0008;
+  color: #e9e8dc;
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.battle-damage-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.battle-damage-heading h2 {
+  margin: 0;
+  font: 600 14px/1.4 'Noto Sans JP', sans-serif;
+  letter-spacing: normal;
+  color: #ebcd9e;
+}
+
+.battle-damage-copy {
+  flex: none;
+  padding: 5px 9px;
+  border: 1px solid #c9a86b88;
+  background: #c9a86b16;
+  color: #f1d9b3;
+  font-size: 11px;
+}
+
+.battle-damage-copy:hover {
+  background: #c9a86b36;
+}
+
+.battle-damage-totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 9px 0;
+}
+
+.battle-damage-totals > div {
+  min-width: 0;
+  padding: 6px 9px;
+  background: #a3b18e14;
+}
+
+.battle-damage-totals dt,
+.battle-damage-totals small {
+  color: #c4d0bc;
+  font-size: 10px;
+}
+
+.battle-damage-totals dd {
+  display: flex;
+  align-items: baseline;
+  gap: 0 9px;
+  flex-wrap: wrap;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.battle-damage-totals strong {
+  font-size: 17px;
+}
+
+.battle-damage-report summary {
+  width: fit-content;
+  cursor: pointer;
+  color: #d9d8c5;
+}
+
+.battle-damage-report summary:focus-visible {
+  outline: 2px solid #e7b77f;
+  outline-offset: 3px;
+}
+
+.battle-damage-table {
+  max-height: min(22vh, 170px);
+  margin-top: 5px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #78866f #202820;
+}
+
+.battle-damage-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.battle-damage-table td,
+.battle-damage-table th {
+  padding: 4px 6px;
+  border-bottom: 1px solid #a3b18e29;
+  text-align: right;
+  font-weight: 400;
+}
+
+.battle-damage-table th:first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.battle-damage-table thead th {
+  position: sticky;
+  top: 0;
+  background: #273227;
+  color: #d2dacb;
+  white-space: nowrap;
+}
+
+.battle-damage-copy-status {
+  margin: 5px 0 0;
+  color: #c4d0bc;
+  font-size: 11px;
+}
+
+.battle-damage-copy-status:empty {
+  position: absolute;
+  margin: 0;
+}
+
+.battle-damage-report textarea {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 4px;
+  resize: vertical;
+  background: #202820;
+  border: 1px solid #a3b18e55;
+  color: inherit;
+  font: 11px/1.5 monospace;
+}
+
+.battle-damage-report .battle-damage-copy-attempt {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.battle-damage-report--compact {
+  position: absolute;
+  right: clamp(12px, 3vw, 38px);
+  bottom: 116px;
+  width: min(310px, calc(100vw - 24px));
+  padding: 8px 10px;
+  pointer-events: auto;
+}
+
+.battle-damage-report--compact .battle-damage-heading h2 {
+  font-size: 12px;
+}
+
+.battle-damage-report--compact .battle-damage-totals {
+  margin: 5px 0;
+}
+
+.battle-damage-report--compact .battle-damage-totals > div {
+  padding: 4px 6px;
+}
+
+.battle-damage-report--compact .battle-damage-table {
+  max-height: min(24vh, 128px);
+}
+
+#result:has(> .battle-damage-report:not([hidden])) {
+  overflow-y: auto;
+  justify-content: safe center;
+  gap: clamp(8px, 2vh, 16px);
+  padding-block: 12px;
+}
+
+#result:has(> .battle-damage-report:not([hidden])) .result-band {
+  padding: clamp(8px, 3vh, 25px) 12px;
+}
+
+#result:has(> .battle-damage-report:not([hidden])) .result-actions {
+  margin-top: 0;
+  gap: clamp(6px, 1.5vh, 16px);
+}
+
+.pause-dialog > .battle-damage-report {
+  width: 100%;
+  margin-top: 12px;
+  text-align: left;
+}
+
+.pause-dialog .battle-damage-heading h2 {
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .battle-damage-report--compact {
+    right: 12px;
+    bottom: 122px;
+    width: min(275px, max(200px, 64vw));
+  }
+
+  .battle-damage-report--compact .battle-damage-totals dd {
+    gap: 0 5px;
+  }
+
+  .battle-damage-report--compact .battle-damage-totals strong {
+    font-size: 14px;
+  }
+}

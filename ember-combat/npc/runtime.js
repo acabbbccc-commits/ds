@@ -1,5 +1,4 @@
 import { Group, Mesh, MeshBasicMaterial, OctahedronGeometry, SphereGeometry, TorusGeometry } from 'three';
-import { actor, applyKnightRegion } from '../src/combat/actor.js';
 import { ARENA_HALF_EXTENT } from '../src/combat/ground-motion.js';
 import { angleDelta, clamp, distance, facing, forward } from '../src/core/math.js';
 import { installMethodLayer } from '../src/core/method-layers.js';
@@ -132,16 +131,14 @@ export function createEncounterNpc(world, id, position) {
   if (!profile) throw new RangeError(`不明なNPC ID ${id}`);
   if (!profile.type) return createNpcCombatant(world, profile, position);
   const { x, z, ...options } = position;
-  const enemy = world.createEnemyActor(profile.type, x, z, { y: world.ground(x, z), ...options });
-  applyKnightRegion(enemy);
-  return enemy;
+  return world.createEncounterEnemy(profile.type, x, z, { y: world.ground(x, z), ...options });
 }
 
 export function createNpcCombatant(world, profile, { x, z, angle = 0, brain = 0.65, ...overrides }) {
   const { combat } = profile;
   const { hp: maxHp, stamina: maxStamina, poise: maxPoise, shield, souls: soulReward } = combat;
   const reach = Math.max(0, ...combat.attacks.filter(attack => !attack.projectile).map(attack => attack.reach));
-  return actor('soldier', x, z, {
+  return world.createEncounterEnemy('soldier', x, z, {
     y: world.ground(x, z), angle, hp: maxHp, maxHp, stamina: maxStamina, maxStamina,
     weapon: 'sword', shield: shield ?? 'kite', soulReward, poise: maxPoise, maxPoise, hasShield: Boolean(shield),
     brain, npcProfile: profile, npcAttackCursor: 0, npcMeleeReach: reach,

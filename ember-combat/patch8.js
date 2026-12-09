@@ -18,9 +18,9 @@ import { createWaveSynergyMenu } from './src/ui/patch8-wave-synergy.js';
 
 export { PATCH8_SUMMONER_PARTS };
 
-const EPSILON = 1e-8;
-const STAGES = 3;
-const COMBO_ROUNDS = 3;
+const TIME_EPSILON = 1e-8;
+const COMBO_STAGE_COUNT = 3;
+const COMBO_ROUND_COUNT = 3;
 const RHYTHMS = {
   longShortShort: [0.5, 0.25, 0.25],
   shortLongShort: [0.25, 0.5, 0.25],
@@ -28,17 +28,16 @@ const RHYTHMS = {
 };
 const RHYTHM_IDS = Object.keys(RHYTHMS);
 const SYNERGY_BUTTONS = ['light', 'heavy', 'light'];
-const BASIC_RHYTHM = [1];
-const STAGE_SECONDS = 1.5;
-const PREVIEW = 4.5;
-const INPUT_SECONDS = STAGES * STAGE_SECONDS;
-const INPUT_END = PREVIEW + INPUT_SECONDS;
-const DEMONSTRATION_START = 0.1;
-const DEMONSTRATION_SCALE = (PREVIEW - DEMONSTRATION_START) / INPUT_SECONDS;
-const CAPACITY = 4;
-const POISON_INTERVAL = 0.2;
+const SINGLE_NOTE_RHYTHM = [1];
+const RHYTHM_STAGE_SECONDS = 1.5;
+const RHYTHM_PREVIEW_SECONDS = 4.5;
+const RHYTHM_INPUT_SECONDS = COMBO_STAGE_COUNT * RHYTHM_STAGE_SECONDS;
+const DEMONSTRATION_START_SECONDS = 0.1;
+const DEMONSTRATION_TIME_SCALE = (RHYTHM_PREVIEW_SECONDS - DEMONSTRATION_START_SECONDS) / RHYTHM_INPUT_SECONDS;
+const LOADOUT_COST_LIMIT = 4;
+const POISON_TICK_SECONDS = 0.2;
 const POISON_TICKS = 100;
-const POISON_LIMIT = 12;
+const POISON_STACK_LIMIT = 12;
 const DROP_COLOR = '#c6a7ff';
 const FIRE_DROP_COLOR = '#ff9956';
 const DROP_BOUND = 11.7;
@@ -145,25 +144,26 @@ export const PATCH8_EFFECTS = Object.freeze({
   ...PATCH8_ATTACK_PARTS
 });
 
-function rhythmOf(part) {
-  return part ? RHYTHMS[part.rhythmId] : BASIC_RHYTHM;
+function getRhythmShares(part) {
+  return part ? RHYTHMS[part.rhythmId] : SINGLE_NOTE_RHYTHM;
 }
 
-function rhythmText(part) {
-  return rhythmOf(part).map(share => `${share * 100}%`).join(' / ');
+function formatRhythmShares(part) {
+  return getRhythmShares(part).map(share => `${share * 100}%`).join(' / ');
 }
 
-function partButtonText(part) {
+function formatPartButtonLabels(part) {
   return `${comboButtonLabel(part.button, true)} / ${comboButtonLabel(part.button, false)}`;
 }
 
-function chartFor(parts, effectsOf) {
+function createRhythmChart(parts, effectsOf, showDemonstration = true) {
+  const previewSeconds = showDemonstration ? RHYTHM_PREVIEW_SECONDS : 0;
   const notes = parts.flatMap((part, stage) => {
-    let time = PREVIEW + stage * STAGE_SECONDS;
+    let time = previewSeconds + stage * RHYTHM_STAGE_SECONDS;
     const button = part?.button ?? 'light';
-    return rhythmOf(part).map((share, section) => {
-      const duration = share * STAGE_SECONDS;
-      const demonstrationTime = DEMONSTRATION_START + (time - PREVIEW) * DEMONSTRATION_SCALE;
+    return getRhythmShares(part).map((share, section) => {
+      const duration = share * RHYTHM_STAGE_SECONDS;
+      const demonstrationTime = DEMONSTRATION_START_SECONDS + (time - previewSeconds) * DEMONSTRATION_TIME_SCALE;
       const note = { stage, section, button, time, duration, demonstrationTime, firstPress: null, result: null };
       time += duration;
       return note;
@@ -172,17 +172,19 @@ function chartFor(parts, effectsOf) {
   const stageEffects = parts.map(effectsOf);
   return {
     notes, effects: stageEffects.map(([effect]) => effect ?? null), stageEffects,
-    previewSeconds: PREVIEW, inputSeconds: INPUT_SECONDS,
-    elapsed: 0, started: false, activeNote: null, nextDemonstration: 0, nextCue: 0,
-    presses: [], results: Array(STAGES).fill(null), ended: false
+    previewSeconds, inputSeconds: RHYTHM_INPUT_SECONDS,
+    elapsed: 0, started: !showDemonstration, activeNote: showDemonstration ? null : notes[0],
+    nextDemonstration: showDemonstration ? 0 : notes.length, nextCue: 0,
+    presses: [], results: Array(COMBO_STAGE_COUNT).fill(null), ended: false
   };
 }
 
-function advanceChart(chart, dt, pressed, attackPressCounts, cue) {
-  chart.elapsed = Math.min(INPUT_END, chart.elapsed + dt);
-  const time = chart.elapsed + EPSILON;
-  chart.started = time >= PREVIEW;
-  chart.ended = time >= INPUT_END;
+function advanceRhythmChart(chart, dt, pressed, attackPressCounts, cue) {
+  const duration = chart.previewSeconds + chart.inputSeconds;
+  chart.elapsed = Math.min(duration, chart.elapsed + dt);
+  const time = chart.elapsed + TIME_EPSILON;
+  chart.started = time >= chart.previewSeconds;
+  chart.ended = time >= duration;
   while (chart.notes[chart.nextDemonstration]?.demonstrationTime <= time) {
     const index = chart.nextDemonstration++;
     cue(chart.notes[index].button, index, true);
@@ -211,13 +213,13 @@ function advanceChart(chart, dt, pressed, attackPressCounts, cue) {
     }
   }
   chart.activeNote = note;
-  for (let stage = 0; stage < STAGES; stage++) {
+  for (let stage = 0; stage < COMBO_STAGE_COUNT; stage++) {
     const notes = chart.notes.filter(note => note.stage === stage);
     if (notes.every(note => note.result !== null)) chart.results[stage] = notes.every(note => note.result === true);
   }
 }
 
-function getEffect(effects, id) {
+function getEnabledEffect(effects, id) {
   const effect = Object.hasOwn(effects, id) ? effects[id] : null;
   return effect?.enabled === false ? null : effect;
 }
@@ -263,11 +265,11 @@ function matchesStarterPart(item, part) {
   return item?.effectId === part.effectId && item.rhythmId === part.rhythmId && item.button === part.button;
 }
 
-function createInventory(progression, options, random, isSummoner) {
+function createComboPartInventory(progression, options, random, isSummoner) {
   const { retention, grantStarterParts, partEffects } = options;
   const effects = { ...(options.effects ?? PATCH8_EFFECTS), ...PATCH8_SUMMONER_PARTS };
   const preparePart = part => partEffects?.prepare(part, effects) ?? part;
-  const effectOf = item => getEffect(effects, item?.effectId);
+  const effectOf = item => getEnabledEffect(effects, item?.effectId);
   const effectsOf = item => {
     const effect = effectOf(item);
     return effect ? [effect, ...(partEffects?.additional(item, effects) ?? [])] : [];
@@ -346,9 +348,9 @@ function createInventory(progression, options, random, isSummoner) {
   }));
   const hasStarterItems = starterItems.some(({ owned }) => owned);
   const savedFollowups = Array.isArray(saved?.followupSets) ? saved.followupSets : null;
-  const upgradeStarterSave = !savedFollowups && items.size === STAGES &&
-    starterItems.slice(0, STAGES).every(({ owned }) => owned);
-  let firstGrantRound = COMBO_ROUNDS;
+  const upgradeStarterSave = !savedFollowups && items.size === COMBO_STAGE_COUNT &&
+    starterItems.slice(0, COMBO_STAGE_COUNT).every(({ owned }) => owned);
+  let firstGrantRound = COMBO_ROUND_COUNT;
   if (grantStarterParts) {
     if (!items.size) firstGrantRound = 0;
     else if (upgradeStarterSave) firstGrantRound = 1;
@@ -357,10 +359,10 @@ function createInventory(progression, options, random, isSummoner) {
   const sets = STARTER_SETS.map((starterParts, round) => {
     const stored = round === 0 ? saved : savedFollowups?.[round - 1];
     const grant = round >= firstGrantRound;
-    const slots = Array(STAGES).fill(null);
+    const slots = Array(COMBO_STAGE_COUNT).fill(null);
     for (const [index, part] of starterParts.entries()) {
       if (grant) {
-        if (!effectOf(part) || items.size >= (retention?.limit ?? COMBO_ROUNDS * STAGES)) continue;
+        if (!effectOf(part) || items.size >= (retention?.limit ?? COMBO_ROUND_COUNT * COMBO_STAGE_COUNT)) continue;
         const id = nextId++;
         items.set(id, preparePart({ id, ...part }));
         slots[index] = id;
@@ -369,12 +371,12 @@ function createInventory(progression, options, random, isSummoner) {
         if (effectOf(items.get(id)) && !assigned.has(id) && !slots.includes(id)) slots[index] = id;
       }
     }
-    for (let index = slots.length - 1; cost(slots) > CAPACITY; index--) slots[index] = null;
+    for (let index = slots.length - 1; cost(slots) > LOADOUT_COST_LIMIT; index--) slots[index] = null;
     for (const id of slots) if (id !== null) assigned.add(id);
     const storedOrder = !grant && Array.isArray(stored?.equipOrder) ? stored.equipOrder : [];
     const set = { slots, equipOrder: withEquippedIds(storedOrder, slots) };
     if (retention && grantStarterParts) {
-      const originals = starterItems.slice(round * STAGES, (round + 1) * STAGES);
+      const originals = starterItems.slice(round * COMBO_STAGE_COUNT, (round + 1) * COMBO_STAGE_COUNT);
       const usesStarterLayout = hasStarterItems && originals.every(({ id, owned }, index) =>
         slots[index] === null ? !items.has(id) : slots[index] === id && owned);
       if (grant) set.starterParts = slots.map(id => items.get(id) ?? null);
@@ -391,7 +393,7 @@ function createInventory(progression, options, random, isSummoner) {
     return set;
   });
   function partsInSet({ slots, starterParts }) {
-    let remaining = CAPACITY - cost(slots);
+    let remaining = LOADOUT_COST_LIMIT - cost(slots);
     return slots.map((id, index) => {
       if (id !== null) return items.get(id);
       const part = starterParts?.[index];
@@ -410,7 +412,7 @@ function createInventory(progression, options, random, isSummoner) {
     progression.save();
   }
   function change(set, next) {
-    if (cost(next) > CAPACITY) return false;
+    if (cost(next) > LOADOUT_COST_LIMIT) return false;
     if (set.starterParts) set.starterParts = null;
     set.equipOrder = withEquippedIds(set.equipOrder, next);
     set.slots = next;
@@ -427,7 +429,7 @@ function createInventory(progression, options, random, isSummoner) {
     return true;
   }
   const [first, ...followupSets] = sets;
-  if (firstGrantRound < COMBO_ROUNDS && items.size || saved && (migratedParts || evictedOnLoad.length ||
+  if (firstGrantRound < COMBO_ROUND_COUNT && items.size || saved && (migratedParts || evictedOnLoad.length ||
     JSON.stringify(saved.slots) !== JSON.stringify(first.slots) || JSON.stringify(saved.equipOrder) !== JSON.stringify(first.equipOrder) ||
     JSON.stringify(saved.starterParts) !== JSON.stringify(first.starterParts) ||
     JSON.stringify(savedFollowups) !== JSON.stringify(followupSets))) save();
@@ -479,11 +481,11 @@ function createInventory(progression, options, random, isSummoner) {
     },
     equip(index, id, round) {
       const set = Number.isInteger(round) ? sets[round] : undefined;
-      if (!set || !Number.isInteger(index) || index < 0 || index >= STAGES || id !== null &&
+      if (!set || !Number.isInteger(index) || index < 0 || index >= COMBO_STAGE_COUNT || id !== null &&
         (!effectOf(items.get(id)) || sets.some(other => other !== set && other.slots.includes(id)))) return false;
       const { slots, equipOrder } = set;
       const previous = id === null ? -1 : slots.indexOf(id);
-      if (id !== null && previous === -1 && equipOrder.length === STAGES) {
+      if (id !== null && previous === -1 && equipOrder.length === COMBO_STAGE_COUNT) {
         return change(set, [...slots.filter(equippedId => equippedId !== equipOrder[0]), id]);
       }
       const next = [...slots];
@@ -493,7 +495,7 @@ function createInventory(progression, options, random, isSummoner) {
     },
     swap(index, other, round) {
       const set = sets[round];
-      if (!set || ![index, other].every(value => Number.isInteger(value) && value >= 0 && value < STAGES)) return false;
+      if (!set || ![index, other].every(value => Number.isInteger(value) && value >= 0 && value < COMBO_STAGE_COUNT)) return false;
       const next = [...set.slots];
       if (next[index] === next[other]) return false;
       [next[index], next[other]] = [next[other], next[index]];
@@ -502,7 +504,7 @@ function createInventory(progression, options, random, isSummoner) {
   };
 }
 
-function planEffects(chart, perfect) {
+function planComboPartEffects(chart, perfect) {
   const stages = chart.stageEffects.map((effects, stage) => chart.results[stage] ?
     effects.filter(effect => perfect || effect.trigger !== 'summoning').map(effect => ({ effect, count: 1 })) : []);
   const activations = [];
@@ -534,7 +536,7 @@ function planEffects(chart, perfect) {
   };
 }
 
-function nextChartPart({ chart, patch8, strike: currentStrike, finalCritical }) {
+function findNextChartPartWithEffects({ chart, patch8, strike: currentStrike, finalCritical }) {
   if (finalCritical) return null;
   let strike = 0;
   for (const [stage, effects] of chart.stageEffects.entries()) {
@@ -551,7 +553,7 @@ function nextChartPart({ chart, patch8, strike: currentStrike, finalCritical }) 
   return null;
 }
 
-function makeLootModel(item) {
+function createComboPartDropModel(item) {
   const fire = item.element === 'fire';
   const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.38), new THREE.MeshStandardMaterial({
     color: item.rarityColor, metalness: 0.55, roughness: 0.3,
@@ -569,7 +571,7 @@ export function installPatch8(context, options = {}) {
   const random = options.random ?? Math.random;
   const dropChance = options.dropChance ?? 1;
   const isSummoner = () => world.player?.summonerPlayer === true;
-  const inventory = createInventory(progression, options, random, isSummoner);
+  const inventory = createComboPartInventory(progression, options, random, isSummoner);
   const demoParts = [];
   const removers = [];
   const drops = new Set();
@@ -616,7 +618,7 @@ export function installPatch8(context, options = {}) {
 
   function upcomingPart() {
     const { session } = combo;
-    if (session) return session.chart ? nextChartPart(session) : null;
+    if (session) return session.chart ? findNextChartPartWithEffects(session) : null;
     const parts = waveLoadouts()?.[0] ?? battleParts(0);
     const stage = parts.findIndex(Boolean);
     return stage < 0 ? null : { stage, effects: inventory.effectsOf(parts[stage]) };
@@ -630,7 +632,7 @@ export function installPatch8(context, options = {}) {
         const effects = effectIds.map(effectId => inventory.effectOf({ effectId }));
         if (effects.some(effect => !effect || effect.summonerOnly && !summoner)) return [];
         const cost = effects.reduce((total, effect) => total + effect.cost, 0);
-        if (cost > CAPACITY) return [];
+        if (cost > LOADOUT_COST_LIMIT) return [];
         const parts = effectIds.map((effectId, index) => ({
           effectId, rhythmId: RHYTHM_IDS[index], button: buttons[index]
         }));
@@ -646,7 +648,7 @@ export function installPatch8(context, options = {}) {
     const group = waveSynergyOptions().find(group => group.id === id);
     if (!group?.sets[firstSet] || !Number.isInteger(firstSet)) return false;
     const ordered = [...group.sets.slice(firstSet), ...group.sets.slice(0, firstSet)];
-    const loadouts = ordered.map(({ parts }) => Array.from({ length: STAGES }, (_, index) => parts[index] ?? null));
+    const loadouts = ordered.map(({ parts }) => Array.from({ length: COMBO_STAGE_COUNT }, (_, index) => parts[index] ?? null));
     waveSynergy = { id, firstSet, loadouts };
     return true;
   }
@@ -658,14 +660,14 @@ export function installPatch8(context, options = {}) {
     enemy !== center && canHit(enemy) && distance(center, enemy) <= radius
   )).sort((first, second) => distance(center, first) - distance(center, second));
   const loot = createPatch7LootPresentation(context, {
-    createModel: makeLootModel,
+    createModel: createComboPartDropModel,
     getTerrainHeight: (x, z) => world.ground(x, z),
     popupPosition: { top: 'auto', bottom: '9vh', maxHeight: '65vh' },
     describeItem: item => {
       const effects = inventory.effectsOf(item);
       const pickup = world.outcome === 'victory' ? '勝利時に自動取得済み' : '接触で取得';
       return { name: formatEffectNames(effects), color: item.rarityColor, meta: `コンボパーツ · ${pickup}`,
-        stats: [{ label: '入力', value: partButtonText(item) }, { label: 'リズム', value: rhythmText(item) },
+        stats: [{ label: '入力', value: formatPartButtonLabels(item) }, { label: 'リズム', value: formatRhythmShares(item) },
           { label: '装備コスト', value: effects[0].cost }],
         effects: effects.map(effect => formatEffectDescription(effect, effects.length)) };
     }
@@ -678,11 +680,15 @@ export function installPatch8(context, options = {}) {
     world.emit('patch8PartDamage', target, { damage, color, effectId });
   }
 
+  function partDamageLabel(effectId) {
+    return `コンボパーツ・${inventory.effectOf({ effectId })?.name ?? effectId}`;
+  }
+
   function applyPoison(target, count, effectId) {
     if (!canHit(target)) return;
     let stacks = poison.get(target);
     if (!stacks) poison.set(target, stacks = []);
-    while (count-- > 0 && stacks.length < POISON_LIMIT) stacks.push({ start: time, ticks: 0, effectId });
+    while (count-- > 0 && stacks.length < POISON_STACK_LIMIT) stacks.push({ start: time, ticks: 0, effectId });
   }
 
   function mark(enemy, group, count = 1) {
@@ -708,7 +714,7 @@ export function installPatch8(context, options = {}) {
   function advanceMarks() {
     for (const [enemy, entries] of marks) {
       for (const [group, entry] of entries) {
-        if (entry.expires <= time + EPSILON) entries.delete(group);
+        if (entry.expires <= time + TIME_EPSILON) entries.delete(group);
       }
       if (!entries.size || !targetAlive(enemy)) marks.delete(enemy);
     }
@@ -782,7 +788,7 @@ export function installPatch8(context, options = {}) {
         removeField(index);
         continue;
       }
-      while (field.nextPulse <= time + EPSILON && field.nextPulse <= field.expires + EPSILON && !world.finished) {
+      while (field.nextPulse <= time + TIME_EPSILON && field.nextPulse <= field.expires + TIME_EPSILON && !world.finished) {
         const targets = nearby(field, field.radius).filter(enemy => inField(field, enemy));
         field.lastPulse = field.nextPulse;
         field.nextPulse += field.interval;
@@ -790,7 +796,7 @@ export function installPatch8(context, options = {}) {
         if (fields[index] !== field) break;
       }
       if (fields[index] !== field) continue;
-      if (world.finished || time + EPSILON >= field.expires) removeField(index);
+      if (world.finished || time + TIME_EPSILON >= field.expires) removeField(index);
       else {
         const fill = field.visual?.children[0];
         if (fill && field.pulse) fill.material.opacity = 0.12 + 0.20 * Math.max(0, 1 - (time + field.interval - field.nextPulse) / 0.2);
@@ -811,10 +817,13 @@ export function installPatch8(context, options = {}) {
       let damage = 0;
       const ticksByEffect = new Map();
       const remaining = stacks.filter(stack => {
-        const ticks = Math.min(POISON_TICKS, Math.floor((time - stack.start + EPSILON) / POISON_INTERVAL));
-        const applied = Math.min(enemy.hp - damage, Math.max(0, ticks - stack.ticks));
+        const ticks = Math.min(POISON_TICKS, Math.floor((time - stack.start + TIME_EPSILON) / POISON_TICK_SECONDS));
+        const amount = Math.max(0, ticks - stack.ticks);
+        const availableHp = enemy.hp - damage;
+        const applied = Math.min(availableHp, amount);
+        const effectId = stack.effectId || null;
+        if (amount > 0) recordPoisonDamage(enemy, effectId, amount, availableHp);
         if (applied > 0) {
-          const effectId = stack.effectId || null;
           ticksByEffect.set(effectId, (ticksByEffect.get(effectId) ?? 0) + applied);
         }
         damage += applied;
@@ -828,6 +837,11 @@ export function installPatch8(context, options = {}) {
         dealPoisonDamage(enemy, damage, null, ticksByEffect.get(null) ?? 0);
       }
     }
+  }
+
+  function recordPoisonDamage(enemy, effectId, amount, availableHp) {
+    const label = effectId ? partDamageLabel(effectId) : '毒（継続）';
+    world.battleDamage?.record(world.player, enemy, amount, label, undefined, availableHp);
   }
 
   function dealPoisonDamage(enemy, amount, effectId, popupDamage = 0) {
@@ -863,11 +877,14 @@ export function installPatch8(context, options = {}) {
     const remaining = stacks.filter(stack => stack.ticks < POISON_TICKS);
     if (remaining.length) poison.set(enemy, remaining);
     else poison.delete(enemy);
-    if (damage) dealPoisonDamage(enemy, damage, effectId);
+    if (damage) {
+      recordPoisonDamage(enemy, effectId, damage);
+      dealPoisonDamage(enemy, damage, effectId);
+    }
   }
 
   function fieldFor(actor, callback) {
-    return fields.find(field => field[callback] && field.charges > 0 && field.expires + EPSILON >= time && inField(field, actor));
+    return fields.find(field => field[callback] && field.charges > 0 && field.expires + TIME_EPSILON >= time && inField(field, actor));
   }
 
   function spendFieldCharge(field, target) {
@@ -890,7 +907,7 @@ export function installPatch8(context, options = {}) {
 
   function extendNearbyFields(source) {
     for (const field of fields) {
-      if (!field.extendable || field.extended || field.expires + EPSILON < time ||
+      if (!field.extendable || field.extended || field.expires + TIME_EPSILON < time ||
         Math.abs(field.y - source.y) > FIELD_HEIGHT || distance(field, source) > field.radius + source.radius) continue;
       field.expires += field.interval;
       field.extended = true;
@@ -905,7 +922,7 @@ export function installPatch8(context, options = {}) {
 
   function noteFieldDeath(actor) {
     for (const field of fields) {
-      if (field.onDeath && field.expires + EPSILON >= time && inField(field, actor)) {
+      if (field.onDeath && field.expires + TIME_EPSILON >= time && inField(field, actor)) {
         field.onDeath(field, actor);
       }
     }
@@ -916,6 +933,7 @@ export function installPatch8(context, options = {}) {
     const element = effect?.element;
     const isField = effect?.dropGroup === 'ground' || effect?.area === true;
     const damageType = element ?? (effectId === 'magic_a_twice' ? 'magic' : 'normal');
+    const damageReportSource = effectId ? partDamageLabel(effectId) : undefined;
     let hits = 0;
     for (let i = 0; i < count && canHit(target) && session.player === world.player && session.player.hp > 0; i++) {
       const health = target.hp;
@@ -929,7 +947,7 @@ export function installPatch8(context, options = {}) {
           ar: (attackPower ?? world.weaponAR(session.player)) * ratio * (focus ? focus.spellMultiplier : 1),
           poise: target.state === 'victim' || combo.session?.target === target ? 0 : poise, bleed: 0, staminaDamage: 12,
           kind: damageType === 'magic' ? 'magic' : 'light',
-          damageType, unparryable: true, unguardable: isField, continuous: true
+          damageType, damageReportSource, unparryable: true, unguardable: isField, continuous: true
         });
       } finally {
         extraHit = previous;
@@ -999,7 +1017,7 @@ export function installPatch8(context, options = {}) {
         removeShot(index);
         continue;
       }
-      if (time >= shot.launch - EPSILON && !shot.origin) {
+      if (time >= shot.launch - TIME_EPSILON && !shot.origin) {
         shot.origin = new THREE.Vector3(player.x, player.y + 1.05, player.z);
         shot.visual = spellEffects()?.bolt(LANCE) ?? null;
         if (shot.visual) {
@@ -1014,7 +1032,7 @@ export function installPatch8(context, options = {}) {
         shot.visual.position.copy(shot.origin).lerp(destination, progress);
         shot.visual.lookAt(destination.x, destination.y, destination.z);
       }
-      if (time + EPSILON >= shot.impact) {
+      if (time + TIME_EPSILON >= shot.impact) {
         removeShot(index);
         if (extraAttack(shot.session, target, 1, shot.ratio, 'magic_a_twice')) {
           fx?.burst(target.x, target.y + 1.05, target.z, LANCE.color, 9, 1.1);
@@ -1046,7 +1064,7 @@ export function installPatch8(context, options = {}) {
     overlappingFields(field, enemy) {
       const activeIds = new Set();
       for (const other of fields) {
-        if (other.id !== field.id && other.expires >= time - EPSILON && inField(other, enemy)) activeIds.add(other.id);
+        if (other.id !== field.id && other.expires >= time - TIME_EPSILON && inField(other, enemy)) activeIds.add(other.id);
       }
       return activeIds.size;
     },
@@ -1155,33 +1173,34 @@ export function installPatch8(context, options = {}) {
     if (!inventory.enabled) return next.call(this, target, segments);
     const round = continuation?.round ?? 0;
     const loadouts = continuation?.loadouts ?? waveLoadouts() ?? STARTER_SETS.map((_, index) => battleParts(index));
-    const chart = chartFor(loadouts[round], inventory.effectsOf);
+    const chart = createRhythmChart(loadouts[round], inventory.effectsOf, this.config.showDemonstration);
     const sequence = chart.notes.filter(note => note.section === 0).map(note => note.button);
     this.session = {
-      player: world.player, target, originalDuration: target.duration, phase: 'preview',
+      player: world.player, target, originalDuration: target.duration, phase: chart.started ? 'segments' : 'preview',
       get elapsed() { return chart.elapsed; },
-      index: 0, segmentSeconds: STAGE_SECONDS, chart, sequence, allowPartialFinisher: true,
+      index: 0, segmentSeconds: RHYTHM_STAGE_SECONDS, chart, sequence, allowPartialFinisher: true,
       rhythmRound: round + 1, rhythmRounds: loadouts.length, loadouts,
-      results: Array(STAGES + 1).fill(null), totals: new Map(), strike: 0, hits: 0
+      results: Array(COMBO_STAGE_COUNT + 1).fill(null), totals: new Map(), strike: 0, hits: 0
     };
-    target.duration = Math.max(target.duration, target.time + INPUT_END + 0.15);
+    target.duration = Math.max(target.duration, target.time + this.inputDuration() + 0.15);
     this.clearAttackInput();
     world.emit('comboStart', world.player, { target: target.id, sequence: [...sequence], rhythm: true, round: round + 1 });
   });
 
   layer(combo, 'inputDuration', next => function() {
-    return this.session?.chart ? INPUT_END : next.call(this);
+    const chart = this.session?.chart;
+    return chart ? chart.previewSeconds + chart.inputSeconds : next.call(this);
   });
 
   layer(combo, 'advanceInput', next => function(dt, pressed, attackPressCounts) {
     const { session } = this;
     const chart = session.chart;
     if (!chart) return next.call(this, dt, pressed, attackPressCounts);
-    advanceChart(chart, dt, pressed, attackPressCounts, (button, index, demonstration) => {
+    advanceRhythmChart(chart, dt, pressed, attackPressCounts, (button, index, demonstration) => {
       world.emit('comboCue', session.player, { button, index, demonstration });
     });
     if (chart.started) session.phase = 'segments';
-    session.index = Math.min(STAGES - 1, Math.max(0, Math.floor((chart.elapsed - PREVIEW) / STAGE_SECONDS)));
+    session.index = Math.min(COMBO_STAGE_COUNT - 1, Math.max(0, Math.floor((chart.elapsed - chart.previewSeconds) / RHYTHM_STAGE_SECONDS)));
     for (const [index, result] of chart.results.entries()) {
       if (result === null || session.results[index] !== null) continue;
       session.results[index] = result;
@@ -1189,9 +1208,9 @@ export function installPatch8(context, options = {}) {
     }
     if (chart.ended) {
       const perfect = chart.results.every(Boolean);
-      session.results[STAGES] = perfect || chart.stageEffects.some((effects, stage) =>
+      session.results[COMBO_STAGE_COUNT] = perfect || chart.stageEffects.some((effects, stage) =>
         chart.results[stage] && effects.some(effect => effect.trigger !== 'summoning'));
-      session.patch8 = planEffects(chart, perfect);
+      session.patch8 = planComboPartEffects(chart, perfect);
       for (const { effect, count } of session.patch8.activations) announceEffect(session.player, effect, count);
       this.execute();
     }
@@ -1229,7 +1248,7 @@ export function installPatch8(context, options = {}) {
   layer(combo, 'continueAfter', next => function(session) {
     if (!session.chart && !inventory.enabled) return next.call(this, session);
     if (session.chart && active() && session.rhythmRound < session.rhythmRounds) {
-      return next.call(this, session, STAGES, { round: session.rhythmRound, loadouts: session.loadouts });
+      return next.call(this, session, COMBO_STAGE_COUNT, { round: session.rhythmRound, loadouts: session.loadouts });
     }
   });
 
@@ -1298,14 +1317,15 @@ export function installPatch8(context, options = {}) {
     }
   });
 
-  function recordBonusDamage(target, effectId, before, after) {
+  function recordBonusDamage(target, effectId, before, after, bonuses) {
+    if (bonuses && after > before) bonuses.push({ label: partDamageLabel(effectId), damage: after - before });
     const damage = Math.min(target.hp, after) - Math.min(target.hp, before);
     recordPartDamage(target, effectId, damage);
     if (damageContact?.target === target) damageContact.bonusDamage += damage;
   }
 
-  layer(world, 'modifyDirectDamage', next => function(attacker, target, amount) {
-    let damage = next.call(this, attacker, target, amount);
+  layer(world, 'modifyDirectDamage', next => function(attacker, target, amount, bonuses) {
+    let damage = next.call(this, attacker, target, amount, bonuses);
     if (!damage) return damage;
     if (target === this.player && guards.length) {
       return Math.max(0, Math.round(damage * (1 - guards.shift().reduction)));
@@ -1314,7 +1334,7 @@ export function installPatch8(context, options = {}) {
       const { multiplier } = fireCharges.shift();
       fireImpact(target);
       const boosted = Math.round(damage * multiplier);
-      recordBonusDamage(target, 'fire_charge', damage, boosted);
+      recordBonusDamage(target, 'fire_charge', damage, boosted, bonuses);
       damage = boosted;
     }
     if (attacker === this.player && damageContact?.target === target && damageContact.criticalBonus) {
@@ -1325,7 +1345,7 @@ export function installPatch8(context, options = {}) {
         multiplier += buff.damageBonus;
         const previous = boosted;
         boosted = Math.round(damage * multiplier);
-        recordBonusDamage(target, id, previous, boosted);
+        recordBonusDamage(target, id, previous, boosted, bonuses);
       }
       damage = boosted;
       damageContact.damage = damage;
@@ -1405,11 +1425,11 @@ export function installPatch8(context, options = {}) {
     if (running) {
       time += dt;
       advanceMarks();
-      while (guards[0]?.expires <= time + EPSILON) guards.shift();
-      while (fireCharges[0]?.expires <= time + EPSILON) fireCharges.shift();
-      while (effectNotices[0]?.expires <= time + EPSILON) effectNotices.shift();
+      while (guards[0]?.expires <= time + TIME_EPSILON) guards.shift();
+      while (fireCharges[0]?.expires <= time + TIME_EPSILON) fireCharges.shift();
+      while (effectNotices[0]?.expires <= time + TIME_EPSILON) effectNotices.shift();
       for (const [id, buff] of criticalBuffs) {
-        if (buff.expires <= time + EPSILON) criticalBuffs.delete(id);
+        if (buff.expires <= time + TIME_EPSILON) criticalBuffs.delete(id);
       }
     }
     const result = next.call(this, dt, ...args);
@@ -1681,7 +1701,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
   const trialGauge = createComboGauge(doc, context.input, dialog.querySelector('#patch8-practice'));
   const panel = dialog.querySelector('#patch8-loadout');
   const setSelect = dialog.querySelector('#patch8-round');
-  for (let round = 0; round < COMBO_ROUNDS; round++) setSelect.add(new Option(`${round + 1}回目`, String(round)));
+  for (let round = 0; round < COMBO_ROUND_COUNT; round++) setSelect.add(new Option(`${round + 1}回目`, String(round)));
   const selectedRound = () => Number(setSelect.value);
   const toggle = dialog.querySelector('#patch8-toggle');
   const cost = dialog.querySelector('#patch8-cost');
@@ -1694,7 +1714,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
   let trial = null;
   let trialTime = 0;
   const now = () => doc.defaultView.performance.now() / 1000;
-  const rows = Array.from({ length: STAGES }, (_, index) => {
+  const rows = Array.from({ length: COMBO_STAGE_COUNT }, (_, index) => {
     const row = doc.createElement('div');
     row.className = 'patch8-slot';
     const label = doc.createElement('label');
@@ -1709,7 +1729,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
       swap.className = 'patch8-swap';
       swap.textContent = arrow;
       swap.setAttribute('aria-label', `パーツ${letter}を${name}へ移動`);
-      swap.disabled = index + delta < 0 || index + delta >= STAGES;
+      swap.disabled = index + delta < 0 || index + delta >= COMBO_STAGE_COUNT;
       swap.onclick = () => { inventory.swap(index, index + delta, selectedRound()); refresh(); };
       return swap;
     };
@@ -1718,7 +1738,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
     select.onchange = () => {
       const accepted = inventory.equip(index, select.value ? Number(select.value) : null, selectedRound());
       refresh();
-      if (!accepted) error.textContent = `装備コストが${CAPACITY}を超えています。`;
+      if (!accepted) error.textContent = `装備コストが${LOADOUT_COST_LIMIT}を超えています。`;
     };
     return { select, summary };
   });
@@ -1734,7 +1754,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
     const slots = loadouts[round];
     const otherIds = new Set(loadouts.filter((_, index) => index !== round).flat());
     const possession = inventory.limit ? `${items.length} / ${inventory.limit}` : items.length;
-    cost.textContent = `装備コスト ${inventory.cost(round)} / ${CAPACITY} · 所持 ${possession}`;
+    cost.textContent = `装備コスト ${inventory.cost(round)} / ${LOADOUT_COST_LIMIT} · 所持 ${possession}`;
     full.hidden = slots.includes(null);
     error.textContent = context.progression?.saveError ? 'コンボ装備を保存できませんでした。' : '';
     trial = null;
@@ -1746,7 +1766,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
         const itemEffects = inventory.effectsOf(item);
         const [found] = itemEffects;
         const classLabel = found?.summonerOnly ? ' · サモナー専用' : '';
-        const name = found ? `${formatEffectNames(itemEffects)}${classLabel} · ${partButtonText(item)} · ${rhythmText(item)} · コスト${found.cost}` : '装備不可';
+        const name = found ? `${formatEffectNames(itemEffects)}${classLabel} · ${formatPartButtonLabels(item)} · ${formatRhythmShares(item)} · コスト${found.cost}` : '装備不可';
         const equippedElsewhere = otherIds.has(item.id);
         const option = new Option(`${name} (#${item.id})${equippedElsewhere ? ' · 他セットに装備中' : ''}`, String(item.id));
         option.disabled = !found || equippedElsewhere;
@@ -1754,7 +1774,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
       }
       select.replaceChildren(...options);
       if (slots[index] === null && part) {
-        const starterOption = new Option(`初期装備 · ${formatEffectNames(effects)} · ${rhythmText(part)}`, 'starter');
+        const starterOption = new Option(`初期装備 · ${formatEffectNames(effects)} · ${formatRhythmShares(part)}`, 'starter');
         starterOption.disabled = true;
         select.add(starterOption);
         select.value = starterOption.value;
@@ -1767,7 +1787,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
     }
     demo.hidden = parts.some(Boolean) || !previewParts.some(Boolean);
     starter.hidden = !parts.some((part, index) => part && slots[index] === null);
-    trialGauge.update({ chart: chartFor(previewParts, inventory.effectsOf), phase: 'layout' }, null, true);
+    trialGauge.update({ chart: createRhythmChart(previewParts, inventory.effectsOf), phase: 'layout' }, null, true);
   }
 
   setSelect.onchange = refresh;
@@ -1779,7 +1799,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
   dialog.querySelector('.close-dialog').onclick = () => context.closeDialog();
   dialog.addEventListener('cancel', event => { event.preventDefault(); context.closeDialog(); });
   dialog.querySelector('#patch8-try').onclick = () => {
-    trial = chartFor(partsForCombo(selectedRound()), inventory.effectsOf);
+    trial = createRhythmChart(partsForCombo(selectedRound()), inventory.effectsOf);
     trialTime = now();
     context.sound?.unlock?.().catch(() => {});
     trialGauge.update({ chart: trial }, null, true);
@@ -1927,7 +1947,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
       if (!dialog.open) trial = null;
       if (!trial || trial.ended) return;
       const current = now();
-      advanceChart(trial, Math.max(0, current - trialTime), frame.pressed, frame.attackPressCounts, (button, index, demonstration) => {
+      advanceRhythmChart(trial, Math.max(0, current - trialTime), frame.pressed, frame.attackPressCounts, (button, index, demonstration) => {
         context.sound?.play({ type: 'comboCue', button, index, demonstration });
       });
       trialTime = current;

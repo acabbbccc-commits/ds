@@ -32,6 +32,12 @@ export function moveMenuFocus(elements, active, direction) {
   elements[index < 0 ? 0 : (index + direction + elements.length) % elements.length].focus();
 }
 
+export function adjustMenuRange(input, direction) {
+  const value = input.value;
+  input.stepUp(direction);
+  if (input.value !== value) input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 export function keyboardMenuInput(event, elements, active, back) {
   const key = event.code;
   if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Enter', 'Space', 'Escape'].includes(key)) {
@@ -49,7 +55,7 @@ export function keyboardMenuInput(event, elements, active, back) {
     if (event.repeat) {
       return true;
     }
-    if (active?.tagName === 'SELECT') {
+    if (active?.tagName === 'SELECT' || active?.type === 'range') {
       moveMenuFocus(elements, active, 1);
     } else if (elements.includes(active)) {
       active.click();
@@ -58,10 +64,13 @@ export function keyboardMenuInput(event, elements, active, back) {
     }
     return true;
   }
-  if ((key === 'ArrowLeft' || key === 'ArrowRight') && active?.tagName === 'SELECT') {
+  const horizontal = Number(key === 'ArrowRight') - Number(key === 'ArrowLeft');
+  if (horizontal && active?.type === 'range') {
+    adjustMenuRange(active, horizontal);
+  } else if (horizontal && active?.tagName === 'SELECT') {
     const count = active.options.length;
     if (count) {
-      active.selectedIndex = (active.selectedIndex + (key === 'ArrowRight' ? 1 : -1) + count) % count;
+      active.selectedIndex = (active.selectedIndex + horizontal + count) % count;
       active.dispatchEvent(new Event('change'));
     }
   } else {

@@ -353,6 +353,7 @@ export function installPatch7(context, options = {}) {
       while (status.accumulator + 1e-9 >= config.tickSeconds && actor.hp > 0 && !world.finished) {
         status.accumulator = Math.max(0, status.accumulator - config.tickSeconds);
         const amount = Math.min(actor.hp, config.tickDamage);
+        world.battleDamage?.record(world.player, actor, config.tickDamage, `${PATCH7_ELEMENTS[status.element].name}（継続）`);
         actor.hp = Math.max(0, actor.hp - amount);
         world.emit('patch7Dot', actor, { damage: amount, element: status.element, from: world.player.id });
         if (actor.hp <= 0) world.kill(actor, true, { damageOverTime: true });
@@ -787,6 +788,204 @@ function createLootDropPreview(options) {
 return { createLootDropPreview, createLootFocus };
 })();
 
+const EFFECT_EMITTER_CAPACITY = 24;
+
+const effectParticleVertexShader = `
+attribute float aInstance;
+attribute vec4 aSeed;
+uniform vec4 uCenters[${EFFECT_EMITTER_CAPACITY}];
+uniform vec4 uShapes[${EFFECT_EMITTER_CAPACITY}];
+uniform vec4 uEvents[${EFFECT_EMITTER_CAPACITY}];
+uniform vec4 uClocks[${EFFECT_EMITTER_CAPACITY}];
+uniform float uTime, uPerSlot, uLayer;
+uniform float uHitFogLifetime;
+uniform vec2 uHitFogRadius;
+varying vec2 vUv;
+varying float vAge, vAlpha, vSpark;
+varying float vFogSpan;
+void main() {
+  int slot = int(floor(aInstance / uPerSlot));
+  float index = mod(aInstance, uPerSlot);
+  vec4 center = uCenters[slot], shape = uShapes[slot], event = uEvents[slot];
+  vUv = uv; vSpark = 0.0; vFogSpan = 0.0;
+  if (center.w < 0.5 || index >= center.w || uTime < event.w) {
+    vAlpha = 0.0; vAge = 0.0; gl_Position = vec4(2.0,2.0,2.0,1.0); return;
+  }
+  float emitterAgeSeconds = uTime - uClocks[slot].x;
+  bool usesFireFlipbook = uLayer > 3.5 && uLayer < 4.5;
+  if (usesFireFlipbook) {
+    vSpark = 4.0;
+    bool isDeathEffect = uClocks[slot].w > 0.5;
+    const float loopStartSeconds = 0.5;
+    float fireFlipbookSeconds = max(0.0,emitterAgeSeconds) + (isDeathEffect ? loopStartSeconds : 0.0) + 0.0001;
+    vAge = fireFlipbookSeconds < loopStartSeconds ? min(14.0,floor(fireFlipbookSeconds * 30.0))
+      : 15.0 + mod(floor((fireFlipbookSeconds - loopStartSeconds) * 30.0),60.0);
+    vAlpha = uClocks[slot].y;
+    vec4 frontBillboardViewPosition = viewMatrix * vec4(center.xyz + vec3(0.0,shape.y*0.67,0.0),1.0);
+    frontBillboardViewPosition.z += max(shape.x,shape.z) * 0.55;
+    frontBillboardViewPosition.xy += position.xy * shape.y * 0.825;
+    gl_Position = projectionMatrix * frontBillboardViewPosition; return;
+  }
+  bool usesCorrosiveBubbleFlipbook = uLayer > 4.5 ||
+    (uLayer > 1.5 && uLayer < 2.5 && uClocks[slot].w < 0.5);
+  if (usesCorrosiveBubbleFlipbook) {
+    vSpark = 3.0; vAge = mod(floor(emitterAgeSeconds * 24.0),64.0);
+    vAlpha = uClocks[slot].y;
+    vec4 frontBillboardViewPosition = viewMatrix * vec4(center.xyz + vec3(0.0,shape.y*0.67,0.0),1.0);
+    frontBillboardViewPosition.z += max(shape.x,shape.z) * 0.55;
+    frontBillboardViewPosition.xy += position.xy * shape.y * 0.825;
+    gl_Position = projectionMatrix * frontBillboardViewPosition; return;
+  }
+  float particleCycleSeconds = uLayer < 0.5 ? 0.62 + aSeed.w * 0.4 : 0.9 + aSeed.w * 0.55;
+  float seededParticlePhase = fract(emitterAgeSeconds / particleCycleSeconds + aSeed.w);
+  vAlpha = smoothstep(0.0,0.12,emitterAgeSeconds) * sin(seededParticlePhase * 3.14159265) * uClocks[slot].y;
+  vAge = seededParticlePhase;
+  vec3 particleWorldPosition = center.xyz;
+  float angle = aSeed.x * 6.2831853;
+  vec2 radial = vec2(cos(angle), sin(angle));
+  float w = shape.x, h = shape.y, d = shape.z;
+  vec2 footprint = vec2(radial.x * w, radial.y * d) * (0.28 + aSeed.y * 0.24);
+  float c = cos(shape.w), s = sin(shape.w);
+  footprint = mat2(c,-s,s,c) * footprint;
+  vec2 size;
+  if (uLayer < 0.5) {
+    vSpark = step(0.76, aSeed.z) * step(7.0,uPerSlot);
+    particleWorldPosition.xz += footprint + radial * seededParticlePhase * h * 0.055;
+    particleWorldPosition.y += aSeed.y * h * 0.72 + seededParticlePhase * h * 0.52;
+    particleWorldPosition.x += sin(seededParticlePhase * 5.0 + aSeed.z * 16.0) * h * 0.045;
+    size = vec2(h * (0.12 + aSeed.z * 0.10), h * (0.30 + aSeed.y * 0.17));
+    size *= mix(1.0,0.11,vSpark) * (1.0 - seededParticlePhase * 0.3);
+  } else if (uLayer < 1.5) {
+    particleWorldPosition.xz += footprint + radial * seededParticlePhase * h * 0.12;
+    particleWorldPosition.y += h * (0.65 + seededParticlePhase * 0.85);
+    size = vec2(h * (0.19 + seededParticlePhase * 0.18));
+    vAlpha *= 0.26;
+  } else if (uLayer < 2.5) {
+    if (index < 2.0) {
+      float acidStainOrRingSpread = min(1.0,emitterAgeSeconds * 1.5);
+      particleWorldPosition.y = uClocks[slot].z + 0.025 + index * 0.012;
+      size = vec2(max(w,d) * (0.65 + index * 0.35) * acidStainOrRingSpread);
+      particleWorldPosition.xz += position.xy * size;
+      vAge = index * 0.3; vSpark = 2.0;
+      bool isAcidStain = index < 0.5;
+      vAlpha = acidStainOrRingSpread * (isAcidStain ? 0.36 : 0.17) * uClocks[slot].y;
+      gl_Position = projectionMatrix * viewMatrix * vec4(particleWorldPosition,1.0); return;
+    }
+    float impactAge = uTime - event.w;
+    float splash = 1.0 - smoothstep(0.10,0.55,impactAge);
+    particleWorldPosition.xz += footprint + radial * seededParticlePhase * h * 0.22;
+    particleWorldPosition.y += max(0.045, aSeed.y * h * 0.9 - seededParticlePhase * seededParticlePhase * h * 1.05);
+    particleWorldPosition = mix(particleWorldPosition, event.xyz + vec3(radial.x * impactAge * h, impactAge * h * 0.4 - impactAge * impactAge * h * 1.8, radial.y * impactAge * h),splash);
+    particleWorldPosition.y = max(uClocks[slot].z + 0.045,particleWorldPosition.y);
+    vSpark = step(0.63,aSeed.z);
+    const float dropletSizeMultiplier = 2.0;
+    size = vec2(h * (0.026 + aSeed.y * 0.035) * dropletSizeMultiplier);
+    size.y *= mix(2.6,1.0,vSpark);
+    vAlpha *= 0.9;
+  } else {
+    float hitAge = uTime - event.w;
+    float hitFogProgress = clamp(hitAge / uHitFogLifetime, 0.0, 1.0);
+    float hitFogRadius = clamp(h * 0.30, uHitFogRadius.x, uHitFogRadius.y)
+      * (0.62 + hitFogProgress * 0.55);
+    vec3 hitWorldPosition = event.xyz;
+    particleWorldPosition = hitWorldPosition;
+    particleWorldPosition += normalize(cameraPosition - hitWorldPosition) * hitFogRadius * (0.05 + index * 0.09);
+    particleWorldPosition.xz += radial * hitFogRadius * index * 0.14;
+    particleWorldPosition.y += hitFogRadius * (hitFogProgress * 0.16 + index * 0.06);
+    size = vec2(hitFogRadius * 2.0 * (1.0 - index * 0.12));
+    vFogSpan = hitFogRadius * 2.0;
+    vAlpha = (0.48 / (1.0 + index * 0.4))
+      * (1.0 - smoothstep(0.15, 1.0, hitFogProgress)) * uClocks[slot].y;
+  }
+  vec4 viewPosition = viewMatrix * vec4(particleWorldPosition,1.0);
+  viewPosition.xy += position.xy * size;
+  gl_Position = projectionMatrix * viewPosition;
+}`;
+
+const effectParticleFragmentShader = `
+uniform sampler2D uAtlas, uPopAtlas, uFireAtlas;
+#ifdef P9_LOCAL_FOG
+uniform vec3 fogColor;
+uniform float fogDensity;
+#endif
+uniform float uLayer;
+varying vec2 vUv;
+varying float vAge, vAlpha, vSpark;
+varying float vFogSpan;
+void main() {
+  if (vAlpha < 0.004) discard;
+#ifdef P9_LOCAL_FOG
+  vec2 localUv = vUv * 2.0 - 1.0;
+  float radiusSquared = dot(localUv, localUv);
+  if (radiusSquared >= 1.0) discard;
+  float localOpticalDepth = vFogSpan * (1.0 - radiusSquared);
+  gl_FragColor = vec4(fogColor, 0.0);
+  float exponentialFogOpacity = 1.0 - exp(-fogDensity * fogDensity * localOpticalDepth * localOpticalDepth);
+  gl_FragColor.a = exponentialFogOpacity * vAlpha;
+  if (gl_FragColor.a < 0.008) discard;
+  return;
+#endif
+  if (vSpark > 3.5) {
+    vec2 fireUv=(vec2(mod(vAge,8.0),floor(vAge/8.0))+clamp(vUv,0.004,0.996))/vec2(8.0,10.0);
+    vec4 fire=texture2D(uFireAtlas,fireUv); fire.a*=vAlpha;
+    if(fire.a<0.008)discard;
+    gl_FragColor=fire; return;
+  }
+  if (vSpark > 2.5) {
+    vec2 popUv=(vec2(mod(vAge,8.0),floor(vAge/8.0))+clamp(vUv,0.004,0.996))/vec2(8.0,8.0);
+    vec4 pop=texture2D(uPopAtlas,popUv); pop.a*=vAlpha;
+    if(pop.a<0.008)discard;
+    gl_FragColor=pop; return;
+  }
+  float frame = floor(vAge * 7.99);
+  vec2 atlasUv = vec2((frame + clamp(vUv.x,0.008,0.992))/8.0,
+    (uLayer + clamp(vUv.y,0.008,0.992))/4.0);
+  float mask = texture2D(uAtlas,atlasUv).a;
+  vec3 color;
+  if (uLayer < 0.5) {
+    color = mix(vec3(1.0,0.12,0.012),vec3(1.0,0.78,0.22),1.0-vUv.y);
+    color = mix(color,vec3(1.0,0.95,0.66),pow(1.0-vUv.y,5.0));
+    color *= 1.0-vAge*0.38;
+    if(vSpark > 0.5) color=vec3(1.0,0.48,0.08);
+  } else if (uLayer < 1.5) color = mix(vec3(0.12,0.095,0.075),vec3(0.28,0.25,0.22),vAge);
+  else if (uLayer < 2.5) color = mix(vec3(0.11,0.36,0.008),vec3(0.72,1.0,0.20),mask);
+  else color = mix(vec3(0.08,0.23,0.015),vec3(0.31,0.56,0.05),1.0-vAge);
+  float alpha = mask*vAlpha;
+  if (alpha < 0.008) discard;
+  gl_FragColor = vec4(color,alpha);
+}`;
+
+function createEffectParticleBatch(THREE, scene, layer, textures, sharedUniforms, maxCount) {
+  const geometry = new THREE.InstancedBufferGeometry();
+  const quad = new THREE.PlaneGeometry(1, 1);
+  geometry.index = quad.index; geometry.attributes.position = quad.attributes.position;
+  geometry.attributes.uv = quad.attributes.uv;
+
+  const total = EFFECT_EMITTER_CAPACITY * maxCount;
+  const ids = new Float32Array(total), seeds = new Float32Array(total * 4);
+  let rng = 1459 + layer * 631;
+  for (let i = 0; i < total; i++) {
+    ids[i] = i;
+    for (let j = 0; j < 4; j++) seeds[i * 4 + j] = ((rng = rng * 16807 % 2147483647) - 1) / 2147483646;
+  }
+  geometry.setAttribute('aInstance', new THREE.InstancedBufferAttribute(ids, 1));
+  geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
+  geometry.instanceCount = 0;
+  const uniforms = { ...sharedUniforms, uPerSlot: { value: 1 }, uLayer: { value: layer }, uAtlas: { value: textures.atlas }, uPopAtlas: { value: textures.pops }, uFireAtlas: { value: textures.fire } };
+  const material = new THREE.ShaderMaterial({
+    vertexShader: effectParticleVertexShader, fragmentShader: effectParticleFragmentShader,
+    uniforms, transparent: true,
+    defines: layer === 3 ? { P9_LOCAL_FOG: '', USE_FOG: '', FOG_EXP2: '' } : {},
+    fog: false, depthWrite: false, depthTest: true,
+    blending: layer === 0 ? THREE.AdditiveBlending : THREE.NormalBlending });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = `Patch9-${['flame-embers','smoke','acid-drops-pools','acid-vapor','fire-hit-flipbook','acid-death-bubbles'][layer]}`;
+  mesh.frustumCulled = false; mesh.visible = false;
+  mesh.renderOrder = layer === 0 || layer === 4 ? 3 : 2;
+  scene.add(mesh);
+  return { mesh, uniforms, geometry, material };
+}
+
 const Patch7FireReference = (() => {
 const FIRE_HIT_ATLAS = Object.freeze({
   side: 192,
@@ -1049,7 +1248,6 @@ function prepareDeathMotion(THREE, enemy, definition = {}) {
 }
 
 const DEFAULT_QUALITY = 10;
-const EMITTER_CAPACITY = 24;
 
 const CORROSIVE_HIT_FOG = Object.freeze({
   color: 0x347619, density: 1.10, lifetime: 1.1,
@@ -1061,7 +1259,7 @@ const QUALITY_LEVELS = Object.freeze([
   [16, 3, 8, 2], [23, 4, 10, 2], [31, 5, 12, 2], [40, 6, 15, 3],
   [51, 8, 19, 3], [64, 10, 24, 3]
 ].map((counts, i) => Object.freeze({ level: i + 1, particles: counts[0], smoke: counts[1],
-  droplets: counts[2], mist: counts[3], counts: Object.freeze(counts), slots: EMITTER_CAPACITY })));
+  droplets: counts[2], mist: counts[3], counts: Object.freeze(counts), slots: EFFECT_EMITTER_CAPACITY })));
 
 function bakeTextures(THREE) {
   const side = 64, noise = new Uint8Array(side * side * 4);
@@ -1132,204 +1330,6 @@ function bakeFirePops(THREE) {
   return texture;
 }
 
-const vertexShader = `
-attribute float aInstance;
-attribute vec4 aSeed;
-uniform vec4 uCenters[24];
-uniform vec4 uShapes[24];
-uniform vec4 uEvents[24];
-uniform vec4 uClocks[24];
-uniform float uTime, uPerSlot, uLayer;
-uniform float uHitFogLifetime;
-uniform vec2 uHitFogRadius;
-varying vec2 vUv;
-varying float vAge, vAlpha, vSpark;
-varying float vFogSpan;
-void main() {
-  int slot = int(floor(aInstance / uPerSlot));
-  float index = mod(aInstance, uPerSlot);
-  vec4 center = uCenters[slot], shape = uShapes[slot], event = uEvents[slot];
-  vUv = uv; vSpark = 0.0; vFogSpan = 0.0;
-  if (center.w < 0.5 || index >= center.w || uTime < event.w) {
-    vAlpha = 0.0; vAge = 0.0; gl_Position = vec4(2.0,2.0,2.0,1.0); return;
-  }
-  float since = uTime - uClocks[slot].x;
-  // Fire uses the current flipbook; deaths enter its sustained loop directly.
-  // Smoke, surface dissolve and death motion remain separate and unchanged.
-  if (uLayer > 3.5 && uLayer < 4.5) {
-    vSpark = 4.0;
-    float frameTime = max(0.0,since) + (uClocks[slot].w > 0.5 ? 0.5 : 0.0) + 0.0001;
-    vAge = frameTime < 0.5 ? min(14.0,floor(frameTime * 30.0))
-      : 15.0 + mod(floor((frameTime - 0.5) * 30.0),60.0);
-    vAlpha = uClocks[slot].y;
-    vec4 mv = viewMatrix * vec4(center.xyz + vec3(0.0,shape.y*0.67,0.0),1.0);
-    // Put the sheet just in front of the model, so its torso cannot hide pops.
-    mv.z += max(shape.x,shape.z) * 0.55;
-    mv.xy += position.xy * shape.y * 0.825;
-    gl_Position = projectionMatrix * mv; return;
-  }
-  // Alive corrosive: a single camera-facing sheet, with pre-baked rising wet bubbles.
-  // Return before all trajectory/seed/trigonometry code used by deaths.
-  if (uLayer > 4.5 || (uLayer > 1.5 && uLayer < 2.5 && uClocks[slot].w < 0.5)) {
-    vSpark = 3.0; vAge = mod(floor(since * 24.0),64.0);
-    vAlpha = uClocks[slot].y;
-    vec4 mv = viewMatrix * vec4(center.xyz + vec3(0.0,shape.y*0.67,0.0),1.0);
-    mv.z += max(shape.x,shape.z) * 0.55;
-    mv.xy += position.xy * shape.y * 0.825;
-    gl_Position = projectionMatrix * mv; return;
-  }
-  float cycle = uLayer < 0.5 ? 0.62 + aSeed.w * 0.4 : 0.9 + aSeed.w * 0.55;
-  float age = fract(since / cycle + aSeed.w);
-  // Seeded birth phases become visible gradually, with no frame-rate-dependent emission.
-  vAlpha = smoothstep(0.0,0.12,since) * sin(age * 3.14159265) * uClocks[slot].y;
-  vAge = age;
-  vec3 p = center.xyz;
-  float angle = aSeed.x * 6.2831853;
-  vec2 radial = vec2(cos(angle), sin(angle));
-  float w = shape.x, h = shape.y, d = shape.z;
-  vec2 footprint = vec2(radial.x * w, radial.y * d) * (0.28 + aSeed.y * 0.24);
-  float c = cos(shape.w), s = sin(shape.w);
-  footprint = mat2(c,-s,s,c) * footprint;
-  vec2 size;
-  if (uLayer < 0.5) {
-    vSpark = step(0.76, aSeed.z) * step(7.0,uPerSlot);
-    p.xz += footprint + radial * age * h * 0.055;
-    p.y += aSeed.y * h * 0.72 + age * h * 0.52;
-    p.x += sin(age * 5.0 + aSeed.z * 16.0) * h * 0.045;
-    size = vec2(h * (0.12 + aSeed.z * 0.10), h * (0.30 + aSeed.y * 0.17));
-    size *= mix(1.0,0.11,vSpark) * (1.0 - age * 0.3);
-  } else if (uLayer < 1.5) {
-    p.xz += footprint + radial * age * h * 0.12;
-    p.y += h * (0.65 + age * 0.85);
-    size = vec2(h * (0.19 + age * 0.18));
-    vAlpha *= 0.26;
-  } else if (uLayer < 2.5) {
-    if (index < 2.0) {
-      // One low, static acid stain and one expanding liquid ring per emitter.
-      float spread = min(1.0,since * 1.5);
-      p.y = uClocks[slot].z + 0.025 + index * 0.012;
-      size = vec2(max(w,d) * (0.65 + index * 0.35) * spread);
-      p.xz += position.xy * size;
-      vAge = index * 0.3; vSpark = 2.0;
-      vAlpha = spread * (index < 0.5 ? 0.36 : 0.17) * uClocks[slot].y;
-      gl_Position = projectionMatrix * viewMatrix * vec4(p,1.0); return;
-    }
-    float impactAge = uTime - event.w;
-    float splash = 1.0 - smoothstep(0.10,0.55,impactAge);
-    p.xz += footprint + radial * age * h * 0.22;
-    p.y += max(0.045, aSeed.y * h * 0.9 - age * age * h * 1.05);
-    p = mix(p, event.xyz + vec3(radial.x * impactAge * h, impactAge * h * 0.4 - impactAge * impactAge * h * 1.8, radial.y * impactAge * h),splash);
-    p.y = max(uClocks[slot].z + 0.045,p.y);
-    vSpark = step(0.63,aSeed.z);
-    size = vec2(h * (0.026 + aSeed.y * 0.035) * 2.0); // 2x droplet/bubble/splash width and height.
-    size.y *= mix(2.6,1.0,vSpark);
-    vAlpha *= 0.9;
-  } else {
-    float hitAge = uTime - event.w;
-    float progress = clamp(hitAge / uHitFogLifetime, 0.0, 1.0);
-    float radius = clamp(h * 0.30, uHitFogRadius.x, uHitFogRadius.y)
-      * (0.62 + progress * 0.55);
-    // World-space impact anchor, never the enemy origin or ground plane.
-    // No particle loops/noise textures: at most three small camera-facing quads.
-    p = event.xyz;
-    p += normalize(cameraPosition - event.xyz) * radius * (0.05 + index * 0.09);
-    p.xz += radial * radius * index * 0.14;
-    p.y += radius * (progress * 0.16 + index * 0.06);
-    size = vec2(radius * 2.0 * (1.0 - index * 0.12));
-    vFogSpan = radius * 2.0;
-    vAlpha = (0.48 / (1.0 + index * 0.4))
-      * (1.0 - smoothstep(0.15, 1.0, progress)) * uClocks[slot].y;
-  }
-  vec4 mv = viewMatrix * vec4(p,1.0);
-  mv.xy += position.xy * size;
-  gl_Position = projectionMatrix * mv;
-}`;
-
-const fragmentShader = `
-uniform sampler2D uAtlas, uPopAtlas, uFireAtlas;
-#ifdef P9_LOCAL_FOG
-uniform vec3 fogColor;
-uniform float fogDensity;
-#endif
-uniform float uLayer;
-varying vec2 vUv;
-varying float vAge, vAlpha, vSpark;
-varying float vFogSpan;
-void main() {
-  if (vAlpha < 0.004) discard;
-#ifdef P9_LOCAL_FOG
-  vec2 localUv = vUv * 2.0 - 1.0;
-  float radiusSquared = dot(localUv, localUv);
-  if (radiusSquared >= 1.0) discard;
-  // A bounded optical-depth proxy replaces camera distance. Same built-in
-  // exponential law, but fades to zero at this hit cloud's edge.
-  float fogDepth = vFogSpan * (1.0 - radiusSquared);
-  gl_FragColor = vec4(fogColor, 0.0);
-  float fogFactor = 1.0 - exp(-fogDensity * fogDensity * fogDepth * fogDepth);
-  gl_FragColor.a = fogFactor * vAlpha;
-  if (gl_FragColor.a < 0.008) discard;
-  return;
-#endif
-  if (vSpark > 3.5) {
-    vec2 fireUv=(vec2(mod(vAge,8.0),floor(vAge/8.0))+clamp(vUv,0.004,0.996))/vec2(8.0,10.0);
-    vec4 fire=texture2D(uFireAtlas,fireUv); fire.a*=vAlpha;
-    if(fire.a<0.008)discard;
-    gl_FragColor=fire; return;
-  }
-  if (vSpark > 2.5) {
-    vec2 popUv=(vec2(mod(vAge,8.0),floor(vAge/8.0))+clamp(vUv,0.004,0.996))/vec2(8.0,8.0);
-    vec4 pop=texture2D(uPopAtlas,popUv); pop.a*=vAlpha;
-    if(pop.a<0.008)discard;
-    gl_FragColor=pop; return;
-  }
-  float frame = floor(vAge * 7.99);
-  vec2 atlasUv = vec2((frame + clamp(vUv.x,0.008,0.992))/8.0,
-    (uLayer + clamp(vUv.y,0.008,0.992))/4.0);
-  float mask = texture2D(uAtlas,atlasUv).a;
-  vec3 color;
-  if (uLayer < 0.5) {
-    color = mix(vec3(1.0,0.12,0.012),vec3(1.0,0.78,0.22),1.0-vUv.y);
-    color = mix(color,vec3(1.0,0.95,0.66),pow(1.0-vUv.y,5.0));
-    color *= 1.0-vAge*0.38;
-    if(vSpark > 0.5) color=vec3(1.0,0.48,0.08);
-  } else if (uLayer < 1.5) color = mix(vec3(0.12,0.095,0.075),vec3(0.28,0.25,0.22),vAge);
-  else if (uLayer < 2.5) color = mix(vec3(0.11,0.36,0.008),vec3(0.72,1.0,0.20),mask);
-  else color = mix(vec3(0.08,0.23,0.015),vec3(0.31,0.56,0.05),1.0-vAge);
-  float alpha = mask*vAlpha;
-  if (alpha < 0.008) discard;
-  gl_FragColor = vec4(color,alpha);
-}`;
-
-function createBatch(THREE, scene, layer, textures, sharedUniforms, maxCount) {
-  const geometry = new THREE.InstancedBufferGeometry();
-  const quad = new THREE.PlaneGeometry(1, 1);
-  geometry.index = quad.index; geometry.attributes.position = quad.attributes.position;
-  geometry.attributes.uv = quad.attributes.uv;
-
-  const total = EMITTER_CAPACITY * maxCount;
-  const ids = new Float32Array(total), seeds = new Float32Array(total * 4);
-  let rng = 1459 + layer * 631;
-  for (let i = 0; i < total; i++) {
-    ids[i] = i;
-    for (let j = 0; j < 4; j++) seeds[i * 4 + j] = ((rng = rng * 16807 % 2147483647) - 1) / 2147483646;
-  }
-  geometry.setAttribute('aInstance', new THREE.InstancedBufferAttribute(ids, 1));
-  geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
-  geometry.instanceCount = 0;
-  const uniforms = { ...sharedUniforms, uPerSlot: { value: 1 }, uLayer: { value: layer }, uAtlas: { value: textures.atlas }, uPopAtlas: { value: textures.pops }, uFireAtlas: { value: textures.fire } };
-  const material = new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true,
-
-    defines: layer === 3 ? { P9_LOCAL_FOG: '', USE_FOG: '', FOG_EXP2: '' } : {},
-    fog: false, depthWrite: false, depthTest: true,
-    blending: layer === 0 ? THREE.AdditiveBlending : THREE.NormalBlending });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = `Patch9-${['flame-embers','smoke','acid-drops-pools','acid-vapor','fire-hit-flipbook','acid-death-bubbles'][layer]}`;
-  mesh.frustumCulled = false; mesh.visible = false;
-  mesh.renderOrder = layer === 0 || layer === 4 ? 3 : 2;
-  scene.add(mesh);
-  return { mesh, uniforms, geometry, material };
-}
-
 function prepareSurface(THREE, enemy, noise, detail) {
   const originals = [], clones = new Map();
   const parameters = { value: new THREE.Vector4(0, 0, -1, 0) };
@@ -1377,9 +1377,9 @@ function prepareSurface(THREE, enemy, noise, detail) {
 
 function createPresentation({ THREE, scene, camera, renderer, onDeathComplete }) {
   const textures = bakeTextures(THREE);
-  const shapes = Array.from({ length: EMITTER_CAPACITY }, () => new THREE.Vector4());
-  const events = Array.from({ length: EMITTER_CAPACITY }, () => new THREE.Vector4());
-  const clocks = Array.from({ length: EMITTER_CAPACITY }, () => new THREE.Vector4());
+  const shapes = Array.from({ length: EFFECT_EMITTER_CAPACITY }, () => new THREE.Vector4());
+  const events = Array.from({ length: EFFECT_EMITTER_CAPACITY }, () => new THREE.Vector4());
+  const clocks = Array.from({ length: EFFECT_EMITTER_CAPACITY }, () => new THREE.Vector4());
   const hitFog = new THREE.FogExp2(CORROSIVE_HIT_FOG.color, CORROSIVE_HIT_FOG.density);
   const uniforms = { uShapes: { value: shapes }, uEvents: { value: events }, uClocks: { value: clocks }, uTime: { value: 0 },
     fogColor: { value: hitFog.color }, fogDensity: { value: hitFog.density },
@@ -1388,10 +1388,10 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
 
   const batches = [1, 4].map(layer => {
     const max = [64, 10, 24, CORROSIVE_HIT_FOG.maxPlanes, 1, 1][layer];
-    const layerCenters = Array.from({ length: EMITTER_CAPACITY }, () => new THREE.Vector4());
-    return { ...createBatch(THREE, scene, layer, textures, { ...uniforms, uCenters: { value: layerCenters } }, max), layer };
+    const layerCenters = Array.from({ length: EFFECT_EMITTER_CAPACITY }, () => new THREE.Vector4());
+    return { ...createEffectParticleBatch(THREE, scene, layer, textures, { ...uniforms, uCenters: { value: layerCenters } }, max), layer };
   });
-  const slots = Array.from({ length: EMITTER_CAPACITY }, () => ({ enemy: null, element: '', until: 0, start: 0 }));
+  const slots = Array.from({ length: EFFECT_EMITTER_CAPACITY }, () => ({ enemy: null, element: '', until: 0, start: 0 }));
   const states = new Map();
   const cameraPosition = new THREE.Vector3(), bounds = new THREE.Box3(), dimensions = new THREE.Vector3();
   const detail = { value: DEFAULT_QUALITY };
@@ -1473,7 +1473,7 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
     const state = states.get(enemy);
     if (!state?.motion || state.dead) return false;
 
-    if (corpseCount >= EMITTER_CAPACITY) {
+    if (corpseCount >= EFFECT_EMITTER_CAPACITY) {
       let oldest = null;
       for (const candidate of states.values()) if (candidate.dead && (!oldest || candidate.deathAt < oldest.deathAt)) oldest = candidate;
       if (oldest) finish(oldest);
@@ -1556,7 +1556,7 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
       const layer = batch.layer;
       const budget = layer >= 4 ? 1 : layer === 2 && livePops ? Math.max(1, budgets[layer]) : budgets[layer];
       batch.uniforms.uPerSlot.value = Math.max(1, budget);
-      batch.geometry.instanceCount = budget * EMITTER_CAPACITY;
+      batch.geometry.instanceCount = budget * EFFECT_EMITTER_CAPACITY;
       batch.mesh.visible = budget > 0 && (layer === 0 ? liveFire : layer === 1 ? liveSmoke : layer === 2 ? liveAcid : layer === 3 ? liveHitFog : layer === 4 ? liveFireHit : liveDeathBubbles);
     }
   }
@@ -1586,7 +1586,7 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
         for (const center of batch.uniforms.uCenters.value) particles += center.w;
       }
     }
-    return { quality, activeEmitters, corpses: corpseCount, capacity: EMITTER_CAPACITY,
+    return { quality, activeEmitters, corpses: corpseCount, capacity: EFFECT_EMITTER_CAPACITY,
       drawCalls, particles, prepared: states.size, rendererCalls: renderer?.info.render.calls ?? 0 };
   }
   const api = { prepare, emit, update, kill, release, clear, dispose, setQuality, getStats };
@@ -1850,7 +1850,6 @@ function prepareDeathMotion(THREE, enemy, definition = {}) {
 }
 
 const DEFAULT_QUALITY = 10;
-const EMITTER_CAPACITY = 24;
 
 const CORROSIVE_HIT_FOG = Object.freeze({
   color: 0x347619, density: 1.10, lifetime: 1.1,
@@ -1862,7 +1861,7 @@ const QUALITY_LEVELS = Object.freeze([
   [16, 3, 8, 2], [23, 4, 10, 2], [31, 5, 12, 2], [40, 6, 15, 3],
   [51, 8, 19, 3], [64, 10, 24, 3]
 ].map((counts, i) => Object.freeze({ level: i + 1, particles: counts[0], smoke: counts[1],
-  droplets: counts[2], mist: counts[3], counts: Object.freeze(counts), slots: EMITTER_CAPACITY })));
+  droplets: counts[2], mist: counts[3], counts: Object.freeze(counts), slots: EFFECT_EMITTER_CAPACITY })));
 
 function bakeTextures(THREE) {
   const side = 64, noise = new Uint8Array(side * side * 4);
@@ -1975,204 +1974,6 @@ function bakeCorrosivePops(THREE) {
   return texture;
 }
 
-const vertexShader = `
-attribute float aInstance;
-attribute vec4 aSeed;
-uniform vec4 uCenters[24];
-uniform vec4 uShapes[24];
-uniform vec4 uEvents[24];
-uniform vec4 uClocks[24];
-uniform float uTime, uPerSlot, uLayer;
-uniform float uHitFogLifetime;
-uniform vec2 uHitFogRadius;
-varying vec2 vUv;
-varying float vAge, vAlpha, vSpark;
-varying float vFogSpan;
-void main() {
-  int slot = int(floor(aInstance / uPerSlot));
-  float index = mod(aInstance, uPerSlot);
-  vec4 center = uCenters[slot], shape = uShapes[slot], event = uEvents[slot];
-  vUv = uv; vSpark = 0.0; vFogSpan = 0.0;
-  if (center.w < 0.5 || index >= center.w || uTime < event.w) {
-    vAlpha = 0.0; vAge = 0.0; gl_Position = vec4(2.0,2.0,2.0,1.0); return;
-  }
-  float since = uTime - uClocks[slot].x;
-  // Fire uses the current flipbook; deaths enter its sustained loop directly.
-  // Smoke, surface dissolve and death motion remain separate and unchanged.
-  if (uLayer > 3.5 && uLayer < 4.5) {
-    vSpark = 4.0;
-    float frameTime = max(0.0,since) + (uClocks[slot].w > 0.5 ? 0.5 : 0.0) + 0.0001;
-    vAge = frameTime < 0.5 ? min(14.0,floor(frameTime * 30.0))
-      : 15.0 + mod(floor((frameTime - 0.5) * 30.0),60.0);
-    vAlpha = uClocks[slot].y;
-    vec4 mv = viewMatrix * vec4(center.xyz + vec3(0.0,shape.y*0.67,0.0),1.0);
-    // Put the sheet just in front of the model, so its torso cannot hide pops.
-    mv.z += max(shape.x,shape.z) * 0.55;
-    mv.xy += position.xy * shape.y * 0.825;
-    gl_Position = projectionMatrix * mv; return;
-  }
-  // Alive corrosive: a single camera-facing sheet, with pre-baked rising wet bubbles.
-  // Return before all trajectory/seed/trigonometry code used by deaths.
-  if (uLayer > 4.5 || (uLayer > 1.5 && uLayer < 2.5 && uClocks[slot].w < 0.5)) {
-    vSpark = 3.0; vAge = mod(floor(since * 24.0),64.0);
-    vAlpha = uClocks[slot].y;
-    vec4 mv = viewMatrix * vec4(center.xyz + vec3(0.0,shape.y*0.67,0.0),1.0);
-    mv.z += max(shape.x,shape.z) * 0.55;
-    mv.xy += position.xy * shape.y * 0.825;
-    gl_Position = projectionMatrix * mv; return;
-  }
-  float cycle = uLayer < 0.5 ? 0.62 + aSeed.w * 0.4 : 0.9 + aSeed.w * 0.55;
-  float age = fract(since / cycle + aSeed.w);
-  // Seeded birth phases become visible gradually, with no frame-rate-dependent emission.
-  vAlpha = smoothstep(0.0,0.12,since) * sin(age * 3.14159265) * uClocks[slot].y;
-  vAge = age;
-  vec3 p = center.xyz;
-  float angle = aSeed.x * 6.2831853;
-  vec2 radial = vec2(cos(angle), sin(angle));
-  float w = shape.x, h = shape.y, d = shape.z;
-  vec2 footprint = vec2(radial.x * w, radial.y * d) * (0.28 + aSeed.y * 0.24);
-  float c = cos(shape.w), s = sin(shape.w);
-  footprint = mat2(c,-s,s,c) * footprint;
-  vec2 size;
-  if (uLayer < 0.5) {
-    vSpark = step(0.76, aSeed.z) * step(7.0,uPerSlot);
-    p.xz += footprint + radial * age * h * 0.055;
-    p.y += aSeed.y * h * 0.72 + age * h * 0.52;
-    p.x += sin(age * 5.0 + aSeed.z * 16.0) * h * 0.045;
-    size = vec2(h * (0.12 + aSeed.z * 0.10), h * (0.30 + aSeed.y * 0.17));
-    size *= mix(1.0,0.11,vSpark) * (1.0 - age * 0.3);
-  } else if (uLayer < 1.5) {
-    p.xz += footprint + radial * age * h * 0.12;
-    p.y += h * (0.65 + age * 0.85);
-    size = vec2(h * (0.19 + age * 0.18));
-    vAlpha *= 0.26;
-  } else if (uLayer < 2.5) {
-    if (index < 2.0) {
-      // One low, static acid stain and one expanding liquid ring per emitter.
-      float spread = min(1.0,since * 1.5);
-      p.y = uClocks[slot].z + 0.025 + index * 0.012;
-      size = vec2(max(w,d) * (0.65 + index * 0.35) * spread);
-      p.xz += position.xy * size;
-      vAge = index * 0.3; vSpark = 2.0;
-      vAlpha = spread * (index < 0.5 ? 0.36 : 0.17) * uClocks[slot].y;
-      gl_Position = projectionMatrix * viewMatrix * vec4(p,1.0); return;
-    }
-    float impactAge = uTime - event.w;
-    float splash = 1.0 - smoothstep(0.10,0.55,impactAge);
-    p.xz += footprint + radial * age * h * 0.22;
-    p.y += max(0.045, aSeed.y * h * 0.9 - age * age * h * 1.05);
-    p = mix(p, event.xyz + vec3(radial.x * impactAge * h, impactAge * h * 0.4 - impactAge * impactAge * h * 1.8, radial.y * impactAge * h),splash);
-    p.y = max(uClocks[slot].z + 0.045,p.y);
-    vSpark = step(0.63,aSeed.z);
-    size = vec2(h * (0.026 + aSeed.y * 0.035) * 2.0); // 2x droplet/bubble/splash width and height.
-    size.y *= mix(2.6,1.0,vSpark);
-    vAlpha *= 0.9;
-  } else {
-    float hitAge = uTime - event.w;
-    float progress = clamp(hitAge / uHitFogLifetime, 0.0, 1.0);
-    float radius = clamp(h * 0.30, uHitFogRadius.x, uHitFogRadius.y)
-      * (0.62 + progress * 0.55);
-    // World-space impact anchor, never the enemy origin or ground plane.
-    // No particle loops/noise textures: at most three small camera-facing quads.
-    p = event.xyz;
-    p += normalize(cameraPosition - event.xyz) * radius * (0.05 + index * 0.09);
-    p.xz += radial * radius * index * 0.14;
-    p.y += radius * (progress * 0.16 + index * 0.06);
-    size = vec2(radius * 2.0 * (1.0 - index * 0.12));
-    vFogSpan = radius * 2.0;
-    vAlpha = (0.48 / (1.0 + index * 0.4))
-      * (1.0 - smoothstep(0.15, 1.0, progress)) * uClocks[slot].y;
-  }
-  vec4 mv = viewMatrix * vec4(p,1.0);
-  mv.xy += position.xy * size;
-  gl_Position = projectionMatrix * mv;
-}`;
-
-const fragmentShader = `
-uniform sampler2D uAtlas, uPopAtlas, uFireAtlas;
-#ifdef P9_LOCAL_FOG
-uniform vec3 fogColor;
-uniform float fogDensity;
-#endif
-uniform float uLayer;
-varying vec2 vUv;
-varying float vAge, vAlpha, vSpark;
-varying float vFogSpan;
-void main() {
-  if (vAlpha < 0.004) discard;
-#ifdef P9_LOCAL_FOG
-  vec2 localUv = vUv * 2.0 - 1.0;
-  float radiusSquared = dot(localUv, localUv);
-  if (radiusSquared >= 1.0) discard;
-  // A bounded optical-depth proxy replaces camera distance. Same built-in
-  // exponential law, but fades to zero at this hit cloud's edge.
-  float fogDepth = vFogSpan * (1.0 - radiusSquared);
-  gl_FragColor = vec4(fogColor, 0.0);
-  float fogFactor = 1.0 - exp(-fogDensity * fogDensity * fogDepth * fogDepth);
-  gl_FragColor.a = fogFactor * vAlpha;
-  if (gl_FragColor.a < 0.008) discard;
-  return;
-#endif
-  if (vSpark > 3.5) {
-    vec2 fireUv=(vec2(mod(vAge,8.0),floor(vAge/8.0))+clamp(vUv,0.004,0.996))/vec2(8.0,10.0);
-    vec4 fire=texture2D(uFireAtlas,fireUv); fire.a*=vAlpha;
-    if(fire.a<0.008)discard;
-    gl_FragColor=fire; return;
-  }
-  if (vSpark > 2.5) {
-    vec2 popUv=(vec2(mod(vAge,8.0),floor(vAge/8.0))+clamp(vUv,0.004,0.996))/vec2(8.0,8.0);
-    vec4 pop=texture2D(uPopAtlas,popUv); pop.a*=vAlpha;
-    if(pop.a<0.008)discard;
-    gl_FragColor=pop; return;
-  }
-  float frame = floor(vAge * 7.99);
-  vec2 atlasUv = vec2((frame + clamp(vUv.x,0.008,0.992))/8.0,
-    (uLayer + clamp(vUv.y,0.008,0.992))/4.0);
-  float mask = texture2D(uAtlas,atlasUv).a;
-  vec3 color;
-  if (uLayer < 0.5) {
-    color = mix(vec3(1.0,0.12,0.012),vec3(1.0,0.78,0.22),1.0-vUv.y);
-    color = mix(color,vec3(1.0,0.95,0.66),pow(1.0-vUv.y,5.0));
-    color *= 1.0-vAge*0.38;
-    if(vSpark > 0.5) color=vec3(1.0,0.48,0.08);
-  } else if (uLayer < 1.5) color = mix(vec3(0.12,0.095,0.075),vec3(0.28,0.25,0.22),vAge);
-  else if (uLayer < 2.5) color = mix(vec3(0.11,0.36,0.008),vec3(0.72,1.0,0.20),mask);
-  else color = mix(vec3(0.08,0.23,0.015),vec3(0.31,0.56,0.05),1.0-vAge);
-  float alpha = mask*vAlpha;
-  if (alpha < 0.008) discard;
-  gl_FragColor = vec4(color,alpha);
-}`;
-
-function createBatch(THREE, scene, layer, textures, sharedUniforms, maxCount) {
-  const geometry = new THREE.InstancedBufferGeometry();
-  const quad = new THREE.PlaneGeometry(1, 1);
-  geometry.index = quad.index; geometry.attributes.position = quad.attributes.position;
-  geometry.attributes.uv = quad.attributes.uv;
-
-  const total = EMITTER_CAPACITY * maxCount;
-  const ids = new Float32Array(total), seeds = new Float32Array(total * 4);
-  let rng = 1459 + layer * 631;
-  for (let i = 0; i < total; i++) {
-    ids[i] = i;
-    for (let j = 0; j < 4; j++) seeds[i * 4 + j] = ((rng = rng * 16807 % 2147483647) - 1) / 2147483646;
-  }
-  geometry.setAttribute('aInstance', new THREE.InstancedBufferAttribute(ids, 1));
-  geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
-  geometry.instanceCount = 0;
-  const uniforms = { ...sharedUniforms, uPerSlot: { value: 1 }, uLayer: { value: layer }, uAtlas: { value: textures.atlas }, uPopAtlas: { value: textures.pops }, uFireAtlas: { value: textures.fire } };
-  const material = new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true,
-
-    defines: layer === 3 ? { P9_LOCAL_FOG: '', USE_FOG: '', FOG_EXP2: '' } : {},
-    fog: false, depthWrite: false, depthTest: true,
-    blending: layer === 0 ? THREE.AdditiveBlending : THREE.NormalBlending });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = `Patch9-${['flame-embers','smoke','acid-drops-pools','acid-vapor','fire-hit-flipbook','acid-death-bubbles'][layer]}`;
-  mesh.frustumCulled = false; mesh.visible = false;
-  mesh.renderOrder = layer === 0 || layer === 4 ? 3 : 2;
-  scene.add(mesh);
-  return { mesh, uniforms, geometry, material };
-}
-
 function prepareSurface(THREE, enemy, noise, detail) {
   const originals = [], clones = new Map();
   const parameters = { value: new THREE.Vector4(0, 0, -1, 0) };
@@ -2220,9 +2021,9 @@ function prepareSurface(THREE, enemy, noise, detail) {
 
 function createPresentation({ THREE, scene, camera, renderer, onDeathComplete }) {
   const textures = bakeTextures(THREE);
-  const shapes = Array.from({ length: EMITTER_CAPACITY }, () => new THREE.Vector4());
-  const events = Array.from({ length: EMITTER_CAPACITY }, () => new THREE.Vector4());
-  const clocks = Array.from({ length: EMITTER_CAPACITY }, () => new THREE.Vector4());
+  const shapes = Array.from({ length: EFFECT_EMITTER_CAPACITY }, () => new THREE.Vector4());
+  const events = Array.from({ length: EFFECT_EMITTER_CAPACITY }, () => new THREE.Vector4());
+  const clocks = Array.from({ length: EFFECT_EMITTER_CAPACITY }, () => new THREE.Vector4());
   const hitFog = new THREE.FogExp2(CORROSIVE_HIT_FOG.color, CORROSIVE_HIT_FOG.density);
   const uniforms = { uShapes: { value: shapes }, uEvents: { value: events }, uClocks: { value: clocks }, uTime: { value: 0 },
     fogColor: { value: hitFog.color }, fogDensity: { value: hitFog.density },
@@ -2231,10 +2032,10 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
 
   const batches = [2, 3, 5].map(layer => {
     const max = [64, 10, 24, CORROSIVE_HIT_FOG.maxPlanes, 1, 1][layer];
-    const layerCenters = Array.from({ length: EMITTER_CAPACITY }, () => new THREE.Vector4());
-    return { ...createBatch(THREE, scene, layer, textures, { ...uniforms, uCenters: { value: layerCenters } }, max), layer };
+    const layerCenters = Array.from({ length: EFFECT_EMITTER_CAPACITY }, () => new THREE.Vector4());
+    return { ...createEffectParticleBatch(THREE, scene, layer, textures, { ...uniforms, uCenters: { value: layerCenters } }, max), layer };
   });
-  const slots = Array.from({ length: EMITTER_CAPACITY }, () => ({ enemy: null, element: '', until: 0, start: 0 }));
+  const slots = Array.from({ length: EFFECT_EMITTER_CAPACITY }, () => ({ enemy: null, element: '', until: 0, start: 0 }));
   const states = new Map();
   const cameraPosition = new THREE.Vector3(), bounds = new THREE.Box3(), dimensions = new THREE.Vector3();
   const detail = { value: DEFAULT_QUALITY };
@@ -2316,7 +2117,7 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
     const state = states.get(enemy);
     if (!state?.motion || state.dead) return false;
 
-    if (corpseCount >= EMITTER_CAPACITY) {
+    if (corpseCount >= EFFECT_EMITTER_CAPACITY) {
       let oldest = null;
       for (const candidate of states.values()) if (candidate.dead && (!oldest || candidate.deathAt < oldest.deathAt)) oldest = candidate;
       if (oldest) finish(oldest);
@@ -2397,7 +2198,7 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
       const layer = batch.layer;
       const budget = layer >= 4 ? 1 : layer === 2 && livePops ? Math.max(1, budgets[layer]) : budgets[layer];
       batch.uniforms.uPerSlot.value = Math.max(1, budget);
-      batch.geometry.instanceCount = budget * EMITTER_CAPACITY;
+      batch.geometry.instanceCount = budget * EFFECT_EMITTER_CAPACITY;
       batch.mesh.visible = budget > 0 && (layer === 0 ? liveFire : layer === 1 ? liveSmoke : layer === 2 ? liveAcid : layer === 3 ? liveHitFog : layer === 4 ? liveFireHit : liveDeathBubbles);
     }
   }
@@ -2427,7 +2228,7 @@ function createPresentation({ THREE, scene, camera, renderer, onDeathComplete })
         for (const center of batch.uniforms.uCenters.value) particles += center.w;
       }
     }
-    return { quality, activeEmitters, corpses: corpseCount, capacity: EMITTER_CAPACITY,
+    return { quality, activeEmitters, corpses: corpseCount, capacity: EFFECT_EMITTER_CAPACITY,
       drawCalls, particles, prepared: states.size, rendererCalls: renderer?.info.render.calls ?? 0 };
   }
   const api = { prepare, emit, update, kill, release, clear, dispose, setQuality, getStats };
