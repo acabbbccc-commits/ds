@@ -7,6 +7,7 @@ import { actor, CombatWorld } from '../src/combat/world.js';
 import { Progression } from '../src/core/progression.js';
 import { PATCH8_LINK_PARTS } from '../src/data/patch8-link-parts.js';
 import { createComboGauge } from '../src/ui/combo-gauge.js';
+import { createPartDamageDisplay } from '../src/ui/patch8-part-damage.js';
 import { createCombatFixture } from './helpers/combat.js';
 
 const dt = 1 / 120;
@@ -857,9 +858,14 @@ test('a lethal combo fire hit preserves the fire death effect through the combo 
     const f = fixture([['fire_execute']]);
     Object.assign(f.target, { hp, maxHp: 150 });
     f.perform([1, 2]);
-    const deaths = f.world.drainEvents().filter(event => event.type === 'death');
+    const events = f.world.drainEvents();
+    const deaths = events.filter(event => event.type === 'death');
     assert.deepEqual(deaths.map(event => [event.id, event.elementalDeath]), [[f.target.id, element]]);
     assert.equal(f.world.kills, 1);
+    if (element === 'fire') {
+      const baseHit = events.find(event => event.type === 'hit' && event.id === f.target.id);
+      assert.deepEqual(f.patch.damageByEffect, { fire_execute: hp - baseHit.damage });
+    }
   }
 });
 
@@ -870,6 +876,55 @@ test('chain fire measures range from each enemy and does not return to the origi
   f.perform([1, 2]);
   const hits = f.world.drainEvents().filter(event => event.type === 'hit' && event.patch8Effect === 'fire_chain');
   assert.deepEqual(hits.map(event => [event.id, event.damageType]), [[f.near.id, 'fire'], [f.far.id, 'fire']]);
+  assert.deepEqual(f.patch.damageByEffect, { fire_chain: hits[0].damage + hits[1].damage });
+});
+
+test('part damage adds up over repeated combos and Wave transitions until the run is reset', () => {
+  const f = fixture([['followup']]);
+  const { world, context } = f;
+  const start = () => world.reset({ mode: 'wave', weapon: 'sword', progression: context.progression });
+  start();
+  world.aiFrozen = true;
+  let total = 0;
+  for (let wave = 1; wave <= 2; wave++) {
+    assert.equal(world.wave, wave);
+    const [target] = world.live();
+    Object.assign(target, { x: world.player.x, z: world.player.z + 2, angle: Math.PI, hp: 20000, maxHp: 20000 });
+    f.playRound(f.begin(target), [1, 2]);
+    const followup = world.drainEvents().find(event => event.type === 'hit' && event.patch8Effect === 'followup');
+    assert.ok(followup.damage > 0);
+    total += followup.damage;
+    assert.deepEqual(f.patch.damageByEffect, { followup: total });
+    target.hp = 0;
+    world.kill(target);
+    f.step();
+  }
+  start();
+  assert.deepEqual(f.patch.damageByEffect, {});
+});
+
+test('part damage display updates each named total and removes old rows after a reset', () => {
+  const f = fixture([['followup'], ['poison_strike']]);
+  const { doc } = createCombatFixture();
+  const display = createPartDamageDisplay(doc, doc.getElementById('hud'), id => PATCH8_EFFECTS[id].name);
+  const panel = doc.getElementById('patch8-part-damage');
+  const cells = () => panel.children[1].children.map(node => node.textContent);
+  const update = (visible = true) => display.update(new Map(Object.entries(f.patch.damageByEffect)), visible);
+  assert.equal(panel.hidden, true);
+  f.perform([2]);
+  update();
+  const { followup, poison_strike: poison } = f.patch.damageByEffect;
+  assert.equal(panel.hidden, false);
+  assert.deepEqual(cells(), ['追撃', followup.toLocaleString(), '毒牙', poison.toLocaleString()]);
+  f.advance(1);
+  update();
+  assert.deepEqual(cells(), ['追撃', followup.toLocaleString(), '毒牙', (poison + 5).toLocaleString()]);
+  update(false);
+  assert.equal(panel.hidden, true);
+  f.world.reset({ progression: f.context.progression });
+  update();
+  assert.deepEqual(cells(), []);
+  assert.equal(panel.hidden, true);
 });
 
 test('repeated fire charges boost separate direct hits, expire, and clear when the patch is disabled', () => {
@@ -880,7 +935,9 @@ test('repeated fire charges boost separate direct hits, expire, and clear when t
   };
   const f = fixture([['repeat_next'], ['fire_charge']]);
   f.perform([2]);
+  const before = f.patch.damageByEffect.fire_charge;
   assert.deepEqual([hit(f), hit(f), hit(f)], [15, 10, 10]);
+  assert.deepEqual(f.patch.damageByEffect, { fire_charge: before + 5 });
   for (const end of [
     g => g.advance(8.1),
     g => { g.patch.setEnabled(false); g.patch.setEnabled(true); }
@@ -909,6 +966,7 @@ test('single-use critical buffs apply to the automatic finisher, not its lead-in
   f.perform();
   const boosted = Math.round(base.at(-1) * 1.6);
   assert.deepEqual(damage(f).map(event => event.damage), [...base.slice(0, -1), boosted]);
+  assert.deepEqual(f.patch.damageByEffect, { critical_power: boosted - base.at(-1) });
   assert.equal(f.world.player.hp, 40 + Math.round(boosted * 0.4));
   assert.equal(landRiposte(f).damage, landRiposte(baseline).damage);
   assert.equal(f.world.player.hp, 40 + Math.round(boosted * 0.4));

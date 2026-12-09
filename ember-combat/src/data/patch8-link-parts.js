@@ -55,7 +55,7 @@ export const PATCH8_LINK_PARTS = {
     apply(combat, stage, count) {
       const burning = combat.markCount(stage.target, 'blaze') > 0;
       combat.mark(stage.target, 'venom', count * 2);
-      if (burning) combat.applyPoison(stage.target, count * stage.patch8.poisonMultiplier);
+      if (burning) combat.applyPoison(stage.target, count * stage.patch8.poisonMultiplier, 'venom_seed');
       combat.extraAttack(stage, stage.target, count, 0.2, 'venom_seed');
     }
   },
@@ -65,7 +65,7 @@ export const PATCH8_LINK_PARTS = {
     apply(combat, stage, count) {
       const stacks = 1 + Math.min(2, combat.markCount(stage.target, 'venom'));
       combat.mark(stage.target, 'venom', count);
-      combat.applyPoison(stage.target, stacks * count * stage.patch8.poisonMultiplier);
+      combat.applyPoison(stage.target, stacks * count * stage.patch8.poisonMultiplier, 'venom_loaded_fang');
     }
   },
   venom_spread: {
@@ -76,7 +76,7 @@ export const PATCH8_LINK_PARTS = {
       combat.extraAttack(stage, stage.target, count, 0.25, 'venom_spread');
       for (const enemy of combat.nearby(stage.target, 3).filter(target => combat.markKinds(target).length > 0).slice(0, 2)) {
         combat.mark(enemy, 'venom', count);
-        combat.applyPoison(enemy, count * stage.patch8.poisonMultiplier);
+        combat.applyPoison(enemy, count * stage.patch8.poisonMultiplier, 'venom_spread');
       }
     }
   },

@@ -160,7 +160,9 @@ async function run() {
       totals:events.filter(e=>e.type==='comboTotal'),
       motions:events.filter(e=>(e.type==='attackStart'&&e.combo||e.type==='criticalStart')).length,
       hp:c.world.enemies.map(e=>e.hp),
-      popups:[...document.querySelectorAll('.combo-total')].map(e=>e.textContent),
+      popups:[...document.querySelectorAll('#damage-numbers .damage-number')].map(e=>e.textContent),
+      readout:[...document.getElementById('combo-damage-readout').children].map(e=>e.textContent),
+      readoutHidden:document.getElementById('combo-damage-readout').hidden,
       fault:c.world.equipmentFault||null,
       gaugeHidden:document.getElementById('combo-gauge').hidden
     };
@@ -171,8 +173,9 @@ async function run() {
   assert.deepEqual(result.splashHits.map(e=>e.damage), [25,25,25,25]);
   assert.deepEqual(result.hp, [9899,9899,9999]);
   assert.equal(result.totals.length, 2);
-  assert.equal(result.popups.length, 2);
-  assert.ok(result.popups.every(text => text === '合計 100 (4 HIT)'));
+  assert.ok(result.popups.length > 0 && result.popups.every(text => /^\d+$/.test(text)));
+  assert.deepEqual(result.readout, ['ダメージ累計', '100', '4 HIT']);
+  assert.equal(result.readoutHidden, false);
   assert.equal(result.gaugeHidden, true);
   assert.equal(result.fault, null);
   await js(`(() => {
@@ -352,7 +355,7 @@ async function run() {
   assert.deepEqual(cueAudio.durations,[1,1]);
   assert.deepEqual(errors, []);
   await writeFile(path.join(out, 'result.json'), JSON.stringify({ ...result, witch, partial, chain, postComboGauge, cueAudio, errors }, null, 2));
-  console.log(JSON.stringify({ motions: result.motions, hits: result.targetHits.length, splashHits: result.splashHits.length, totals: result.popups, witch, partial, chain, errors }));
+  console.log(JSON.stringify({ motions: result.motions, hits: result.targetHits.length, splashHits: result.splashHits.length, total: result.readout, witch, partial, chain, errors }));
   app.quit();
 }
 

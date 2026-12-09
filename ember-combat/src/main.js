@@ -46,6 +46,7 @@ import { equipmentStats } from './data/equipment.js';
 import { installCutscenes } from '../scene/index.js';
 import { installPatch7 } from '../patch7.js';
 import { installPatch8_4 } from '../patch8_4.js';
+import { installPatch8_5 } from '../patch8_5.js';
 import { installPatch9 } from '../patch9.js';
 import { installPatch10 } from '../patch10.js';
 import { installPatch10_1 } from '../patch10_1.js';
@@ -736,6 +737,7 @@ import('../boss.js').then(({ installBoss }) => installBoss({
 gameContext.witchPlayer = createWitchPlayer(gameContext);
 installPatch7(gameContext);
 installPatch8_4(gameContext, { grantStarterParts: true });
+installPatch8_5(gameContext);
 installPatch9(gameContext);
 installPatch10(gameContext);
 installPatch10_1(gameContext);

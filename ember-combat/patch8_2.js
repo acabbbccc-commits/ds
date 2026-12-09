@@ -258,7 +258,7 @@ export const PATCH8_2_EFFECTS = Object.freeze({
     (combat, { target, patch8 }, count, hit) => {
       const stacks = combat.markCount(target, 'venom') ? 2 : 1;
       const spent = combat.spendMarks(target, 'blaze', hit(target, count, 0.55));
-      if (spent) combat.applyPoison(target, spent * stacks * patch8.poisonMultiplier);
+      if (spent) combat.applyPoison(target, spent * stacks * patch8.poisonMultiplier, 'witch_lotus_venom');
     }),
   witch_frost_echo: spell('witch_frost_echo', 'frost', '氷針反響', 1,
     '氷針60%。命中時、このコンボで蓄えているすべての残響撃に武器攻撃力25%分を加算する。',
@@ -282,7 +282,7 @@ export const PATCH8_2_EFFECTS = Object.freeze({
       if (!poisoned || !hits) return;
       for (const enemy of surrounding(combat, target, 2.7, 2)) {
         const spreadHits = hit(enemy, hits, 0.4);
-        if (spreadHits) combat.applyPoison(enemy, spreadHits * patch8.poisonMultiplier);
+        if (spreadHits) combat.applyPoison(enemy, spreadHits * patch8.poisonMultiplier, 'witch_eclipse_contagion');
       }
     }),
   witch_spiral_offbeat: spell('witch_spiral_offbeat', 'spiral', '翠嵐の異拍', 1,

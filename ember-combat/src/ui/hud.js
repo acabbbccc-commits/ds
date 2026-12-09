@@ -69,6 +69,19 @@ export class HUD {
     $('wave-status').hidden = !world.waveMode;
     $('wave-status').textContent = world.waveMode ? `${ waveLabel(world.waveDifficulty, world.waveStage) } · WAVE ${ world.wave } / ${ WAVE_COUNTS.length } · 残り ${ world.live().length }体` : '';
   }
+  addDamageNumber(actor, text, className = 'damage-number', impact = null) {
+    const el = document.createElement('span');
+    el.className = className;
+    el.textContent = text;
+    $('damage-numbers').append(el);
+    const number = { el, actor, impact, t: 0, offsetX: 0, offsetY: 0, lifetime: 1.3 };
+    this.numbers.push(number);
+    return number;
+  }
+  removeDamageNumber(index) {
+    this.numbers[index].el.remove();
+    this.numbers.splice(index, 1);
+  }
   event(combatEvent, world, scene) {
     const comboTotal = combatEvent.type === 'comboTotal';
     if (combatEvent.type === 'hit' || comboTotal) {
@@ -77,21 +90,15 @@ export class HUD {
         ...world.enemies
       ].find(a => a.id === combatEvent.id);
       if (combatant) {
-        const damageElement = document.createElement('span');
-        damageElement.className = 'damage-number' + (comboTotal ? ' critical combo-total' : combatEvent.critical ? ' critical' : '');
-        damageElement.textContent = comboTotal ?
+        const className = 'damage-number' + (comboTotal ? ' critical combo-total' : combatEvent.critical ? ' critical' : '');
+        const text = comboTotal ?
           `合計 ${Math.round(combatEvent.damage).toLocaleString()} (${combatEvent.hits} HIT)` : combatEvent.damage;
-        $('damage-numbers').append(damageElement);
-        this.numbers.push({
-          el: damageElement,
-          actor: combatant,
-          impact: comboTotal || combatEvent.critical ? {
-            x: combatEvent.x - Math.sin(combatEvent.impactAngle || 0) * 0.3,
-            y: combatEvent.y + (comboTotal ? 0.9 : 0),
-            z: combatEvent.z - Math.cos(combatEvent.impactAngle || 0) * 0.3
-          } : null,
-          t: 0
-        });
+        const impact = comboTotal || combatEvent.critical ? {
+          x: combatEvent.x - Math.sin(combatEvent.impactAngle || 0) * 0.3,
+          y: combatEvent.y + (comboTotal ? 0.9 : 0),
+          z: combatEvent.z - Math.cos(combatEvent.impactAngle || 0) * 0.3
+        } : null;
+        this.addDamageNumber(combatant, text, className, impact);
       }
       if (!comboTotal && combatEvent.id === world.player.id) {
         this.flash = 0.65;
@@ -209,14 +216,14 @@ export class HUD {
       const damageNumber = this.numbers[i];
       damageNumber.t += deltaTime;
       const screenPosition = scene.project(damageNumber.impact || damageNumber.actor, damageNumber.impact ? 1.12 : 2.35);
-      const popupX = damageNumber.impact ? Math.max(48, Math.min(innerWidth - 48, screenPosition.x)) : screenPosition.x;
-      const popupY = screenPosition.y - damageNumber.t * 26;
+      const x = screenPosition.x + damageNumber.offsetX;
+      const popupX = damageNumber.impact ? Math.max(48, Math.min(innerWidth - 48, x)) : x;
+      const popupY = screenPosition.y + damageNumber.offsetY - damageNumber.t * 26;
       damageNumber.el.style.left = `${ popupX }px`;
       damageNumber.el.style.top = `${ damageNumber.impact ? Math.max(40, Math.min(innerHeight - 48, popupY)) : popupY }px`;
-      damageNumber.el.style.opacity = Math.min(1, (1.3 - damageNumber.t) * 3);
-      if (damageNumber.t > 1.3) {
-        damageNumber.el.remove();
-        this.numbers.splice(i, 1);
+      damageNumber.el.style.opacity = Math.min(1, (damageNumber.lifetime - damageNumber.t) * 3);
+      if (damageNumber.t > damageNumber.lifetime) {
+        this.removeDamageNumber(i);
       }
     }
   }

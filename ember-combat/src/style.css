@@ -1299,6 +1299,17 @@ body.playing #atmosphere {
   color: #f0bd75;
 }
 
+.damage-number.combo-part {
+  z-index: 3;
+  white-space: nowrap;
+  color: #aeeaff;
+  font: 750 19px/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .01em;
+  text-shadow: 0 2px 3px #000, 0 0 5px #000;
+  transition: none;
+}
+
 #damage-flash {
   position: absolute;
   inset: 0;

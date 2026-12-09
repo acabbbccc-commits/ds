@@ -82,11 +82,23 @@ export function createComboGauge(doc, input = null, practiceMount = null) {
   const status = element('small', { class: 'combo-status' });
   if (!practiceMount) status.id = 'combo-status';
   status.hidden = true;
-  const total = element('div', { class: 'combo-running-total' });
   const hint = element('div', { class: 'combo-hint' }, '上から時計回り · R1 / J・R2 / K · 移動・見送り可');
   copy.append(title, finisherKey, detail, status, time);
-  gauge.append(svg, copy, total, hint);
-  mount.append(gauge);
+  gauge.append(svg, copy, hint);
+  const readout = !practiceMount && element('aside', { class: 'combo-damage-readout' });
+  const value = readout && element('strong');
+  const hits = readout && element('small');
+  if (readout) {
+    const container = element('div', { class: 'combo-hud' });
+    readout.id = 'combo-damage-readout';
+    readout.hidden = true;
+    readout.append(element('span', {}, 'ダメージ累計'), value, hits);
+    container.append(gauge, readout);
+    mount.append(container);
+  } else {
+    mount.append(gauge);
+  }
+  let displayedDamage = null;
 
   function drawOuter(progress) {
     for (let i = 0; i < outer.length; i++) {
@@ -156,14 +168,13 @@ export function createComboGauge(doc, input = null, practiceMount = null) {
     finisherKey.hidden = true;
     status.hidden = true;
     copy.setAttribute('class', 'combo-copy rhythm');
+    hint.hidden = executing;
     hint.textContent = '上から時計回り · 表示どおりに入力 · 移動・見送り可';
-    total.textContent = '';
     if (ended) {
       title.textContent = executing ? '連撃コンボ' : '試奏結果';
       detail.textContent = `${chart.results.filter(Boolean).length} / ${effects.length} 段成功`;
       time.textContent = executing ? `${session.strike} / ${session.hits} HIT` :
         `${notes.filter(note => note.result === true).length} / ${notes.length} 入力成功`;
-      if (executing) total.textContent = `累計 ${formatDamage(session.totals.get(session.target)?.damage ?? 0)}`;
     } else {
       const effect = effects[currentNote.stage];
       const currentLabel = `第${currentNote.stage + 1}段${effect ? ` · ${currentNote.section + 1}/3` : ''}`;
@@ -179,6 +190,15 @@ export function createComboGauge(doc, input = null, practiceMount = null) {
 
   return {
     gauge,
+    updateDamage(damage) {
+      if (!readout || damage === displayedDamage) return;
+      displayedDamage = damage;
+      readout.hidden = !damage;
+      if (damage) {
+        value.textContent = formatDamage(damage.total);
+        hits.textContent = `${damage.hits} HIT`;
+      }
+    },
     update(session, config, active) {
       gauge.hidden = !active || !session;
       if (gauge.hidden) return;
@@ -198,6 +218,7 @@ export function createComboGauge(doc, input = null, practiceMount = null) {
       finisherKey.hidden = !finisher;
       finisherKey.textContent = buttonLabel('light');
       copy.setAttribute('class', `combo-copy${finisher ? ' finisher' : ''}`);
+      hint.hidden = session.phase === 'executing';
       hint.textContent = gamepad ? '上から時計回り · R1・R2 · 移動・見送り可' : '上から時計回り · J・Kキー · 移動・見送り可';
       const remaining = preview ? config.previewSeconds - session.elapsed : selecting ?
         config.previewSeconds + (session.index + 1) * segmentSeconds - session.elapsed :
@@ -225,8 +246,6 @@ export function createComboGauge(doc, input = null, practiceMount = null) {
       if (count > 3) messages.push('連続コンボ発動');
       status.textContent = messages.join('\n');
       status.hidden = messages.length === 0;
-      const damage = session.totals.get(session.target)?.damage || 0;
-      total.textContent = session.phase === 'executing' ? `累計 ${formatDamage(damage)}` : '';
     }
   };
 }

@@ -44,7 +44,7 @@ export const PATCH8_GROUND_PARTS = {
           if (!combat.extraAttack(session, enemy, 1, 0.12, 'ground_venom_pool') || poisoned.has(enemy)) continue;
           poisoned.add(enemy);
           const stacks = combat.markCount(enemy, 'venom') ? 2 : 1;
-          combat.applyPoison(enemy, stacks * session.patch8.poisonMultiplier);
+          combat.applyPoison(enemy, stacks * session.patch8.poisonMultiplier, 'ground_venom_pool');
           combat.mark(enemy, 'venom');
         }
       }

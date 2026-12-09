@@ -128,6 +128,7 @@ test('poison ticks move earlier with poison amplification and preserve total dam
   f.advance(21);
   const total = [...start, ...f.world.drainEvents().filter(event => event.type === 'patch7Dot')];
   assert.equal(total.reduce((sum, event) => sum + event.damage, 0), 200);
+  assert.deepEqual(f.patch.damageByEffect, { poison_strike: 184, aoe_poison: 16 });
 });
 
 test('echo field copies frost-amplified stored echoes without consuming them', () => {

@@ -106,11 +106,11 @@
   width: min(53vw, 530px);
 }
 
-.mobile-build #hud :is(#parry-gauge, .combo-gauge) {
+.mobile-build #hud :is(#parry-gauge, .combo-hud) {
   transform: translate(-50%, -50%) scale(.8);
 }
 
-.mobile-build #combo-gauge {
+.mobile-build .combo-hud {
   --mobile-combo-hint-width: 270px;
   --mobile-combo-gauge-clearance: calc(.4 * var(--mobile-combo-hint-width) + 6px);
   left: min(50%, calc(100% - var(--mobile-right) - var(--mobile-stick-size) - var(--mobile-gap) - var(--mobile-actions-width) - var(--mobile-combo-gauge-clearance)));

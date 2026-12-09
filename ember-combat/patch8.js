@@ -13,6 +13,7 @@ import { PATCH8_SUMMONER_PARTS, SUMMONER_DROP_GROUP } from './src/data/patch8-su
 import { PATCH8_SYNERGIES } from './src/data/patch8-synergies.js';
 import { COMBO_BUTTONS } from './src/data/combo.js';
 import { comboButtonLabel, createComboGauge } from './src/ui/combo-gauge.js';
+import { createPartDamageDisplay, partDamageColor } from './src/ui/patch8-part-damage.js';
 import { createWaveSynergyMenu } from './src/ui/patch8-wave-synergy.js';
 
 export { PATCH8_SUMMONER_PARTS };
@@ -65,7 +66,7 @@ export const PATCH8_EFFECTS = Object.freeze({
   poison_strike: {
     name: '毒牙', cost: 1, trigger: 'hit',
     description: '自段の基本攻撃が主対象に命中すると、毒を1スタック付ける。',
-    apply: (combat, stage, count) => combat.applyPoison(stage.target, count * stage.patch8.poisonMultiplier)
+    apply: (combat, stage, count) => combat.applyPoison(stage.target, count * stage.patch8.poisonMultiplier, 'poison_strike')
   },
   followup: {
     name: '追撃', cost: 1, trigger: 'hit',
@@ -573,6 +574,7 @@ export function installPatch8(context, options = {}) {
   const removers = [];
   const drops = new Set();
   const seenDeaths = new Set();
+  const damageByEffect = new Map();
   const poison = new Map();
   const marks = new Map();
   const markEffects = createPatch8MarkEffects(scene?.scene);
@@ -583,7 +585,7 @@ export function installPatch8(context, options = {}) {
   const effectNotices = [];
   const shots = [];
   let extraHit = null;
-  let criticalContact = null;
+  let damageContact = null;
   let elementalKill = null;
   let finishingSession = null;
   let patchedRecovery = false;
@@ -669,11 +671,18 @@ export function installPatch8(context, options = {}) {
     }
   });
 
-  function applyPoison(target, count) {
+  function recordPartDamage(target, effectId, damage) {
+    if (!effectId || !(damage > 0)) return;
+    damageByEffect.set(effectId, (damageByEffect.get(effectId) ?? 0) + damage);
+    const color = partDamageColor([...damageByEffect.keys()].indexOf(effectId));
+    world.emit('patch8PartDamage', target, { damage, color, effectId });
+  }
+
+  function applyPoison(target, count, effectId) {
     if (!canHit(target)) return;
     let stacks = poison.get(target);
     if (!stacks) poison.set(target, stacks = []);
-    while (count-- > 0 && stacks.length < POISON_LIMIT) stacks.push({ start: time, ticks: 0 });
+    while (count-- > 0 && stacks.length < POISON_LIMIT) stacks.push({ start: time, ticks: 0, effectId });
   }
 
   function mark(enemy, group, count = 1) {
@@ -800,23 +809,33 @@ export function installPatch8(context, options = {}) {
       }
       if (!canHit(enemy)) continue;
       let damage = 0;
+      const ticksByEffect = new Map();
       const remaining = stacks.filter(stack => {
         const ticks = Math.min(POISON_TICKS, Math.floor((time - stack.start + EPSILON) / POISON_INTERVAL));
-        damage += Math.max(0, ticks - stack.ticks);
+        const applied = Math.min(enemy.hp - damage, Math.max(0, ticks - stack.ticks));
+        if (applied > 0) {
+          const effectId = stack.effectId || null;
+          ticksByEffect.set(effectId, (ticksByEffect.get(effectId) ?? 0) + applied);
+        }
+        damage += applied;
         stack.ticks = Math.max(ticks, stack.ticks);
         return stack.ticks < POISON_TICKS;
       });
       if (remaining.length) poison.set(enemy, remaining);
       else poison.delete(enemy);
-      if (damage) dealPoisonDamage(enemy, damage);
+      if (damage) {
+        for (const [effectId, amount] of ticksByEffect) recordPartDamage(enemy, effectId, amount);
+        dealPoisonDamage(enemy, damage, null, ticksByEffect.get(null) ?? 0);
+      }
     }
   }
 
-  function dealPoisonDamage(enemy, amount, effectId) {
+  function dealPoisonDamage(enemy, amount, effectId, popupDamage = 0) {
     const damage = Math.min(enemy.hp, amount);
     enemy.hp -= damage;
+    recordPartDamage(enemy, effectId, damage);
     world.emit('patch7Dot', enemy, {
-      damage, element: 'poison', from: world.player.id, patch8: true,
+      damage, element: 'poison', from: world.player.id, patch8: true, popupDamage,
       ...(effectId && { patch8Effect: effectId })
     });
     if (enemy.hp > 0) return;
@@ -899,7 +918,8 @@ export function installPatch8(context, options = {}) {
     const damageType = element ?? (effectId === 'magic_a_twice' ? 'magic' : 'normal');
     let hits = 0;
     for (let i = 0; i < count && canHit(target) && session.player === world.player && session.player.hp > 0; i++) {
-      const detail = { session, target, effectId, element, hit: false };
+      const health = target.hp;
+      const detail = { session, target, effectId, element };
       const previous = extraHit;
       const hitstop = world.hitstop;
       const focus = effect?.dropGroup === 'magicCombo' && fieldFor(target, 'spellMultiplier');
@@ -915,7 +935,8 @@ export function installPatch8(context, options = {}) {
         extraHit = previous;
         if (isField) world.hitstop = hitstop;
       }
-      if (detail.hit) {
+      recordPartDamage(target, effectId, Math.min(health, detail.damage ?? health - target.hp));
+      if (detail.damage) {
         hits++;
         if (focus && fields.includes(focus)) spendFieldCharge(focus, target);
         if (element === 'fire') fireImpact(target);
@@ -997,7 +1018,7 @@ export function installPatch8(context, options = {}) {
         removeShot(index);
         if (extraAttack(shot.session, target, 1, shot.ratio, 'magic_a_twice')) {
           fx?.burst(target.x, target.y + 1.05, target.z, LANCE.color, 9, 1.1);
-          applyPoison(target, patch8.poisonMultiplier);
+          applyPoison(target, patch8.poisonMultiplier, 'magic_a_twice');
         }
       } else index++;
     }
@@ -1127,6 +1148,7 @@ export function installPatch8(context, options = {}) {
       patchedRecovery = false;
     }
     clearRuntime();
+    damageByEffect.clear();
   }
 
   layer(combo, 'begin', next => function(target, segments, continuation) {
@@ -1260,20 +1282,27 @@ export function installPatch8(context, options = {}) {
         return true;
       }
     }
-    const applies = critical && criticalBuffs.size && attacker === this.player && attacker.state === 'critical' &&
+    const criticalBonus = critical && criticalBuffs.size && attacker === this.player && attacker.state === 'critical' &&
       attacker.data.target === target && data.kind === 'critical' && canHit(target);
-    if (!applies) return next.call(this, attacker, target, data, critical);
-    const contact = { target, health: target.hp, damage: 0 };
-    const previous = criticalContact;
-    criticalContact = contact;
+    const fireBonus = fireCharges.length && attacker === this.player && target !== this.player && !extraHit && canHit(target);
+    if (!criticalBonus && !fireBonus) return next.call(this, attacker, target, data, critical);
+    const contact = { target, health: target.hp, criticalBonus, damage: 0, bonusDamage: 0 };
+    const previous = damageContact;
+    damageContact = contact;
     try {
       const result = next.call(this, attacker, target, data, critical);
-      if (contact.damage > 0) applyCriticalOnHit(attacker, Math.min(contact.health, contact.damage));
+      if (criticalBonus && contact.damage > 0) applyCriticalOnHit(attacker, Math.min(contact.health, contact.damage));
       return result;
     } finally {
-      criticalContact = previous;
+      damageContact = previous;
     }
   });
+
+  function recordBonusDamage(target, effectId, before, after) {
+    const damage = Math.min(target.hp, after) - Math.min(target.hp, before);
+    recordPartDamage(target, effectId, damage);
+    if (damageContact?.target === target) damageContact.bonusDamage += damage;
+  }
 
   layer(world, 'modifyDirectDamage', next => function(attacker, target, amount) {
     let damage = next.call(this, attacker, target, amount);
@@ -1284,13 +1313,22 @@ export function installPatch8(context, options = {}) {
     if (attacker === this.player && target !== this.player && !extraHit && fireCharges.length && canHit(target)) {
       const { multiplier } = fireCharges.shift();
       fireImpact(target);
-      damage = Math.round(damage * multiplier);
+      const boosted = Math.round(damage * multiplier);
+      recordBonusDamage(target, 'fire_charge', damage, boosted);
+      damage = boosted;
     }
-    if (attacker === this.player && criticalContact?.target === target) {
+    if (attacker === this.player && damageContact?.target === target && damageContact.criticalBonus) {
       let multiplier = 1;
-      for (const buff of criticalBuffs.values()) multiplier += buff.damageBonus ?? 0;
-      damage = Math.round(damage * multiplier);
-      criticalContact.damage = damage;
+      let boosted = damage;
+      for (const [id, buff] of criticalBuffs) {
+        if (!buff.damageBonus) continue;
+        multiplier += buff.damageBonus;
+        const previous = boosted;
+        boosted = Math.round(damage * multiplier);
+        recordBonusDamage(target, id, previous, boosted);
+      }
+      damage = boosted;
+      damageContact.damage = damage;
     }
     return damage;
   });
@@ -1314,13 +1352,17 @@ export function installPatch8(context, options = {}) {
   layer(world, 'emit', next => function(type, actor = this.player, extra = {}) {
     if (type === 'hit' && extraHit?.target === actor && extra.from === this.player.id && extra.damage > 0) {
       const { session, effectId, element } = extraHit;
-      extraHit.hit = true;
+      extraHit.damage = extra.damage;
       extra = { ...extra, patch8Effect: effectId };
       if (combo.session === session) {
         combo.recordDamage(actor, extra.damage);
         const total = session.totals.get(actor);
         if (total.lethal && element === 'fire') total.elementalDeath = element;
       }
+    }
+    if (type === 'hit' && extra.from === this.player.id && damageContact?.target === actor && damageContact.bonusDamage > 0) {
+      const popupDamage = Math.max(0, Math.min(damageContact.health, extra.damage) - damageContact.bonusDamage);
+      extra = { ...extra, popupDamage };
     }
     if (type === 'summon' && actor === this.player && extra.combo) {
       for (const { effect, count } of combo.session?.patch8?.summoningActivations?.splice(0) ?? []) {
@@ -1388,6 +1430,7 @@ export function installPatch8(context, options = {}) {
     waveSynergy = null;
     patchedRecovery = false;
     clearRuntime();
+    damageByEffect.clear();
     inventory.resetWaveDropCycle();
     return next.apply(this, args);
   });
@@ -1407,7 +1450,8 @@ export function installPatch8(context, options = {}) {
   layer(hud, 'update', next => function(dt, currentWorld, currentScene, visible = true, ...args) {
     const result = next.call(this, dt, currentWorld, currentScene, visible, ...args);
     if (view) {
-      const show = visible && active() && !world.finished;
+      const playing = visible && active();
+      const show = playing && !world.finished;
       const buffs = [];
       if (show) {
         if (guards.length) buffs.push(`備え ×${guards.length}`);
@@ -1419,6 +1463,7 @@ export function installPatch8(context, options = {}) {
       }
       const nextPart = show && combo.enabled && world.player.hp > 0 ? upcomingPart() : null;
       view.drawBattle(show ? poison : null, show ? marks : null, this.enemyEls, buffs, show ? effectNotices : [], nextPart);
+      view.partDamage.update(damageByEffect, playing);
     }
     return result;
   });
@@ -1437,6 +1482,7 @@ export function installPatch8(context, options = {}) {
     get waveDropOptions() { return inventory.waveDropOptions; },
     get drops() { return [...drops].map(({ part, x, y, z }) => ({ part: { ...part }, x, y, z })); },
     get groundFields() { return fields.map(({ id, x, y, z, radius }) => ({ id, x, y, z, radius })); },
+    get damageByEffect() { return Object.fromEntries(damageByEffect); },
     marksOn(actor) { return Object.fromEntries([...(marks.get(actor) ?? [])].map(([id, entry]) => [id, entry.count])); },
     poisonStacks(actor) { return poison.get(actor)?.length ?? 0; },
     equip(index, id, round = 0) {
@@ -1563,9 +1609,13 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
     #patch8-error{color:#ffb092}
     #patch8-buffs[hidden],#patch8-loadout[hidden]{display:none}
     #patch8-buffs{position:absolute;left:50%;bottom:19%;transform:translateX(-50%);max-width:85vw;padding:4px 9px;background:#181022dd;color:#dfc5ff;border:1px solid #9c72cd;border-radius:4px;font-size:12px;text-align:center;pointer-events:none}
-    #patch8-effect{position:absolute;z-index:4;left:50%;bottom:calc(50% + 138px);transform:translateX(-50%);width:max-content;max-width:min(420px,90vw);padding:6px 10px;background:#181022eb;color:#f4e8ff;border:1px solid #9c72cd;border-radius:4px;text-align:center;pointer-events:none}
+    #patch8-combat-details{
+      position:absolute;right:clamp(12px,3vw,38px);top:max(148px,25vh);width:min(250px,28vw);
+      display:grid;gap:8px;pointer-events:none;
+    }
+    #patch8-effect{padding:7px 11px;border-left:2px solid #9c72cd80;background:#17151be0;color:#ede4f5;font:12px/1.45 sans-serif;overflow-wrap:anywhere}
     #patch8-effect strong,#patch8-effect small{display:block}
-    #patch8-effect small{margin-top:2px;color:#dfc5ff;font-size:12px}
+    #patch8-effect small{margin-top:3px;color:#d1c2df;font-size:.92em}
     #patch8-next-part{
       position:absolute;left:clamp(12px,3vw,36px);top:max(148px,25vh);width:min(280px,29vw);
       padding:8px 11px;border:1px solid #9c72cd80;border-left:3px solid #b888ed;border-radius:4px;
@@ -1575,9 +1625,24 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
     #patch8-next-part small{color:#dbc4fa}
     #patch8-next-part strong{margin:2px 0 4px;font-size:14px}
     #patch8-next-part div{white-space:pre-line}
+    #patch8-part-damage{
+      padding:8px 11px;border-top:1px solid #c9a86b80;background:linear-gradient(180deg,#151914e8,#151914c9);
+      color:#e4dfd0;font:12px/1.45 sans-serif;text-shadow:0 1px 3px #000;
+    }
+    #patch8-part-damage-title{color:#ded4ba;font-weight:600}
+    #patch8-part-damage dl{
+      display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;margin:5px 0 0;
+      max-height:min(42vh,320px);overflow:auto;pointer-events:auto;
+    }
+    #patch8-part-damage dt{overflow-wrap:anywhere}
+    #patch8-part-damage dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
     @media(max-width:600px){
       #patch8-next-part{top:148px;width:min(212px,52vw);padding:6px 8px;font-size:11px}
       #patch8-next-part strong{font-size:12px}
+      #patch8-combat-details{top:max(86px,calc(env(safe-area-inset-top) + 74px));width:min(200px,37vw);gap:5px}
+      #patch8-part-damage,#patch8-effect{padding:6px 8px;font-size:11px}
+      #patch8-part-damage dl{max-height:62px}
+      #patch8-effect small{display:none}
     }
     .patch8-enemy-status{position:absolute;bottom:21px;left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:3px;width:max-content;max-width:142px;pointer-events:none}
     .patch8-marks{display:flex;flex-wrap:wrap;justify-content:center;gap:3px}
@@ -1600,7 +1665,6 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
   const effectNames = doc.createElement('strong');
   const effectDescription = doc.createElement('small');
   effectNotice.append(effectNames, effectDescription);
-  hud.append(effectNotice);
   const nextPart = doc.createElement('section');
   nextPart.id = 'patch8-next-part';
   nextPart.hidden = true;
@@ -1609,6 +1673,11 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
   const nextPartDescription = doc.createElement('div');
   nextPart.append(nextPartLabel, nextPartName, nextPartDescription);
   hud.append(nextPart);
+  const combatDetails = doc.createElement('div');
+  combatDetails.id = 'patch8-combat-details';
+  const partDamage = createPartDamageDisplay(doc, combatDetails, effectId => inventory.effectOf({ effectId })?.name);
+  combatDetails.append(effectNotice);
+  hud.append(combatDetails);
   const trialGauge = createComboGauge(doc, context.input, dialog.querySelector('#patch8-practice'));
   const panel = dialog.querySelector('#patch8-loadout');
   const setSelect = dialog.querySelector('#patch8-round');
@@ -1887,12 +1956,14 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
       }
       drawEnemyStatuses(poison, marks, enemyEls);
     },
+    partDamage,
     dispose() {
       if (dialog.open) context.closeDialog();
       clearStatus();
       synergyMenu?.dispose();
+      partDamage.dispose();
       waveDrops?.remove();
-      for (const node of [button, dialog, buffs, effectNotice, nextPart, style]) node.remove();
+      for (const node of [button, dialog, buffs, combatDetails, nextPart, style]) node.remove();
     }
   };
 }
