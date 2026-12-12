@@ -223,7 +223,7 @@ export function createWitchPlayer(context) {
     if(!destination){this.emit('actionRejected',actor,{reason:'安全なワープ先がありません'});return false;}
     if(!this.spend(actor,20))return false;
     endCast();
-    const from={x:actor.x,z:actor.z};
+    const from={x:actor.x,y:actor.y,z:actor.z};
     fx.portal(from.x,from.z,9791720);
     fx.portal(destination.x,destination.z,12296447,1.2);
     Object.assign(actor,{x:destination.x,z:destination.z,y:this.ground(destination.x,destination.z),vy:0,speed:0,visualJump:0,guard:false});

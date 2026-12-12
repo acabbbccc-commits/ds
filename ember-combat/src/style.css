@@ -3240,6 +3240,32 @@ body.enemy-lab:not(.enemy-inspecting) .enemy-lab-controls {
   }
 }
 
+.wave-drop-tests {
+  min-width: 0;
+  margin: 12px 0 0;
+  padding: 4px 8px;
+  border: 1px solid #78906566;
+  color: #c5dbb5;
+  font-size: 11px;
+}
+
+.wave-drop-tests legend {
+  padding: 0 4px;
+}
+
+.wave-drop-tests label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.wave-drop-tests input {
+  margin: 0;
+  accent-color: #acd883;
+}
+
 .wave-buttons {
   display: grid;
   grid-template-columns: repeat(5,minmax(0,1fr));

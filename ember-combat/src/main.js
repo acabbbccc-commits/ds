@@ -48,8 +48,9 @@ import { ProgressionMenu } from './ui/progression-menu.js';
 import { equipmentStats } from './data/equipment.js';
 import { installCutscenes } from '../scene/index.js';
 import { installPatch7 } from '../patch7.js';
-import { installPatch8_4 } from '../patch8_4.js';
 import { installPatch8_5 } from '../patch8_5.js';
+import { PATCH8_POISON_DROP_TEST } from '../patch8_6.js';
+import { installPatch8_7 } from '../patch8_7.js';
 import { installPatch9 } from '../patch9.js';
 import { installPatch10 } from '../patch10.js';
 import { installPatch10_1 } from '../patch10_1.js';
@@ -129,6 +130,15 @@ let gameMode = 'normal';
 let waveDifficulty = 'easy';
 let waveStage = 1;
 const waveButtons = [...document.querySelectorAll('[data-wave-difficulty]')];
+const waveDropTestInputs = [PATCH8_POISON_DROP_TEST].map(({ group, label }) => {
+  const choice = document.createElement('label');
+  const check = document.createElement('input');
+  check.type = 'checkbox';
+  check.value = group;
+  choice.append(check, label);
+  $('wave-drop-tests').append(choice);
+  return check;
+});
 const simulation = new FixedStepSimulation();
 let world;
 try {
@@ -330,7 +340,8 @@ function start() {
     progression,
     mode: gameMode,
     waveDifficulty,
-    waveStage
+    waveStage,
+    waveDropTestGroups: gameMode === 'wave' ? waveDropTestInputs.filter(check => check.checked).map(check => check.value) : []
   });
   scene.bind(world);
   hud.reset(world);
@@ -582,6 +593,7 @@ function titleMenuElements() {
     ...enemyMultiplierInputs,
     ...(patch11?.buttons ?? []),
     ...cutscenes.buttons,
+    ...waveDropTestInputs,
     ...waveButtons,
     $('progression-button'),
     ...(gameContext.patch8?.button ? [gameContext.patch8.button] : []),
@@ -830,7 +842,7 @@ import('../boss.js').then(({ installBoss }) => installBoss({
 
 gameContext.witchPlayer = createWitchPlayer(gameContext);
 installPatch7(gameContext);
-installPatch8_4(gameContext, { grantStarterParts: true });
+installPatch8_7(gameContext, { grantStarterParts: true });
 installPatch8_5(gameContext);
 installPatch9(gameContext);
 installPatch10(gameContext);

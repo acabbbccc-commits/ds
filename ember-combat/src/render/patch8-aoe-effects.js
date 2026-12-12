@@ -86,6 +86,38 @@ export const areaVisuals = {
     };
   },
 
+  venom_mist(parent, { radius, color }) {
+    const drift = new THREE.Group();
+    parent.add(drift);
+    const edge = ring(parent, radius * 0.96, color, 0.49, { width: 0.08, segments: 24 });
+    const clouds = radial(drift, 9, (group, angle, index) => {
+      const cloud = mesh(group, new THREE.IcosahedronGeometry(0.6 + index % 3 * 0.1, 2), color, 0.22);
+      cloud.position.copy(point(angle, radius * (0.32 + index % 4 * 0.12)));
+      return cloud;
+    });
+    const spores = radial(drift, 11, (group, angle, index) => {
+      const spore = mesh(group, new THREE.OctahedronGeometry(0.055), 0xe0fa9f, 0.72);
+      spore.position.copy(point(angle, radius * (0.21 + index % 4 * 0.14)));
+      return spore;
+    });
+    return (age, pulse) => {
+      drift.rotation.y = age * 0.48;
+      edge.rotation.z = -age * 0.21;
+      edge.material.opacity = 0.46 + 0.41 * pulse;
+      clouds.forEach((cloud, index) => {
+        const billow = Math.sin(age * 2.6 + index * 1.9);
+        cloud.position.y = 0.44 + billow * 0.17;
+        cloud.scale.set(1.17 + pulse * 0.12, 0.47 + billow * 0.14 + pulse * 0.24, 1.02);
+        cloud.material.opacity = 0.15 + 0.08 * billow + 0.16 * pulse;
+      });
+      spores.forEach((spore, index) => {
+        const rise = (age * 0.62 + index * 0.28) % 1;
+        spore.position.y = 0.15 + rise * 1.04;
+        spore.material.opacity = 0.74 * (1 - rise) + pulse * 0.2;
+      });
+    };
+  },
+
   aoe_echo(parent, { radius, color }) {
     const mirror = ring(parent, radius * 0.75, 0xffd5fa, 0.9, { segments: 4, width: 0.08 });
     const echoes = [0.24, 0.46, 0.73].map(fraction => ring(parent, radius * fraction, color, 0.5));

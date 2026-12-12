@@ -45,6 +45,20 @@ export const PATCH8_SYNERGIES = [
     ]
   },
   {
+    id: 'poison-build', name: '毒ビルド', sets: [
+      set('重ね毒の秘印を先に使い、三連の痺れ針の命中ごとに付与を増やす。', ['venom_seal', 'venom_needles', 'venom_haste']),
+      set('破印で霧の毒を増やし、消耗したHPを毒殻の護りで回復する。', ['venom_fracture', 'venom_mist', 'venom_shell']),
+      set('強攻撃の濃縮毒を、毒脈破裂で即時ダメージに変える。', ['venom_spike', 'venom_rupture'], ['heavy', 'light'])
+    ]
+  },
+  {
+    id: 'poison-battle', name: '毒の拡散・連鎖', sets: [
+      set('毒をランダムに散らし、主対象に当たった分を3倍にして毒狩りの追撃につなぐ。', ['venom_scatter', 'venom_triplicate', 'venom_second_strike']),
+      set('敵全体を毒と脱力で弱らせ、葬毒を仕込んだ敵が倒れたときに残る敵を巻き込む。', ['venom_weakening_cloud', 'venom_death_seed']),
+      set('敵全体への定期付与と、攻撃が通るたびに付く毒を戦闘終了まで重ねる。', ['venom_aura', 'venom_enduring_blade'])
+    ]
+  },
+  {
     id: 'critical', name: '破印 × 致命強化', sets: [
       set('破印を介錯予告が参照し、断罪の刃と合わせて次の致命を強化。', ['execution_seed', 'execution_sentence', 'critical_power']),
       set('致命ダメージを増やし、その実ダメージでHPを回復。', ['critical_power', 'critical_drain', 'critical_momentum']),

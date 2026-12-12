@@ -174,7 +174,7 @@ export const PATCH8_LINK_PARTS = {
     description: '次の直接被ダメージを15%軽減。既存の印1種類につきさらに5ポイント。拍印を付け、効果はコンボ終了から8秒。',
     apply(combat, stage, count) {
       const reduction = 0.15 + 0.05 * combat.markKinds(stage.target).length;
-      combat.addGuard(stage, count, reduction, 8);
+      combat.addGuard(stage, count, reduction, 8, 'rhythm_guard');
       combat.mark(stage.target, 'rhythm', count);
     }
   },

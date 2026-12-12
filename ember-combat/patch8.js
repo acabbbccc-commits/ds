@@ -5,6 +5,7 @@ import { distance } from './src/core/math.js';
 import { BOSS_PATTERNS } from './src/data/witch.js';
 import { MagicEffects } from './src/render/magic-effects.js';
 import { createPatch8MarkEffects } from './src/render/patch8-mark-effects.js';
+import { createPatch8PoisonEffects } from './src/render/patch8-poison-effects.js';
 import { PATCH8_LINK_PARTS } from './src/data/patch8-link-parts.js';
 import { PATCH8_MARKS } from './src/data/patch8-marks.js';
 import { PATCH8_GROUND_PARTS } from './src/data/patch8-ground-parts.js';
@@ -265,10 +266,11 @@ function matchesStarterPart(item, part) {
   return item?.effectId === part.effectId && item.rhythmId === part.rhythmId && item.button === part.button;
 }
 
-function createComboPartInventory(progression, options, random, isSummoner) {
+function createComboPartInventory(progression, options, random, isSummoner, waveDropTestGroups) {
   const { retention, grantStarterParts, partEffects } = options;
   const effects = { ...(options.effects ?? PATCH8_EFFECTS), ...PATCH8_SUMMONER_PARTS };
-  const preparePart = part => partEffects?.prepare(part, effects) ?? part;
+  const effectIds = new Map(Object.entries(effects).map(([id, effect]) => [effect, id]));
+  const preparePart = (part, candidateIds) => partEffects?.prepare(part, effects, candidateIds) ?? part;
   const effectOf = item => getEnabledEffect(effects, item?.effectId);
   const effectsOf = item => {
     const effect = effectOf(item);
@@ -316,6 +318,7 @@ function createComboPartInventory(progression, options, random, isSummoner) {
     });
   };
   const dropGroupOf = id => Object.hasOwn(dropGroups, effects[id].dropGroup) ? effects[id].dropGroup : 'legacy';
+  const activeTestGroups = () => waveDropTestGroups().filter(group => Object.hasOwn(dropGroups, group));
   const choose = list => list[Math.min(list.length - 1, Math.floor(random() * list.length))];
 
   function waveDropOptions() {
@@ -325,8 +328,7 @@ function createComboPartInventory(progression, options, random, isSummoner) {
     });
   }
 
-  function drawWaveEffect(ids) {
-    const enabledIds = ids.filter(id => !excludedWaveDrops.has(id));
+  function drawWaveEffect(enabledIds) {
     if (!enabledIds.length) return null;
     let remaining = enabledIds.filter(id => !drawnWaveEffects.has(id));
     if (!remaining.length) {
@@ -435,6 +437,7 @@ function createComboPartInventory(progression, options, random, isSummoner) {
     JSON.stringify(savedFollowups) !== JSON.stringify(followupSets))) save();
   return {
     effectOf, effectsOf, preparePart,
+    idOfEffect: effect => effectIds.get(effect),
     get items() { return [...items.values()]; },
     get loadouts() { return sets.map(set => [...set.slots]); },
     get hasEquippedParts() { return sets.some(set => partsInSet(set).some(Boolean)); },
@@ -446,6 +449,7 @@ function createComboPartInventory(progression, options, random, isSummoner) {
     setEnabled(value) { enabled = value; save(); },
     get waveDropOptions() { return waveDropOptions(); },
     get waveDropGroups() { return Object.keys(dropGroups); },
+    get activeWaveDropTests() { return activeTestGroups().map(group => dropGroups[group]); },
     exportWaveDropTable() {
       return JSON.stringify({ version: 1, drawMode: 'without-replacement', entries: waveDropOptions() }, null, 2);
     },
@@ -462,9 +466,11 @@ function createComboPartInventory(progression, options, random, isSummoner) {
     roll(waveMode) {
       const ids = dropEffectIds();
       if (!ids.length) return null;
-      const effectId = waveMode ? drawWaveEffect(ids) : choose(ids);
+      const testGroups = waveMode ? activeTestGroups() : [];
+      const testIds = testGroups.length ? ids.filter(id => testGroups.includes(dropGroupOf(id))) : null;
+      const effectId = waveMode ? drawWaveEffect(testIds ?? ids.filter(id => !excludedWaveDrops.has(id))) : choose(ids);
       if (effectId === null) return null;
-      return preparePart({ id: nextId++, effectId, rhythmId: choose(RHYTHM_IDS), button: choose(COMBO_BUTTONS) });
+      return preparePart({ id: nextId++, effectId, rhythmId: choose(RHYTHM_IDS), button: choose(COMBO_BUTTONS) }, testIds);
     },
     collect(part) {
       if (items.has(part.id)) return [];
@@ -571,19 +577,30 @@ export function installPatch8(context, options = {}) {
   const random = options.random ?? Math.random;
   const dropChance = options.dropChance ?? 1;
   const isSummoner = () => world.player?.summonerPlayer === true;
-  const inventory = createComboPartInventory(progression, options, random, isSummoner);
+  const inventory = createComboPartInventory(progression, options, random, isSummoner,
+    () => world.waveMode ? world.options?.waveDropTestGroups ?? [] : []);
   const demoParts = [];
   const removers = [];
   const drops = new Set();
   const seenDeaths = new Set();
   const damageByEffect = new Map();
   const poison = new Map();
+  let poisonLimits = new WeakMap();
+  let poisonBonusUntil = 0;
+  let weakenedUntil = new WeakMap();
+  let deathDetonations = new WeakMap();
   const marks = new Map();
   const markEffects = createPatch8MarkEffects(scene?.scene);
+  const poisonEffects = createPatch8PoisonEffects(scene?.scene);
+  const partVisuals = options.createPartEffects?.(scene);
+  const poisonCue = (id, target, visual) => poisonEffects?.play(id, target, visual);
   const fields = [];
   const guards = [];
   const fireCharges = [];
   const criticalBuffs = new Map();
+  const armedEffects = new Map();
+  const battlePulses = new Map();
+  const exhaustedEffects = new Set();
   const effectNotices = [];
   const shots = [];
   let extraHit = null;
@@ -656,6 +673,7 @@ export function installPatch8(context, options = {}) {
   const targetAlive = target => !world.finished && target.hp > 0 && target.state !== 'dead' &&
     target.faction !== 'player' && world.enemies.includes(target);
   const canHit = target => targetAlive(target) && !combo.session?.totals.get(target)?.lethal;
+  const livingEnemies = () => world.enemies.filter(canHit);
   const nearby = (center, radius) => world.enemies.filter(enemy => (
     enemy !== center && canHit(enemy) && distance(center, enemy) <= radius
   )).sort((first, second) => distance(center, first) - distance(center, second));
@@ -684,11 +702,57 @@ export function installPatch8(context, options = {}) {
     return `コンボパーツ・${inventory.effectOf({ effectId })?.name ?? effectId}`;
   }
 
-  function applyPoison(target, count, effectId) {
-    if (!canHit(target)) return;
+  function poisonCapacity(target, stacks) {
+    const limit = poisonLimits.get(target);
+    const maxStacks = limit?.expires > time ? limit.count : POISON_STACK_LIMIT;
+    return Math.max(0, maxStacks - stacks.length);
+  }
+
+  function applyPoison(target, count, effectId, { damage = 1, ticks = POISON_TICKS, visual } = {}) {
+    if (count <= 0 || !canHit(target)) return false;
     let stacks = poison.get(target);
     if (!stacks) poison.set(target, stacks = []);
-    while (count-- > 0 && stacks.length < POISON_STACK_LIMIT) stacks.push({ start: time, ticks: 0, effectId });
+    const added = Math.min(count + Number(poisonBonusUntil > time), poisonCapacity(target, stacks));
+    for (let index = 0; index < added; index++) {
+      stacks.push({ start: time, ticks: 0, effectId, damage, tickInterval: POISON_TICK_SECONDS, maxTicks: ticks, baseTicks: ticks });
+    }
+    if (added > 0 && visual !== false) poisonCue(effectId, target, visual);
+    return added > 0;
+  }
+
+  function copyPoison(target, copies, effectId) {
+    const stacks = poison.get(target);
+    if (!stacks?.length || !canHit(target)) return;
+    const originalCount = stacks.length;
+    const added = Math.min(originalCount * copies, poisonCapacity(target, stacks));
+    for (let index = 0; index < added; index++) {
+      stacks.push({ ...stacks[index % originalCount], effectId });
+    }
+  }
+
+  function speedUpPoison(target, interval) {
+    if (!canHit(target)) return false;
+    let affected = false;
+    for (const stack of poison.get(target) ?? []) {
+      if (stack.tickInterval <= interval) continue;
+      const elapsedTicks = (time - stack.start) / stack.tickInterval;
+      stack.start = time - elapsedTicks * interval;
+      stack.tickInterval = interval;
+      affected = true;
+    }
+    return affected;
+  }
+
+  function extendPoison(target, bonusTicks) {
+    if (!canHit(target)) return false;
+    let affected = false;
+    for (const stack of poison.get(target) ?? []) {
+      const maxTicks = stack.baseTicks + bonusTicks;
+      if (stack.maxTicks >= maxTicks) continue;
+      stack.maxTicks = maxTicks;
+      affected = true;
+    }
+    return affected;
   }
 
   function mark(enemy, group, count = 1) {
@@ -734,12 +798,13 @@ export function installPatch8(context, options = {}) {
     group.rotation.x = -Math.PI / 2;
     group.position.set(x, y + 0.045, z);
     group.add(fill, rim);
-    if (field.decorate) {
+    const decorate = field.decorate ?? partVisuals?.field(field.id);
+    if (decorate) {
       const decoration = new THREE.Group();
       decoration.rotation.x = Math.PI / 2;
       decoration.position.z = 0.015;
       group.add(decoration);
-      field.updateVisual = field.decorate(decoration, field);
+      field.updateVisual = decorate(decoration, field);
       field.updateVisual(0, 0);
     }
     scene.scene.add(group);
@@ -793,6 +858,7 @@ export function installPatch8(context, options = {}) {
         field.lastPulse = field.nextPulse;
         field.nextPulse += field.interval;
         field.pulse(combat, session, field, targets);
+        partVisuals?.play(field.id, field, { phase: 'pulse', from: session.player });
         if (fields[index] !== field) break;
       }
       if (fields[index] !== field) continue;
@@ -817,8 +883,8 @@ export function installPatch8(context, options = {}) {
       let damage = 0;
       const ticksByEffect = new Map();
       const remaining = stacks.filter(stack => {
-        const ticks = Math.min(POISON_TICKS, Math.floor((time - stack.start + TIME_EPSILON) / POISON_TICK_SECONDS));
-        const amount = Math.max(0, ticks - stack.ticks);
+        const ticks = Math.min(stack.maxTicks, Math.floor((time - stack.start + TIME_EPSILON) / stack.tickInterval));
+        const amount = Math.max(0, ticks - stack.ticks) * stack.damage;
         const availableHp = enemy.hp - damage;
         const applied = Math.min(availableHp, amount);
         const effectId = stack.effectId || null;
@@ -828,7 +894,7 @@ export function installPatch8(context, options = {}) {
         }
         damage += applied;
         stack.ticks = Math.max(ticks, stack.ticks);
-        return stack.ticks < POISON_TICKS;
+        return stack.ticks < stack.maxTicks;
       });
       if (remaining.length) poison.set(enemy, remaining);
       else poison.delete(enemy);
@@ -865,22 +931,23 @@ export function installPatch8(context, options = {}) {
     }
   }
 
-  function advancePoisonDamage(enemy, limit, ticks, effectId) {
+  function advancePoisonDamage(enemy, limit, ticks, effectId, consume = false) {
     const stacks = poison.get(enemy);
-    if (!stacks?.length || !canHit(enemy)) return;
+    if (!stacks?.length || !canHit(enemy)) return false;
     let damage = 0;
     for (const stack of stacks.slice(0, limit)) {
-      const added = Math.min(ticks, POISON_TICKS - stack.ticks);
-      stack.ticks += added;
-      damage += added;
+      const added = Math.min(ticks, stack.maxTicks - stack.ticks);
+      stack.ticks = consume ? stack.maxTicks : stack.ticks + added;
+      damage += added * stack.damage;
     }
-    const remaining = stacks.filter(stack => stack.ticks < POISON_TICKS);
+    const remaining = stacks.filter(stack => stack.ticks < stack.maxTicks);
     if (remaining.length) poison.set(enemy, remaining);
     else poison.delete(enemy);
     if (damage) {
       recordPoisonDamage(enemy, effectId, damage);
       dealPoisonDamage(enemy, damage, effectId);
     }
+    return damage > 0;
   }
 
   function fieldFor(actor, callback) {
@@ -960,6 +1027,11 @@ export function installPatch8(context, options = {}) {
         if (element === 'fire') fireImpact(target);
       }
     }
+    if (hits && !isField) {
+      partVisuals?.play(effectId, target, {
+        phase: 'impact', player: session.player, from: target === session.target ? session.player : session.target
+      });
+    }
     return hits;
   }
 
@@ -982,6 +1054,7 @@ export function installPatch8(context, options = {}) {
           next = enemy;
         }
         if (!next || !extraAttack(session, next, 1, ratio, 'fire_chain')) break;
+        partVisuals?.play('fire_chain', next, { phase: 'jump', from: source });
         visited.add(next);
         source = next;
       }
@@ -1042,12 +1115,13 @@ export function installPatch8(context, options = {}) {
     }
   }
 
-  function applyCriticalOnHit(player, damage) {
+  function applyCriticalOnHit(player, target, damage) {
     let healing = 0;
     let stamina = 0;
     for (const [id, buff] of criticalBuffs) {
       healing += damage * (buff.healingRatio ?? 0);
       stamina += buff.stamina ?? 0;
+      partVisuals?.play(id, target, { phase: 'critical', player, from: player });
       if (buff.hits !== null && --buff.hits === 0) criticalBuffs.delete(id);
     }
     if (healing) player.hp = Math.min(player.maxHp, player.hp + Math.round(healing));
@@ -1057,6 +1131,26 @@ export function installPatch8(context, options = {}) {
   const combat = {
     applyPoison, extraAttack, launchLances, chainFire, placeFields, nearby, mark, spendMarks, spellEffects,
     advancePoisonDamage, pullTowardField, extendNearbyFields, refreshMarks,
+    speedUpPoison, extendPoison, copyPoison, livingEnemies, poisonCue,
+    randomEnemy(enemies) { return enemies[Math.min(enemies.length - 1, Math.floor(random() * enemies.length))]; },
+    weaken(enemy, duration) {
+      if (canHit(enemy)) weakenedUntil.set(enemy, time + duration);
+    },
+    armDeathDetonation(enemy, effectId) {
+      if (canHit(enemy)) deathDetonations.set(enemy, effectId);
+    },
+    addBattlePulse(id, interval, activate) {
+      if (battlePulses.has(id)) return false;
+      battlePulses.set(id, { interval, nextAt: time + interval, activate });
+    },
+    raisePoisonLimit(enemy, count, duration) {
+      if (canHit(enemy)) poisonLimits.set(enemy, { count, expires: time + duration });
+    },
+    addPoisonBonus(duration) { poisonBonusUntil = Math.max(poisonBonusUntil, time + duration); },
+    armEffect(id, events, uses, duration, activate, includePartHits = false) {
+      if (uses === Infinity && armedEffects.has(id)) return false;
+      armedEffects.set(id, { events, uses, expires: time + duration, activate, includePartHits });
+    },
     emit: (...args) => world.emit(...args),
     markCount: (enemy, group) => marks.get(enemy)?.get(group)?.count ?? 0,
     markKinds: enemy => [...(marks.get(enemy)?.keys() ?? [])],
@@ -1076,8 +1170,8 @@ export function installPatch8(context, options = {}) {
         }
       }
     },
-    addGuard(session, count, reduction, duration) {
-      for (let i = 0; i < count; i++) guards.push({ session, reduction, duration, expires: Infinity });
+    addGuard(session, count, reduction, duration, effectId = 'guard_charge') {
+      for (let i = 0; i < count; i++) guards.push({ session, reduction, duration, effectId, expires: Infinity });
     },
     addFireCharge(count, multiplier, duration) {
       for (let i = 0; i < count; i++) fireCharges.push({ multiplier, expires: time + duration });
@@ -1091,17 +1185,54 @@ export function installPatch8(context, options = {}) {
     }
   };
 
-  function announceEffect(player, effect, count) {
+  function announceEffect(player, effect, count, target = player) {
     const { name, description } = effect;
+    const effectId = inventory.idOfEffect(effect);
+    partVisuals?.play(effectId, target, { player, phase: effect.trigger === 'summoning' ? 'summon' : 'activate' });
     effectNotices.push({ name, description, count, expires: time + 3 });
-    world.emit('patch8EffectActivated', player, { name, description, count });
+    world.emit('patch8EffectActivated', player, { name, description, count, effectId });
   }
 
   function trigger(session, type, damage = 0) {
     for (const { effect, count } of session.patch8.stages[session.strike - 1] ?? []) {
-      if (effect.trigger === type && effect.apply(combat, session, count, damage) !== false) {
-        announceEffect(session.player, effect, count);
+      if (effect.trigger !== type || exhaustedEffects.has(effect)) continue;
+      const uses = effect.exhaust ? 1 : count;
+      if (effect.apply(combat, session, uses, damage) === false) continue;
+      if (effect.exhaust) exhaustedEffects.add(effect);
+      announceEffect(session.player, effect, uses, session.target);
+    }
+  }
+
+  function triggerArmedEffects(type, actor, extra) {
+    if (!armedEffects.size || !active()) return;
+    const eligible = type === 'hit' ? extra.from === world.player.id && extra.damage > 0 && canHit(actor) :
+      actor === world.player && world.player.hp > 0;
+    if (!eligible) return;
+    for (const [id, effect] of armedEffects) {
+      if (!effect.events.includes(type)) continue;
+      if (type === 'hit' && (extra.comboSplash || extraHit) && !effect.includePartHits) continue;
+      effect.uses--;
+      if (!effect.uses) armedEffects.delete(id);
+      effect.activate(combat, actor, extra);
+    }
+  }
+
+  function advanceBattlePulses() {
+    for (const pulse of battlePulses.values()) {
+      while (pulse.nextAt <= time + TIME_EPSILON) {
+        pulse.nextAt += pulse.interval;
+        pulse.activate(livingEnemies());
       }
+    }
+  }
+
+  function applyWaveStartEffects() {
+    const loadouts = waveLoadouts() ?? STARTER_SETS.map((_, round) => battleParts(round));
+    const effects = new Set(loadouts.flat().flatMap(inventory.effectsOf));
+    for (const effect of effects) {
+      if (!effect.onWaveStart) continue;
+      effect.onWaveStart(combat, world.live());
+      announceEffect(world.player, effect, 1);
     }
   }
 
@@ -1136,12 +1267,20 @@ export function installPatch8(context, options = {}) {
     drops.clear();
     seenDeaths.clear();
     poison.clear();
+    poisonLimits = new WeakMap();
+    poisonBonusUntil = 0;
+    weakenedUntil = new WeakMap();
+    deathDetonations = new WeakMap();
     marks.clear();
     markEffects?.clear();
+    poisonEffects?.clear();
+    partVisuals?.clear();
     while (fields.length) removeField(fields.length - 1);
     guards.length = 0;
     fireCharges.length = 0;
     criticalBuffs.clear();
+    armedEffects.clear();
+    battlePulses.clear();
     effectNotices.length = 0;
     shots.length = 0;
     fx?.clear();
@@ -1293,6 +1432,7 @@ export function installPatch8(context, options = {}) {
   });
 
   layer(world, 'resolveHit', next => function(attacker, target, data, critical) {
+    if (weakenedUntil.get(attacker) > time) data = { ...data, ar: data.ar * 0.75 };
     if (data.projectile && target === this.player && !attacker.player && attacker.faction !== 'player' &&
       !this.finished && target.hp > 0 && active()) {
       const barrier = fieldFor(target, 'blockProjectile');
@@ -1310,7 +1450,7 @@ export function installPatch8(context, options = {}) {
     damageContact = contact;
     try {
       const result = next.call(this, attacker, target, data, critical);
-      if (criticalBonus && contact.damage > 0) applyCriticalOnHit(attacker, Math.min(contact.health, contact.damage));
+      if (criticalBonus && contact.damage > 0) applyCriticalOnHit(attacker, target, Math.min(contact.health, contact.damage));
       return result;
     } finally {
       damageContact = previous;
@@ -1328,11 +1468,14 @@ export function installPatch8(context, options = {}) {
     let damage = next.call(this, attacker, target, amount, bonuses);
     if (!damage) return damage;
     if (target === this.player && guards.length) {
-      return Math.max(0, Math.round(damage * (1 - guards.shift().reduction)));
+      const { effectId, reduction } = guards.shift();
+      partVisuals?.play(effectId, target, { phase: 'guard', from: attacker });
+      return Math.max(0, Math.round(damage * (1 - reduction)));
     }
     if (attacker === this.player && target !== this.player && !extraHit && fireCharges.length && canHit(target)) {
       const { multiplier } = fireCharges.shift();
       fireImpact(target);
+      partVisuals?.play('fire_charge', target, { phase: 'impact', from: attacker });
       const boosted = Math.round(damage * multiplier);
       recordBonusDamage(target, 'fire_charge', damage, boosted, bonuses);
       damage = boosted;
@@ -1384,9 +1527,12 @@ export function installPatch8(context, options = {}) {
       const popupDamage = Math.max(0, Math.min(damageContact.health, extra.damage) - damageContact.bonusDamage);
       extra = { ...extra, popupDamage };
     }
+    if (type === 'waveStarted' && inventory.enabled) applyWaveStartEffects();
+    triggerArmedEffects(type, actor, extra);
     if (type === 'summon' && actor === this.player && extra.combo) {
+      const spawn = partVisuals && this.enemies.find(enemy => enemy.id === extra.summonId);
       for (const { effect, count } of combo.session?.patch8?.summoningActivations?.splice(0) ?? []) {
-        announceEffect(actor, effect, count);
+        announceEffect(actor, effect, count, spawn);
       }
     }
     if (type === 'death' && inventory.enabled) {
@@ -1413,11 +1559,23 @@ export function installPatch8(context, options = {}) {
   });
 
   layer(world, 'kill', next => function(actor, ...args) {
+    const detonation = deathDetonations.get(actor);
+    deathDetonations.delete(actor);
     const element = finishingSession?.totals.get(actor)?.elementalDeath;
-    if (!element) return next.call(this, actor, ...args);
     const previous = elementalKill;
-    elementalKill = { target: actor, element };
-    try { return next.call(this, actor, ...args); } finally { elementalKill = previous; }
+    if (element) elementalKill = { target: actor, element };
+    let result;
+    try { result = next.call(this, actor, ...args); } finally { elementalKill = previous; }
+    if (detonation && actor.state === 'dead' && active() && !this.finished && this.player.hp > 0) {
+      poisonCue(detonation, actor, { phase: 'detonate' });
+      for (const enemy of livingEnemies()) {
+        if (!canHit(enemy)) continue;
+        poisonCue(detonation, enemy, { phase: 'blastHit' });
+        recordPoisonDamage(enemy, detonation, actor.maxHp);
+        dealPoisonDamage(enemy, actor.maxHp, detonation);
+      }
+    }
+    return result;
   });
 
   layer(world, 'step', next => function(dt, ...args) {
@@ -1431,12 +1589,16 @@ export function installPatch8(context, options = {}) {
       for (const [id, buff] of criticalBuffs) {
         if (buff.expires <= time + TIME_EPSILON) criticalBuffs.delete(id);
       }
+      for (const [id, effect] of armedEffects) {
+        if (effect.expires <= time + TIME_EPSILON) armedEffects.delete(id);
+      }
     }
     const result = next.call(this, dt, ...args);
     if (running && this.player.hp > 0) {
       advanceLances(dt);
       advanceFields();
       advancePoison();
+      if (!this.finished) advanceBattlePulses();
       if (!this.finished) {
         for (const drop of drops) {
           if (time >= drop.ready && distance(this.player, drop) <= 0.9 && Math.abs(this.player.y - drop.y) <= 1) pickUp(drop);
@@ -1450,6 +1612,7 @@ export function installPatch8(context, options = {}) {
     waveSynergy = null;
     patchedRecovery = false;
     clearRuntime();
+    exhaustedEffects.clear();
     damageByEffect.clear();
     inventory.resetWaveDropCycle();
     return next.apply(this, args);
@@ -1458,6 +1621,10 @@ export function installPatch8(context, options = {}) {
     if (context.mode === 'result' && world.outcome === 'victory') loot?.clear();
     const playing = active();
     markEffects?.update(marks, time, playing && !world.finished);
+    if (playing) poisonEffects?.update(dt);
+    else if (context.mode === 'result') poisonEffects?.clear();
+    if (playing) partVisuals?.update(dt);
+    else if (context.mode === 'result') partVisuals?.clear();
     const result = next.call(this, dt, ...args);
     loot?.update(playing ? Math.min(0.1, Math.max(0, dt)) : 0, {
       blocked: !playing || world.finished && world.outcome !== 'victory'
@@ -1476,6 +1643,12 @@ export function installPatch8(context, options = {}) {
       if (show) {
         if (guards.length) buffs.push(`備え ×${guards.length}`);
         if (fireCharges.length) buffs.push(`火纏い ×${fireCharges.length}`);
+        for (const [id, effect] of armedEffects) {
+          const name = inventory.effectOf({ effectId: id }).name;
+          buffs.push(effect.uses === Infinity ? `${name} 発動中` : `${name} ×${effect.uses}`);
+        }
+        for (const id of battlePulses.keys()) buffs.push(`${inventory.effectOf({ effectId: id }).name} 発動中`);
+        for (const effect of exhaustedEffects) buffs.push(`${effect.name} 使用済み`);
         for (const [id, buff] of criticalBuffs) {
           const name = inventory.effectOf({ effectId: id }).name;
           buffs.push(buff.hits === null ? `${name} ${Math.ceil(buff.expires - time)}秒` : `${name} ×${buff.hits}`);
@@ -1526,6 +1699,8 @@ export function installPatch8(context, options = {}) {
       loot?.dispose();
       fx?.dispose();
       markEffects?.dispose();
+      poisonEffects?.dispose();
+      partVisuals?.dispose();
       view?.dispose();
       if (context.patch8 === api) delete context.patch8;
     }
@@ -1544,13 +1719,14 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
   const waveDrops = pauseDialog ? doc.createElement('fieldset') : null;
   const dropChoices = waveDrops ? doc.createElement('div') : null;
   const dropStatus = waveDrops ? doc.createElement('span') : null;
+  const dropTestStatus = waveDrops ? doc.createElement('p') : null;
+  const dropToolbar = waveDrops ? doc.createElement('div') : null;
   if (waveDrops) {
     waveDrops.id = 'patch8-wave-drops';
     waveDrops.hidden = true;
     const legend = doc.createElement('legend');
     legend.textContent = 'コンボパーツのドロップテーブル';
-    const toolbar = doc.createElement('div');
-    toolbar.className = 'patch8-drop-toolbar patch8-drop-actions';
+    dropToolbar.className = 'patch8-drop-toolbar patch8-drop-actions';
     dropStatus.setAttribute('role', 'status');
     const exportButton = doc.createElement('button');
     exportButton.type = 'button';
@@ -1564,9 +1740,9 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
-    toolbar.append(dropStatus, exportButton);
+    dropToolbar.append(dropStatus, exportButton);
     dropChoices.className = 'patch8-drop-choices';
-    waveDrops.append(legend, toolbar, dropChoices);
+    waveDrops.append(legend, dropTestStatus, dropToolbar, dropChoices);
     pauseDialog.append(waveDrops);
   }
   const button = doc.createElement('button');
@@ -1603,6 +1779,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
     #patch8-wave-drops{margin:15px 0 0;padding:6px 8px 8px;border:1px solid #665676;min-width:0;text-align:left}
     #patch8-wave-drops[hidden]{display:none}
     #patch8-wave-drops legend{padding:0 4px;color:#eadaff;font-size:13px}
+    #patch8-wave-drops [hidden]{display:none}
     .patch8-drop-toolbar{align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px;color:#eadaff;font-size:11px}
     .patch8-drop-choices{display:grid;gap:6px;max-height:min(42vh,350px);overflow:auto;scrollbar-gutter:stable}
     .patch8-drop-group{border:1px solid #665676;border-radius:4px;padding:5px 6px;background:#262031}
@@ -1934,6 +2111,13 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
       if (!waveDrops) return;
       waveDrops.hidden = !context.world.waveMode || !inventory.enabled;
       if (waveDrops.hidden) return;
+      const tests = inventory.activeWaveDropTests;
+      dropTestStatus.hidden = !tests.length;
+      dropToolbar.hidden = dropChoices.hidden = Boolean(tests.length);
+      if (tests.length) {
+        dropTestStatus.textContent = `ドロップテスト · ${tests.join('・')}`;
+        return;
+      }
       const expanded = new Set([...dropChoices.querySelectorAll('details[open]')].map(details => details.parentElement.dataset.dropGroup));
       const options = inventory.waveDropOptions;
       updateDropStatus(options);
