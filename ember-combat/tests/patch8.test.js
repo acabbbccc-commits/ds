@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { installPatch7 } from '../patch7.js';
+import { installPatch9 } from '../patch9.js';
 import { installPatch8, PATCH8_EFFECTS, PATCH8_SUMMONER_PARTS } from '../patch8.js';
 import { installPatch10_1 } from '../patch10_1.js';
 import { actor, CombatWorld } from '../src/combat/world.js';
@@ -278,12 +279,9 @@ test('starter parts are owned and equipped on an empty save without replacing ex
   const options = { grantStarterParts: true };
   const f = fixture([], options);
   const parts = f.patch.items;
-  assert.deepEqual(parts.map(part => part.effectId), [
-    'repeat_next', 'magic_a_twice', 'poison_double', 'poison_strike', 'followup', 'stamina_return',
-    'poise_break', 'critical_power', 'critical_drain'
-  ]);
+  assert.deepEqual(parts.map(part => part.effectId), ['repeat_next', 'magic_a_twice', 'poison_double']);
   assert.deepEqual(f.patch.slots, [1, 2, 3]);
-  assert.deepEqual(f.patch.loadouts, [[1, 2, 3], [4, 5, 6], [7, 8, 9]]);
+  assert.deepEqual(f.patch.loadouts, [[1, 2, 3]]);
   assert.equal(f.begin().chart.notes.length, 9);
 
   assert.ok(f.patch.equip(0, null));
@@ -291,7 +289,7 @@ test('starter parts are owned and equipped on an empty save without replacing ex
   const progression = new Progression(f.storage);
   const restored = installPatch8({ world: f.world, progression }, options);
   assert.deepEqual(restored.items, parts);
-  assert.deepEqual(restored.loadouts, [[null, 2, 3], [4, 5, 6], [7, 8, 9]]);
+  assert.deepEqual(restored.loadouts, [[null, 2, 3]]);
 
   const existing = fixture([['guard_charge', 'even']], options);
   assert.deepEqual(existing.patch.items.map(part => part.effectId), ['guard_charge']);
@@ -299,40 +297,42 @@ test('starter parts are owned and equipped on an empty save without replacing ex
   assert.equal(new Progression(existing.storage).data.comboParts.items[0].rhythmId, 'longShortShort');
 });
 
-test('the original three starter parts are upgraded once while preserving their saved slot choices', () => {
+test('old nine-slot saves keep the first loadout and all six spare parts for exchange', () => {
   const f = fixture([
     ['repeat_next', 'longShortShort', 'light'], ['magic_a_twice', 'shortLongShort', 'heavy'],
-    ['poison_double', 'shortShortLong', 'light']
+    ['poison_double', 'shortShortLong', 'light'], ['poison_strike'], ['followup'], ['stamina_return'],
+    ['poise_break'], ['critical_power'], ['critical_drain']
   ]);
   f.patch.uninstall();
   const saved = new Progression(f.storage);
-  delete saved.data.comboParts.followupSets;
+  saved.data.comboParts.followupSets = [{ slots: [4, 5, 6] }, { slots: [7, 8, 9] }];
   saved.data.comboParts.slots = [3, 1, null];
   saved.save();
   const patch = installPatch8({ world: f.world, progression: saved }, { grantStarterParts: true });
   assert.equal(patch.items.length, 9);
-  assert.deepEqual(patch.loadouts, [[3, 1, null], [4, 5, 6], [7, 8, 9]]);
+  assert.deepEqual(patch.loadouts, [[3, 1, null]]);
+  assert.equal(saved.data.comboParts.followupSets, undefined);
   assert.equal(patch.equip(0, 4, 2), false);
-  assert.equal(patch.equip(0, 2, 1), true);
-  assert.deepEqual(patch.loadouts, [[3, 1, null], [5, 6, 2], [7, 8, 9]]);
+  assert.equal(patch.equip(0, 2, 1), false);
+  assert.equal(patch.equip(2, 4), true);
+  assert.deepEqual(patch.loadouts, [[3, 1, 4]]);
   patch.uninstall();
   const restored = installPatch8({ world: f.world, progression: new Progression(f.storage) }, { grantStarterParts: true });
   assert.equal(restored.items.length, 9);
-  assert.deepEqual(restored.loadouts, [[3, 1, null], [5, 6, 2], [7, 8, 9]]);
+  assert.deepEqual(restored.loadouts, [[3, 1, 4]]);
 });
 
-test('a single parry runs three different equipped sets in order, then the next parry resets the chain', () => {
+test('a single parry reuses the same three slots for up to three rounds, then the next parry resets the chain', () => {
   const f = fixture([], { grantStarterParts: true }, { continuousCombos: true });
-  const expected = [
-    ['2連', '魔法A 双発', '毒増幅'], ['毒牙', '追撃', '息継ぎ'], ['体勢崩し', '断罪の刃', '奪命の刻印']
-  ];
+  const expected = ['2連', '魔法A 双発', '毒増幅'];
   const { comboState } = f.world;
   f.begin();
-  for (const [index, names] of expected.entries()) {
+  for (const round of [1, 2, 3]) {
     const session = comboState.session;
-    assert.equal(session.rhythmRound, index + 1);
+    assert.equal(session.rhythmRound, round);
+    assert.equal(session.loadouts.length, 1);
     assert.equal(session.chart.notes.length, 9);
-    assert.deepEqual(session.chart.effects.map(effect => effect.name), names);
+    assert.deepEqual(session.chart.effects.map(effect => effect.name), expected);
     f.playRound(session);
     assert.ok(session.chart.notes.every(note => note.result === true));
   }
@@ -342,7 +342,7 @@ test('a single parry runs three different equipped sets in order, then the next 
   assert.equal(events.filter(event => event.type === 'comboStreak').length, 2);
   assert.equal(events.filter(event => event.type === 'criticalStart').length, 3);
   assert.deepEqual(new Set(events.filter(event => event.type === 'patch8EffectActivated').map(event => event.name)),
-    new Set(expected.flat()));
+    new Set(expected));
   assert.equal(f.begin().rhythmRound, 1);
 });
 
@@ -358,7 +358,7 @@ test('a missed section prevents the next patched combo even when a partial finis
   assert.equal(events.filter(event => event.type === 'criticalStart').length, 2);
 });
 
-test('lethal enchantment DoT during a strike carries a perfect rhythm combo into the next loadout', () => {
+test('lethal enchantment DoT during a strike carries a perfect rhythm combo into the next round', () => {
   const f = fixture([], { grantStarterParts: true }, { continuousCombos: true });
   f.patch.uninstall();
   const enchantments = installPatch7(f.context);
@@ -411,7 +411,7 @@ test('existing combo poison can kill before the first strike lands and still sta
   assert.equal(death?.elementalDeath, 'poison');
 });
 
-test('a fourth equipped part pushes out the earliest equipped part after reordering and reloading', () => {
+test('a spare part replaces the selected slot after reordering and reloading', () => {
   const f = fixture([['repeat_next'], ['magic_a_twice'], ['poison_double'], ['poison_strike'], ['followup']]);
   for (const [index, id] of [[0, null], [1, null], [2, null], [1, 2], [0, 1], [2, 3], [2, 2]]) {
     assert.ok(f.patch.equip(index, id));
@@ -422,20 +422,20 @@ test('a fourth equipped part pushes out the earliest equipped part after reorder
   const progression = new Progression(f.storage);
   const patch = installPatch8({ world: f.world, progression });
   assert.ok(patch.equip(0, 4));
-  assert.deepEqual(patch.slots, [1, 3, 4]);
+  assert.deepEqual(patch.slots, [4, 3, 2]);
   assert.ok(patch.equip(1, 5));
-  assert.deepEqual(patch.slots, [3, 4, 5]);
+  assert.deepEqual(patch.slots, [4, 5, 2]);
   assert.deepEqual(patch.items.map(part => part.id), [1, 2, 3, 4, 5]);
-  assert.deepEqual(new Progression(f.storage).data.comboParts.slots, [3, 4, 5]);
+  assert.deepEqual(new Progression(f.storage).data.comboParts.slots, [4, 5, 2]);
 });
 
-test('a legacy loadout uses stage order for FIFO and rejects replacements that exceed capacity', () => {
+test('a legacy loadout rejects replacements that exceed capacity', () => {
   const f = fixture([['stamina_return'], ['repeat_next'], ['guard_charge'], ['shockwave'], ['poison_strike']]);
   assert.equal(f.patch.equip(2, 4), false);
   assert.deepEqual(f.patch.slots, [1, 2, 3]);
   assert.deepEqual(new Progression(f.storage).data.comboParts.slots, [1, 2, 3]);
   assert.ok(f.patch.equip(1, 5));
-  assert.deepEqual(f.patch.slots, [2, 3, 5]);
+  assert.deepEqual(f.patch.slots, [1, 5, 3]);
 });
 
 test('the playtest build uses all three starter rhythms in combat when an existing save has no equipped parts', () => {
@@ -505,7 +505,7 @@ test('drops of the same effect get independent rhythms and buttons that persist 
   loaded.uninstall();
 });
 
-test('the thirty Summoner parts only drop for the Summoner in standard and Wave encounters', () => {
+test('the thirty Summoner parts are exclusive to Summoners in normal drops and Wave shops', () => {
   let draw = 0;
   const f = fixture([], { random: () => draw });
   installPatch10_1(f.context, null);
@@ -537,14 +537,15 @@ test('the thirty Summoner parts only drop for the Summoner in standard and Wave 
   }
   reset('wave', 'normal');
   assert.equal(kill(f.world.live()[0]), undefined);
+  assert.deepEqual(f.patch.waveShop.offers, []);
 
-  reset('wave', 'summoner');
-  const drops = summonerIds.map(() => {
-    const enemy = actor('soldier', 3, 0);
-    f.world.enemies.push(enemy);
-    return kill(enemy);
+  const offers = summonerIds.map((_, index) => {
+    draw = (index + 0.5) / summonerIds.length;
+    reset('wave', 'summoner');
+    assert.equal(kill(f.world.live()[0]), undefined);
+    return f.patch.waveShop.offers[0].effectId;
   });
-  assert.deepEqual(new Set(drops), new Set(summonerIds));
+  assert.deepEqual(new Set(offers), new Set(summonerIds));
 });
 
 test('patch7 fire coexists with stacked combo poison, and a poison kill credits one drop and reward', () => {
@@ -567,7 +568,118 @@ test('patch7 fire coexists with stacked combo poison, and a poison kill credits 
   assert.equal(patch8.drops.length, 1);
 });
 
-test('wave drop exclusions default to none, affect future wave drops, and survive a reload', () => {
+test('Wave gold is collected once by contact or on clear, and the shop pauses spawning until closed', () => {
+  const f = fixture([], { grantStarterParts: true, random: () => 0 });
+  const { world, patch, context } = f;
+  world.reset({ mode: 'wave', waveStage: 2, progression: context.progression });
+  world.aiFrozen = true;
+  const [first, second] = world.live();
+  first.hp = 0;
+  world.kill(first);
+  const [drop] = patch.drops;
+  assert.equal(drop.gold, 10);
+  assert.equal(drop.part, undefined);
+  assert.equal(patch.waveShop, null);
+  Object.assign(world.player, { x: drop.x, y: drop.y, z: drop.z });
+  f.advance(0.25);
+  assert.equal(patch.gold, 10);
+  second.hp = 0;
+  world.kill(second);
+  assert.equal(patch.waveShop.earned, 20);
+  assert.equal(patch.gold, 20);
+  assert.deepEqual(patch.drops, []);
+  const clock = world.clock;
+  world.spawnWave();
+  f.advance(1);
+  assert.equal(world.clock, clock);
+  assert.equal(world.wave, 1);
+  assert.equal(world.live().length, 0);
+  const [offer] = patch.waveShop.offers;
+  assert.equal(offer.cost, 2);
+  assert.equal(patch.buyWavePart(offer.id, 1), false);
+  assert.equal(patch.buyWavePart(offer.id, 3), false);
+  assert.equal(patch.gold, 20);
+  assert.equal(patch.buyWavePart(offer.id, 0), true);
+  assert.equal(patch.buyWavePart(offer.id, 0), false);
+  assert.deepEqual(patch.slots, [offer.id, 2, 3]);
+  assert.ok(patch.upgradeWavePart(0));
+  assert.equal(patch.gold, 0);
+  assert.equal(patch.upgradeWavePart(0), false);
+  assert.equal(patch.buyWavePart(patch.waveShop.offers[0].id, 0), false);
+  assert.ok(patch.swapWavePart(1, 0));
+  assert.ok(patch.unequipWavePart(0));
+  assert.ok(patch.swapWavePart(offer.id, 0));
+  assert.equal(patch.waveShop.slots[0].bonus, 20);
+  assert.ok(patch.closeWaveShop());
+  assert.equal(patch.upgradeWavePart(0), false);
+  f.step();
+  assert.equal(world.wave, 2);
+  const saved = new Progression(f.storage).data.comboParts;
+  assert.equal(saved.gold, 0);
+  assert.deepEqual(saved.slots, patch.slots);
+  assert.equal(saved.items.find(part => part.id === offer.id).level, 2);
+});
+
+test('Wave shop precedes the difficulty portals and final results, with capped upgrades', () => {
+  const f = fixture([], { grantStarterParts: true });
+  const { world, patch, context } = f;
+  context.scene = { yaw: 0 };
+  const difficulty = installPatch9(context);
+  world.reset({ mode: 'wave', progression: context.progression });
+  world.aiFrozen = true;
+  Object.assign(world.player, { x: 0, z: 0 });
+  for (let wave = 1; wave <= 7; wave++) {
+    for (const enemy of world.live()) {
+      enemy.hp = 0;
+      world.kill(enemy);
+    }
+    f.step();
+    assert.equal(patch.waveShop.wave, wave);
+    assert.equal(patch.waveShop.final, wave === 7);
+    assert.equal(difficulty.choosing, false);
+    if (wave === 3) {
+      assert.ok(patch.upgradeWavePart(2));
+      assert.ok(patch.upgradeWavePart(2));
+    }
+    if (wave === 7) {
+      assert.equal(patch.waveShop.slots[2].bonus, 40);
+      assert.equal(patch.upgradeWavePart(2), false);
+    }
+    patch.closeWaveShop();
+    f.step();
+    if (wave === 3) {
+      assert.ok(difficulty.choosing);
+      Object.assign(world.player, { x: 1.75, z: 4 });
+      f.step();
+    }
+  }
+  assert.equal(world.outcome, 'victory');
+  assert.equal(new Progression(f.storage).data.comboParts.gold, 100);
+});
+
+test('part upgrades boost the right basic strike even if an earlier stage missed', () => {
+  const damage = upgraded => {
+    const f = fixture([['stamina_return'], ['guard_charge']]);
+    f.world.reset({ mode: 'wave', progression: f.context.progression });
+    const [enemy] = f.world.live();
+    enemy.hp = 0;
+    f.world.kill(enemy);
+    if (upgraded) assert.ok(f.patch.upgradeWavePart(1));
+    f.world.reset({ encounter: 'group', weapon: 'sword', progression: f.context.progression });
+    f.world.aiFrozen = true;
+    const [target] = f.world.live();
+    Object.assign(target, { x: 0, z: 2, angle: Math.PI, hp: 20000, maxHp: 20000 });
+    f.playRound(f.begin(target), [0, 2]);
+    return f.world.drainEvents().filter(e => e.type === 'hit' && e.combo && !e.comboSplash).map(e => e.damage);
+  };
+  const base = damage(false);
+  const boosted = damage(true);
+  assert.ok(base[0] > 0 && base[1] > 0);
+  assert.equal(boosted[0], Math.round(base[0] * 1.2));
+  assert.equal(boosted[1], base[1]);
+});
+
+test('wave exclusions default to none, affect future shops, and survive a reload', () => {
   const f = fixture([], { random: () => 0 });
   const choices = f.patch.waveDropOptions;
   assert.equal(choices.length, Object.keys(PATCH8_EFFECTS).length);
@@ -581,66 +693,72 @@ test('wave drop exclusions default to none, affect future wave drops, and surviv
     f.world.kill(enemy);
   };
   firstKill('wave');
-  assert.deepEqual(f.patch.drops.map(drop => drop.part.effectId), ['fire_chain']);
+  assert.deepEqual(f.patch.waveShop.offers.map(part => part.effectId), ['fire_chain']);
   const exported = JSON.parse(f.patch.exportWaveDropTable());
   assert.equal(exported.version, 1);
   assert.equal(exported.drawMode, 'without-replacement');
   assert.deepEqual(exported.entries, f.patch.waveDropOptions);
   assert.deepEqual(exported.entries.filter(choice => choice.enabled).map(choice => choice.id), ['fire_chain']);
   f.patch.setWaveDropEnabled('fire_chain', false);
-  assert.deepEqual(f.patch.drops.map(drop => drop.part.effectId), ['fire_chain']);
+  assert.deepEqual(f.patch.waveShop.offers.map(part => part.effectId), ['fire_chain']);
+  f.patch.closeWaveShop();
   f.step();
   const [nextEnemy] = f.world.live();
   nextEnemy.hp = 0;
   f.world.kill(nextEnemy);
-  assert.deepEqual(f.patch.drops.map(drop => drop.part.effectId), ['fire_chain']);
+  assert.deepEqual(f.patch.waveShop.offers, []);
 
   f.patch.uninstall();
   const progression = new Progression(f.storage);
   const restored = installPatch8({ world: f.world, progression }, { random: () => 0 });
   assert.ok(restored.waveDropOptions.every(choice => !choice.enabled));
   firstKill('wave', progression);
-  assert.equal(restored.drops.length, 0);
+  assert.deepEqual(restored.waveShop.offers, []);
+  assert.ok(restored.waveShop.gold > 0);
   firstKill('normal', progression);
   assert.deepEqual(restored.drops.map(drop => drop.part.effectId), ['repeat_next']);
   restored.setWaveDropEnabled('poison_strike', true);
   firstKill('wave', progression);
-  assert.deepEqual(restored.drops.map(drop => drop.part.effectId), ['poison_strike']);
+  assert.deepEqual(restored.waveShop.offers.map(part => part.effectId), ['poison_strike']);
 });
 
-test('wave runs draw each enabled effect once per cycle across waves and use edits on the next drop', () => {
+test('wave shops draw each enabled effect once per cycle and use edits on the next wave', () => {
   let random = 0.99;
   const f = fixture([], { random: () => random });
   const { progression } = f.context;
-  const effects = ['repeat_next', 'magic_a_twice', 'poison_strike'];
+  const effects = ['repeat_next', 'magic_a_twice', 'poison_strike', 'followup', 'shockwave', 'lifesteal'];
   for (const { id } of f.patch.waveDropOptions) f.patch.setWaveDropEnabled(id, effects.includes(id));
   const start = () => f.world.reset({ mode: 'wave', progression });
-  const kill = () => {
-    const [enemy] = f.world.live();
-    enemy.hp = 0;
-    f.world.kill(enemy);
-    return f.world.drainEvents().find(event => event.type === 'patch8Drop')?.part.effectId;
+  const clearWave = () => {
+    for (const enemy of f.world.live()) {
+      enemy.hp = 0;
+      f.world.kill(enemy);
+    }
+    const offers = f.patch.waveShop.offers.map(part => part.effectId);
+    f.patch.closeWaveShop();
+    f.step();
+    return offers;
   };
 
   start();
-  assert.equal(kill(), 'poison_strike');
+  const first = clearWave();
+  assert.deepEqual(first, ['lifesteal', 'shockwave', 'followup']);
   f.patch.setWaveDropEnabled('magic_a_twice', false);
-  f.patch.setWaveDropEnabled('followup', true);
-  f.step();
+  f.patch.setWaveDropEnabled('poison_double', true);
   assert.equal(f.world.wave, 2);
-  assert.equal(kill(), 'followup');
-  f.patch.setWaveDropEnabled('magic_a_twice', true);
-  f.step();
+  const second = clearWave();
+  assert.deepEqual(second, ['poison_strike', 'poison_double', 'repeat_next']);
   assert.equal(f.world.wave, 3);
-  assert.equal(kill(), 'magic_a_twice');
-  assert.equal(kill(), 'repeat_next');
+  f.patch.setWaveDropEnabled('lifesteal', false);
   random = 0;
-  f.step();
-  assert.equal(kill(), 'magic_a_twice');
+  const third = clearWave();
+  assert.notEqual(third[0], second.at(-1));
+  const fourth = clearWave();
+  assert.equal(new Set([...third, ...fourth.slice(0, 2)]).size, 5);
+  assert.equal(new Set(fourth).size, 3);
 
-  random = 0.3;
   start();
-  assert.equal(kill(), 'magic_a_twice');
+  assert.deepEqual(clearWave(), ['repeat_next', 'poison_double', 'poison_strike']);
 });
 
 test('bulk wave switches isolate any new drop group and preserve individual overrides after reload', () => {
@@ -657,7 +775,8 @@ test('bulk wave switches isolate any new drop group and preserve individual over
     const [enemy] = f.world.enemies;
     enemy.hp = 0;
     f.world.kill(enemy);
-    assert.equal(PATCH8_EFFECTS[f.patch.drops[0].part.effectId].dropGroup, group);
+    assert.equal(f.patch.waveShop.offers.length, 3);
+    for (const offer of f.patch.waveShop.offers) assert.equal(PATCH8_EFFECTS[offer.effectId].dropGroup, group);
     f.patch.setWaveDropGroupEnabled(group, false);
   }
   f.patch.setWaveDropGroupEnabled('blaze', true);
@@ -897,6 +1016,7 @@ test('part damage adds up over repeated combos and Wave transitions until the ru
     assert.deepEqual(f.patch.damageByEffect, { followup: total });
     target.hp = 0;
     world.kill(target);
+    f.patch.closeWaveShop();
     f.step();
   }
   start();

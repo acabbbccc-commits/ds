@@ -44,37 +44,43 @@ function fixture(parts = [], random = () => 0, scene) {
   return { context, world, progression, patch, target, step, advance, perform };
 }
 
-test('a test Wave draws only poison primaries and secondaries and keeps the normal saved exclusions', () => {
+test('a test Wave shop offers only poison primaries and secondaries and keeps the saved exclusions', () => {
   const { patch, world, progression, step } = fixture();
   const group = PATCH8_POISON_DROP_TEST.group;
   const ids = Object.keys(PATCH8_6_EFFECTS);
   patch.setWaveDropGroupEnabled(group, false);
   const waveDropTestGroups = [group];
   const start = (mode, tests = waveDropTestGroups) => world.reset({ progression, mode, waveStage: 5, waveDropTestGroups: tests });
-  function kill() {
-    const [enemy] = world.live();
-    enemy.hp = 0;
-    world.kill(enemy);
-    const drop = world.drainEvents().find(event => event.type === 'patch8Drop');
+  function clearWave() {
+    for (const enemy of world.live()) {
+      enemy.hp = 0;
+      world.kill(enemy);
+    }
+    const { offers } = patch.waveShop;
+    patch.closeWaveShop();
     step();
-    return drop.part;
+    return offers;
   }
   start('wave');
   const trial = patch.waveSynergyOptions().find(({ id }) => id === 'poison-battle');
   assert.deepEqual(trial.sets.map(({ cost }) => cost), [4, 4, 4]);
   assert.ok(trial.sets.every(({ parts }) => parts.every(({ effectId }) => ids.includes(effectId))));
   assert.equal(patch.equipWaveSynergy('poison-battle', 2), true);
-  const drops = Array.from({ length: ids.length + 1 }, kill);
-  assert.deepEqual(new Set(drops.slice(0, ids.length).map(part => part.effectId)), new Set(ids));
-  assert.notEqual(drops.at(-1).effectId, drops.at(-2).effectId);
-  assert.ok(drops.every(({ effectId, secondaryEffectId }) => ids.includes(secondaryEffectId) && effectId !== secondaryEffectId));
+  const offers = world.waveCounts.flatMap(clearWave);
+  assert.equal(offers.length, world.waveCounts.length * 3);
+  assert.equal(new Set(offers.map(part => part.effectId)).size, offers.length);
+  assert.ok(offers.every(({ effectId, secondaryEffectId }) =>
+    ids.includes(effectId) && ids.includes(secondaryEffectId) && effectId !== secondaryEffectId));
   assert.deepEqual(progression.data.comboParts.excludedWaveDrops, ids);
   start('wave');
-  assert.equal(kill().effectId, drops[0].effectId);
+  assert.equal(clearWave()[0].effectId, offers[0].effectId);
   start('wave', []);
-  assert.equal(kill().effectId, 'repeat_next');
+  assert.equal(clearWave()[0].effectId, 'repeat_next');
   start('normal');
-  assert.equal(kill().effectId, 'repeat_next');
+  const [enemy] = world.live();
+  enemy.hp = 0;
+  world.kill(enemy);
+  assert.equal(patch.drops[0].part.effectId, 'repeat_next');
 });
 
 test('stack limit reaches 18 and the extra stacks still tick when the cap returns to normal', () => {
@@ -130,6 +136,7 @@ test('equipped opening poison affects all fresh enemies as each Wave spawns', ()
     enemy.hp = 0;
     world.kill(enemy);
   }
+  patch.closeWaveShop();
   step();
   assert.equal(world.wave, 2);
   assert.ok(world.live().length && world.live().every(enemy => patch.poisonStacks(enemy) === 1));

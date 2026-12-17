@@ -3,7 +3,7 @@ import { installPatch8_4 } from './patch8_4.js';
 import { areaVisuals } from './src/render/patch8-aoe-effects.js';
 
 const POISON_BUILD = 'poisonBuild';
-export const PATCH8_POISON_DROP_TEST = { group: POISON_BUILD, label: '毒ビルドのパーツだけをドロップ' };
+export const PATCH8_POISON_DROP_TEST = { group: POISON_BUILD, label: '毒ビルドのパーツだけを販売' };
 
 function poisonPart(name, cost, trigger, description, apply) {
   return { name, cost, trigger, description, apply, dropGroup: POISON_BUILD };
@@ -136,7 +136,7 @@ export const PATCH8_6_EFFECTS = Object.freeze({
     }),
   venom_omen: {
     ...poisonPart('先触れの花粉', 1, 'hit',
-      'いずれかのコンボセットに装備すると、各ウェーブの開始時に出現した敵全体へコンボ毒1を付ける。自段の命中では毒印1を付ける。',
+      '装備すると、各ウェーブの開始時に出現した敵全体へコンボ毒1を付ける。自段の命中では毒印1を付ける。',
       (combat, { target }, count) => {
         combat.mark(target, 'venom', count);
         combat.poisonCue('venom_omen', target);

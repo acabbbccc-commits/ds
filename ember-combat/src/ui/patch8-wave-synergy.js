@@ -9,11 +9,11 @@ export function createWaveSynergyMenu(pauseDialog, patch) {
     <legend>コンボシナジー試用</legend>
     <div class="patch8-synergy-selects">
       <label>カテゴリ<select id="patch8-synergy-category"></select></label>
-      <label>最初に試すセット<select id="patch8-synergy-first"></select></label>
+      <label>試すセット<select id="patch8-synergy-first"></select></label>
     </div>
     <ol class="patch8-synergy-sets"></ol>
     <div class="patch8-drop-actions">
-      <button id="patch8-synergy-equip" type="button">一括取得・試用装備</button>
+      <button id="patch8-synergy-equip" type="button">選んだセットを試す</button>
       <button id="patch8-synergy-clear" type="button">試用を解除</button>
     </div>
     <p class="patch8-synergy-status" role="status"></p>`;
@@ -58,8 +58,8 @@ export function createWaveSynergyMenu(pauseDialog, patch) {
     const group = active && groups.find(({ id }) => id === active.id);
     clear.disabled = !group;
     status.textContent = group
-      ? `試用中 · ${group.name} · セット ${active.firstSet + 1} から。次のパリィで使用。`
-      : '一括取得すると、次のパリィからカテゴリ内のセットを試せます。';
+      ? `試用中 · ${group.name} · セット ${active.firstSet + 1} を次のパリィで使用します。`
+      : '試用中は選んだセットを3枠に装備します。所持パーツは変わりません。';
   }
 
   function selectGroup(firstSet = 0) {

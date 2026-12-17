@@ -7,3 +7,35 @@
 # Track only audio assigned to the game.
 /ember-combat/sound/*
 !/ember-combat/sound/in_game/
+
+# Local credentials, signing files and build outputs
+.env
+.env.*
+.npmrc
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+local.properties
+key.properties
+keystore.properties
+*.exe
+*.apk
+*.aab
+*.log
+/work/
+/analysis/
+/ember-combat/.build-exe.lock
+/ember-combat/.openai/
+/ember-combat/backups/
+/ember-combat/assets/
+/ember-combat/index.html
+/ember-combat/ember.svg
+/ember-combat/torch-audio-check.html
+/ember-combat/npc/review/
+/ember-combat/qa/**
+!/ember-combat/qa/**/
+!/ember-combat/qa/**/*.md
+!/ember-combat/qa/check-estus-only.cjs

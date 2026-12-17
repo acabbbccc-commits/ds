@@ -64,7 +64,7 @@ test('existing copies receive independent rolls and keep them when reloaded', ()
 
 test('starter parts and drops carry the rolled effect through pickup and saving', () => {
   const f = fixture([], { grantStarterParts: true, random: () => 0 });
-  assert.equal(f.patch.items.length, 9);
+  assert.equal(f.patch.items.length, 3);
   assert.ok(f.patch.items.every(({ effectId, secondaryEffectId }) => secondaryEffectId && secondaryEffectId !== effectId));
   assert.deepEqual(f.reload().data.comboParts.items, f.patch.items);
   f.target.hp = 0;
@@ -81,7 +81,10 @@ test('starter parts and drops carry the rolled effect through pickup and saving'
 test('evicted starter parts keep their three sections in the default build and after reloading', () => {
   const options = { grantStarterParts: true, random: () => 0 };
   const f = fixture([], options);
-  const openingParts = f.patch.items.slice(0, 3);
+  const openingParts = f.patch.items;
+  f.patch.uninstall();
+  for (let id = 4; id <= 9; id++) f.context.progression.data.comboParts.items.push({ ...openingParts[1], id });
+  f.patch = installPatch8_4(f.context, options);
   const [, firstEnemy, secondEnemy] = f.world.enemies;
   for (const enemy of [firstEnemy, secondEnemy]) {
     enemy.hp = 0;
@@ -105,21 +108,22 @@ test('evicted starter parts keep their three sections in the default build and a
   assert.deepEqual(f.perform().chart.notes.filter(note => note.stage === 1).map(note => note.duration), [1.5]);
 });
 
-test('a pre-fix save restores missing default parts and keeps deliberately empty slots', () => {
+test('a pre-fix save restores missing default parts until the first manual edit', () => {
   const options = { grantStarterParts: true, random: () => 0 };
   const f = fixture([], options);
   const progression = f.reload();
   const saved = progression.data.comboParts;
-  for (const set of [saved, ...saved.followupSets]) delete set.starterParts;
+  delete saved.starterParts;
   saved.items = saved.items.filter(({ id }) => id > 2);
   saved.slots = [null, null, 3];
-  saved.followupSets[0].slots[0] = null;
   f.patch.uninstall();
   const restored = installPatch8_4({ world: f.world, progression }, options);
-  assert.deepEqual(restored.loadouts, [[null, null, 3], [null, 5, 6], [7, 8, 9]]);
+  assert.deepEqual(restored.loadouts, [[null, null, 3]]);
   const { chart, loadouts } = f.perform();
   assert.equal(chart.notes.length, 9);
-  assert.equal(loadouts[1][0], null);
+  assert.equal(loadouts.length, 1);
+  assert.ok(restored.equip(0, 3));
+  assert.deepEqual(f.perform().chart.notes.map(note => note.stage), [0, 0, 0, 1, 2]);
 });
 
 test('a borrowed repeat applies to both effects on the next successful stage', () => {
@@ -171,27 +175,25 @@ test('wave synergy categories cover every available part with legal loadouts and
   }
 });
 
-test('a paused wave equips the whole chosen category in order and triggers its synergy without changing saved stock', () => {
+test('a paused wave equips only the chosen preset and triggers its synergy without changing saved stock', () => {
   const f = fixture([['followup', 'stamina_return']], {}, { mode: 'wave' });
-  const stored = f.reload().data.comboParts;
   f.context.mode = 'play';
   assert.equal(f.patch.equipWaveSynergy('poison', 1), false);
   f.context.mode = 'pause';
   f.patch.setWaveDropEnabled('poison_double', false);
+  const stored = f.reload().data.comboParts;
   assert.equal(f.patch.equipWaveSynergy('poison', 3), false);
   assert.equal(f.patch.equipWaveSynergy('poison', 1), true);
   assert.deepEqual(f.patch.activeWaveSynergy, { id: 'poison', firstSet: 1 });
   f.context.mode = 'play';
   const session = f.perform();
   assert.deepEqual(session.loadouts.map(set => set.map(part => part?.effectId)), [
-    ['venom_seed', 'venom_loaded_fang', 'poison_double'],
-    ['witch_eclipse_mark', 'ground_venom_pool', 'poison_double'],
-    ['repeat_next', 'magic_a_twice', 'poison_double']
+    ['venom_seed', 'venom_loaded_fang', 'poison_double']
   ]);
   assert.ok(session.chart.stageEffects.every(effects => effects.length === 1));
   assert.equal(f.patch.poisonStacks(f.target), 6);
   assert.deepEqual(f.patch.items, stored.items);
-  assert.deepEqual(f.reload().data.comboParts, { ...stored, excludedWaveDrops: ['poison_double'] });
+  assert.deepEqual(f.reload().data.comboParts, stored);
 
   f.patch.clearWaveSynergy();
   assert.equal(f.patch.activeWaveSynergy, null);

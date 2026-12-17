@@ -313,7 +313,7 @@ test('wave mark indicators follow the enemy and are removed on expiration, reset
   assert.ok(geometryDisposed);
 });
 
-test('all AoE drops join both pools alongside the earlier groups and persist when equipped', () => {
+test('all AoE parts join normal drops and Wave shops and persist when equipped', () => {
   const id = effects[0];
   const normal = fixture([], { random: () => (Object.keys(PATCH8_EFFECTS).length + 0.5) /
     (Object.keys(PATCH8_EFFECTS).length + effects.length + Object.keys(PATCH8_2_EFFECTS).length) });
@@ -338,5 +338,5 @@ test('all AoE drops join both pools alongside the earlier groups and persist whe
   const [enemy] = wave.world.live();
   enemy.hp = 0;
   wave.world.kill(enemy);
-  assert.deepEqual(wave.patch.drops.map(item => item.part.effectId), [id]);
+  assert.deepEqual(wave.patch.waveShop.offers.map(part => part.effectId), [id]);
 });

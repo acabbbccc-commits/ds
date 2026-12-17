@@ -249,7 +249,7 @@ test('delayed magic hits the marked location, waits during pause and clears on i
   assert.equal(magicEvents(cancelled.world.drainEvents(), 'bossAttack', id).length, 0);
 });
 
-test('magic drops join the normal and wave pools and can be picked up, equipped and reloaded', () => {
+test('magic parts join normal drops and Wave shops and persist when equipped', () => {
   const normal = fixture([], { random: () => 1 });
   const expected = effectIds.at(-1);
   normal.target.hp = 0;
@@ -275,6 +275,6 @@ test('magic drops join the normal and wave pools and can be picked up, equipped 
   }
   wave.world.live()[0].hp = 0;
   wave.world.kill(wave.world.enemies[0]);
-  assert.deepEqual(wave.patch.drops.map(item => item.part.effectId), [expected]);
+  assert.deepEqual(wave.patch.waveShop.offers.map(part => part.effectId), [expected]);
   assert.deepEqual(JSON.parse(wave.patch.exportWaveDropTable()).entries.filter(entry => entry.enabled).map(entry => entry.id), [expected]);
 });

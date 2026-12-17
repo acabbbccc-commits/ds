@@ -295,6 +295,10 @@ function dialogElements() {
 }
 
 function closeDialog() {
+  if (mode === 'waveShop') {
+    mode = 'play';
+    simulation.reset();
+  }
   if (dialog) {
     dialog.close();
     dialog = null;
@@ -312,6 +316,7 @@ function closeDialog() {
 
 function openDialog(id) {
   closeDialog();
+  if (id === 'patch8-wave-shop') mode = 'waveShop';
   dialog = $(id);
   if (id === 'controls-dialog') gameContext.witchPlayer.refreshGuide();
   if (id === 'pause-dialog') {
@@ -572,6 +577,10 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function backFromMenu() {
+  if (mode === 'waveShop') {
+    gameContext.patch8.closeWaveShop();
+    return;
+  }
   if (dialog) {
     if (returnToPause) {
       returnToPause = false;
@@ -774,6 +783,7 @@ function loop(now) {
           };
           waveDamageHistory.push(report);
           waveDamageReport.show(report);
+          gameContext.patch8?.showWaveShop();
         }
       }
       if (world.clock >= resultAt && (world.npcTeamBattle || world.patch11Boss || !cutscenes.playAfterBattle(world.outcome))) {

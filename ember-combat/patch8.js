@@ -16,6 +16,7 @@ import { COMBO_BUTTONS } from './src/data/combo.js';
 import { comboButtonLabel, createComboGauge } from './src/ui/combo-gauge.js';
 import { createPartDamageDisplay, partDamageColor } from './src/ui/patch8-part-damage.js';
 import { createWaveSynergyMenu } from './src/ui/patch8-wave-synergy.js';
+import { createWaveShopMenu } from './src/ui/patch8-wave-shop.js';
 
 export { PATCH8_SUMMONER_PARTS };
 
@@ -36,6 +37,12 @@ const RHYTHM_INPUT_SECONDS = COMBO_STAGE_COUNT * RHYTHM_STAGE_SECONDS;
 const DEMONSTRATION_START_SECONDS = 0.1;
 const DEMONSTRATION_TIME_SCALE = (RHYTHM_PREVIEW_SECONDS - DEMONSTRATION_START_SECONDS) / RHYTHM_INPUT_SECONDS;
 const LOADOUT_COST_LIMIT = 4;
+const WAVE_GOLD = 10;
+const PART_PRICE = 10;
+const SHOP_SIZE = 3;
+const UPGRADE_PRICES = [10, 20];
+const partLevel = part => Number.isInteger(part?.level) && part.level >= 1 && part.level <= UPGRADE_PRICES.length + 1 ? part.level : 1;
+const partBonus = part => (partLevel(part) - 1) * 20;
 const POISON_TICK_SECONDS = 0.2;
 const POISON_TICKS = 100;
 const POISON_STACK_LIMIT = 12;
@@ -172,7 +179,7 @@ function createRhythmChart(parts, effectsOf, showDemonstration = true) {
   });
   const stageEffects = parts.map(effectsOf);
   return {
-    notes, effects: stageEffects.map(([effect]) => effect ?? null), stageEffects,
+    notes, effects: stageEffects.map(([effect]) => effect ?? null), stageEffects, parts,
     previewSeconds, inputSeconds: RHYTHM_INPUT_SECONDS,
     elapsed: 0, started: !showDemonstration, activeNote: showDemonstration ? null : notes[0],
     nextDemonstration: showDemonstration ? 0 : notes.length, nextCue: 0,
@@ -246,20 +253,10 @@ const WAVE_DROP_GROUPS = Object.freeze({
   legacy: '既存パーツ'
 });
 
-const STARTER_SETS = [
-  [
-    { effectId: 'repeat_next', rhythmId: 'longShortShort', button: 'light' },
-    { effectId: 'magic_a_twice', rhythmId: 'shortLongShort', button: 'heavy' },
-    { effectId: 'poison_double', rhythmId: 'shortShortLong', button: 'light' }
-  ], [
-    { effectId: 'poison_strike', rhythmId: 'shortLongShort', button: 'heavy' },
-    { effectId: 'followup', rhythmId: 'shortShortLong', button: 'light' },
-    { effectId: 'stamina_return', rhythmId: 'longShortShort', button: 'heavy' }
-  ], [
-    { effectId: 'poise_break', rhythmId: 'shortShortLong', button: 'light' },
-    { effectId: 'critical_power', rhythmId: 'longShortShort', button: 'light' },
-    { effectId: 'critical_drain', rhythmId: 'shortLongShort', button: 'heavy' }
-  ]
+const STARTER_PARTS = [
+  { effectId: 'repeat_next', rhythmId: 'longShortShort', button: 'light' },
+  { effectId: 'magic_a_twice', rhythmId: 'shortLongShort', button: 'heavy' },
+  { effectId: 'poison_double', rhythmId: 'shortShortLong', button: 'light' }
 ];
 
 function matchesStarterPart(item, part) {
@@ -278,6 +275,7 @@ function createComboPartInventory(progression, options, random, isSummoner, wave
   };
   const dropGroups = { ...WAVE_DROP_GROUPS, ...options.dropGroups };
   const saved = progression?.data.comboParts;
+  let gold = Number.isSafeInteger(saved?.gold) && saved.gold > 0 ? saved.gold : 0;
   const excludedWaveDrops = new Set(Array.isArray(saved?.excludedWaveDrops) ?
     saved.excludedWaveDrops.filter(id => typeof id === 'string') : []);
   const drawnWaveEffects = new Set();
@@ -289,7 +287,9 @@ function createComboPartInventory(progression, options, random, isSummoner, wave
       const rhythmId = Object.hasOwn(RHYTHMS, item.rhythmId) ? item.rhythmId : RHYTHM_IDS[(item.id - 1) % RHYTHM_IDS.length];
       const button = COMBO_BUTTONS.includes(item.button) ? item.button : COMBO_BUTTONS[(item.id - 1) % COMBO_BUTTONS.length];
       migratedParts ||= rhythmId !== item.rhythmId || button !== item.button;
-      items.set(item.id, { ...item, rhythmId, button });
+      const part = { ...item, rhythmId, button };
+      if (item.level !== undefined) part.level = partLevel(item);
+      items.set(item.id, part);
     }
   }
   let nextId = 1;
@@ -328,72 +328,58 @@ function createComboPartInventory(progression, options, random, isSummoner, wave
     });
   }
 
-  function drawWaveEffect(enabledIds) {
-    if (!enabledIds.length) return null;
-    let remaining = enabledIds.filter(id => !drawnWaveEffects.has(id));
-    if (!remaining.length) {
-      drawnWaveEffects.clear();
-      remaining = enabledIds.length > 1 ? enabledIds.filter(id => id !== lastWaveEffect) : enabledIds;
+  function rollPart(effectId, candidateIds) {
+    return preparePart({ id: nextId++, effectId, rhythmId: choose(RHYTHM_IDS), button: choose(COMBO_BUTTONS) }, candidateIds);
+  }
+
+  function rollWaveOffers() {
+    const groups = activeTestGroups();
+    const pool = dropEffectIds().filter(id => groups.length ? groups.includes(dropGroupOf(id)) : !excludedWaveDrops.has(id));
+    const stock = new Set();
+    while (stock.size < Math.min(SHOP_SIZE, pool.length)) {
+      const available = pool.filter(id => !stock.has(id));
+      let remaining = available.filter(id => !drawnWaveEffects.has(id));
+      if (!remaining.length) {
+        drawnWaveEffects.clear();
+        remaining = available.length > 1 ? available.filter(id => id !== lastWaveEffect) : available;
+      }
+      lastWaveEffect = choose(remaining);
+      drawnWaveEffects.add(lastWaveEffect);
+      stock.add(lastWaveEffect);
     }
-    lastWaveEffect = choose(remaining);
-    drawnWaveEffects.add(lastWaveEffect);
-    return lastWaveEffect;
+    return [...stock].map(id => rollPart(id, groups.length ? pool : undefined));
   }
 
   const cost = slots => slots.reduce((total, id) => total + (effectOf(items.get(id))?.cost ?? 0), 0);
-  function withEquippedIds(order, loadout) {
-    const equippedIds = loadout.filter(id => id !== null);
-    return [...new Set([...order.filter(id => equippedIds.includes(id)), ...equippedIds])];
-  }
-  const starterItems = STARTER_SETS.flat().map((part, index) => ({
-    part, id: index + 1, owned: matchesStarterPart(items.get(index + 1), part)
-  }));
-  const hasStarterItems = starterItems.some(({ owned }) => owned);
-  const savedFollowups = Array.isArray(saved?.followupSets) ? saved.followupSets : null;
-  const upgradeStarterSave = !savedFollowups && items.size === COMBO_STAGE_COUNT &&
-    starterItems.slice(0, COMBO_STAGE_COUNT).every(({ owned }) => owned);
-  let firstGrantRound = COMBO_ROUND_COUNT;
-  if (grantStarterParts) {
-    if (!items.size) firstGrantRound = 0;
-    else if (upgradeStarterSave) firstGrantRound = 1;
-  }
-  const assigned = new Set();
-  const sets = STARTER_SETS.map((starterParts, round) => {
-    const stored = round === 0 ? saved : savedFollowups?.[round - 1];
-    const grant = round >= firstGrantRound;
-    const slots = Array(COMBO_STAGE_COUNT).fill(null);
-    for (const [index, part] of starterParts.entries()) {
-      if (grant) {
-        if (!effectOf(part) || items.size >= (retention?.limit ?? COMBO_ROUND_COUNT * COMBO_STAGE_COUNT)) continue;
-        const id = nextId++;
-        items.set(id, preparePart({ id, ...part }));
-        slots[index] = id;
-      } else {
-        const id = stored?.slots?.[index];
-        if (effectOf(items.get(id)) && !assigned.has(id) && !slots.includes(id)) slots[index] = id;
-      }
+  const grant = grantStarterParts && !items.size;
+  const slots = Array(COMBO_STAGE_COUNT).fill(null);
+  for (const [index, part] of STARTER_PARTS.entries()) {
+    if (grant) {
+      if (!effectOf(part) || items.size >= (retention?.limit ?? COMBO_STAGE_COUNT)) continue;
+      const id = nextId++;
+      items.set(id, preparePart({ id, ...part }));
+      slots[index] = id;
+    } else {
+      const id = saved?.slots?.[index];
+      if (effectOf(items.get(id)) && !slots.includes(id)) slots[index] = id;
     }
-    for (let index = slots.length - 1; cost(slots) > LOADOUT_COST_LIMIT; index--) slots[index] = null;
-    for (const id of slots) if (id !== null) assigned.add(id);
-    const storedOrder = !grant && Array.isArray(stored?.equipOrder) ? stored.equipOrder : [];
-    const set = { slots, equipOrder: withEquippedIds(storedOrder, slots) };
-    if (retention && grantStarterParts) {
-      const originals = starterItems.slice(round * COMBO_STAGE_COUNT, (round + 1) * COMBO_STAGE_COUNT);
-      const usesStarterLayout = hasStarterItems && originals.every(({ id, owned }, index) =>
-        slots[index] === null ? !items.has(id) : slots[index] === id && owned);
-      if (grant) set.starterParts = slots.map(id => items.get(id) ?? null);
-      else if (stored?.starterParts === null) set.starterParts = null;
-      else if (Array.isArray(stored?.starterParts)) {
-        set.starterParts = starterParts.map((part, index) => {
-          const original = stored.starterParts[index];
-          return matchesStarterPart(original, part) ? original : null;
-        });
-      } else if (usesStarterLayout) {
-        set.starterParts = originals.map(({ part, id }) => items.get(id) ?? preparePart(part));
-      }
+  }
+  for (let index = slots.length - 1; cost(slots) > LOADOUT_COST_LIMIT; index--) slots[index] = null;
+  const set = { slots };
+  if (retention && grantStarterParts) {
+    if (grant) set.starterParts = slots.map(id => items.get(id) ?? null);
+    else if (saved?.starterParts === null) set.starterParts = null;
+    else if (Array.isArray(saved?.starterParts)) {
+      set.starterParts = STARTER_PARTS.map((part, index) => {
+        const original = saved.starterParts[index];
+        return matchesStarterPart(original, part) ? original : null;
+      });
+    } else if (slots.some(id => id !== null) && STARTER_PARTS.every((part, index) =>
+      slots[index] === null ? !items.has(index + 1) :
+        slots[index] === index + 1 && matchesStarterPart(items.get(index + 1), part))) {
+      set.starterParts = STARTER_PARTS.map((part, index) => items.get(index + 1) ?? preparePart(part));
     }
-    return set;
-  });
+  }
   function partsInSet({ slots, starterParts }) {
     let remaining = LOADOUT_COST_LIMIT - cost(slots);
     return slots.map((id, index) => {
@@ -407,16 +393,14 @@ function createComboPartInventory(progression, options, random, isSummoner, wave
   }
   function save() {
     if (!progression) return;
-    const [first, ...followupSets] = sets.map(set => ({ ...set, slots: [...set.slots], equipOrder: [...set.equipOrder] }));
     progression.data.comboParts = {
-      ...first, followupSets, items: [...items.values()], enabled, excludedWaveDrops: [...excludedWaveDrops]
+      ...set, slots: [...set.slots], items: [...items.values()], enabled, gold, excludedWaveDrops: [...excludedWaveDrops]
     };
     progression.save();
   }
-  function change(set, next) {
+  function change(next) {
     if (cost(next) > LOADOUT_COST_LIMIT) return false;
     if (set.starterParts) set.starterParts = null;
-    set.equipOrder = withEquippedIds(set.equipOrder, next);
     set.slots = next;
     save();
     return true;
@@ -430,19 +414,52 @@ function createComboPartInventory(progression, options, random, isSummoner, wave
     save();
     return true;
   }
-  const [first, ...followupSets] = sets;
-  if (firstGrantRound < COMBO_ROUND_COUNT && items.size || saved && (migratedParts || evictedOnLoad.length ||
-    JSON.stringify(saved.slots) !== JSON.stringify(first.slots) || JSON.stringify(saved.equipOrder) !== JSON.stringify(first.equipOrder) ||
-    JSON.stringify(saved.starterParts) !== JSON.stringify(first.starterParts) ||
-    JSON.stringify(savedFollowups) !== JSON.stringify(followupSets))) save();
+  const validSlot = index => Number.isInteger(index) && index >= 0 && index < COMBO_STAGE_COUNT;
+  const usable = part => {
+    const effect = effectOf(part);
+    return effect && (!effect.summonerOnly || isSummoner());
+  };
+  const reserves = () => [...items.values()].filter(item => !set.slots.includes(item.id));
+  const eviction = () => retention && items.size >= retention.limit ? reserves()[0] : null;
+  const upgradePrice = part => usable(part) && items.get(part.id) === part ? UPGRADE_PRICES[partLevel(part) - 1] ?? null : null;
+  function shopPart(part) {
+    if (!part) return null;
+    const effects = effectsOf(part);
+    return {
+      ...part, name: formatEffectNames(effects) + (usable(part) ? '' : '（サモナー専用）'),
+      description: effects.map(effect => formatEffectDescription(effect, effects.length)).join(' '),
+      cost: effects[0].cost, button: formatPartButtonLabels(part), rhythm: formatRhythmShares(part),
+      level: partLevel(part), bonus: partBonus(part), upgradePrice: upgradePrice(part)
+    };
+  }
+  function replaceSlot(index, part, purchase = false) {
+    if (!validSlot(index) || (part && (!usable(part) || set.slots.includes(part.id)))) return false;
+    const current = partsInSet(set);
+    if (!part && !current[index]) return false;
+    current[index] = part;
+    if (current.reduce((total, item) => total + (effectOf(item)?.cost ?? 0), 0) > LOADOUT_COST_LIMIT) return false;
+    if (purchase) {
+      if (gold < PART_PRICE || items.has(part.id)) return false;
+      const expired = eviction();
+      if (expired) items.delete(expired.id);
+      gold -= PART_PRICE;
+      items.set(part.id, part);
+    }
+    if (set.starterParts) set.starterParts[index] = null;
+    set.slots[index] = part?.id ?? null;
+    save();
+    return true;
+  }
+  if (grant && items.size || saved && (migratedParts || evictedOnLoad.length || saved.followupSets || saved.equipOrder ||
+    JSON.stringify(saved.slots) !== JSON.stringify(set.slots) ||
+    JSON.stringify(saved.starterParts) !== JSON.stringify(set.starterParts))) save();
   return {
     effectOf, effectsOf, preparePart,
     idOfEffect: effect => effectIds.get(effect),
     get items() { return [...items.values()]; },
-    get loadouts() { return sets.map(set => [...set.slots]); },
-    get hasEquippedParts() { return sets.some(set => partsInSet(set).some(Boolean)); },
-    parts(round) { return partsInSet(sets[round]); },
-    cost: round => partsInSet(sets[round]).reduce((total, part) => total + (effectOf(part)?.cost ?? 0), 0),
+    get loadouts() { return [[...set.slots]]; },
+    parts() { return partsInSet(set); },
+    cost: () => partsInSet(set).reduce((total, part) => total + (effectOf(part)?.cost ?? 0), 0),
     get size() { return items.size; },
     get limit() { return retention?.limit; },
     get enabled() { return enabled; },
@@ -463,49 +480,61 @@ function createComboPartInventory(progression, options, random, isSummoner, wave
     setWaveDropGroupEnabled(group, value) {
       return setDropExclusions(dropEffectIds().filter(id => dropGroupOf(id) === group), value);
     },
-    roll(waveMode) {
+    get gold() { return gold; },
+    addGold(amount) {
+      gold = Math.min(Number.MAX_SAFE_INTEGER, gold + amount);
+      save();
+    },
+    rollWaveOffers,
+    shopStock(offers) {
+      const expired = eviction();
+      return {
+        gold, cost: this.cost(), costLimit: LOADOUT_COST_LIMIT, slots: this.parts().map(shopPart),
+        offers: offers.map(part => ({ ...shopPart(part), price: PART_PRICE })),
+        reserves: reserves().filter(usable).map(shopPart),
+        eviction: expired ? formatEffectNames(effectsOf(expired)) || '装備不可パーツ' : null,
+        saveError: Boolean(progression?.saveError)
+      };
+    },
+    buy(part, index) { return replaceSlot(index, part, true); },
+    swapReserve(id, index) { return items.has(id) && replaceSlot(index, items.get(id)); },
+    unequip(index) { return replaceSlot(index, null); },
+    upgrade(index) {
+      if (!validSlot(index)) return false;
+      const part = items.get(set.slots[index]);
+      const price = upgradePrice(part);
+      if (price === null || gold < price) return false;
+      gold -= price;
+      part.level = partLevel(part) + 1;
+      save();
+      return true;
+    },
+    roll() {
       const ids = dropEffectIds();
-      if (!ids.length) return null;
-      const testGroups = waveMode ? activeTestGroups() : [];
-      const testIds = testGroups.length ? ids.filter(id => testGroups.includes(dropGroupOf(id))) : null;
-      const effectId = waveMode ? drawWaveEffect(testIds ?? ids.filter(id => !excludedWaveDrops.has(id))) : choose(ids);
-      if (effectId === null) return null;
-      return preparePart({ id: nextId++, effectId, rhythmId: choose(RHYTHM_IDS), button: choose(COMBO_BUTTONS) }, testIds);
+      return ids.length ? rollPart(choose(ids)) : null;
     },
     collect(part) {
       if (items.has(part.id)) return [];
       items.set(part.id, part);
       const evicted = evictOldItems();
-      if (evicted.length) {
-        for (const set of sets) {
-          set.slots = set.slots.map(id => items.has(id) ? id : null);
-          set.equipOrder = withEquippedIds(set.equipOrder, set.slots);
-        }
-      }
+      if (evicted.length) set.slots = set.slots.map(id => items.has(id) ? id : null);
       save();
       return evicted;
     },
-    equip(index, id, round) {
-      const set = Number.isInteger(round) ? sets[round] : undefined;
-      if (!set || !Number.isInteger(index) || index < 0 || index >= COMBO_STAGE_COUNT || id !== null &&
-        (!effectOf(items.get(id)) || sets.some(other => other !== set && other.slots.includes(id)))) return false;
-      const { slots, equipOrder } = set;
-      const previous = id === null ? -1 : slots.indexOf(id);
-      if (id !== null && previous === -1 && equipOrder.length === COMBO_STAGE_COUNT) {
-        return change(set, [...slots.filter(equippedId => equippedId !== equipOrder[0]), id]);
-      }
-      const next = [...slots];
+    equip(index, id, round = 0) {
+      if (round !== 0 || !validSlot(index) || id !== null && !effectOf(items.get(id))) return false;
+      const next = [...set.slots];
+      const previous = id === null ? -1 : next.indexOf(id);
       if (previous !== -1) next[previous] = next[index];
       next[index] = id;
-      return change(set, next);
+      return change(next);
     },
-    swap(index, other, round) {
-      const set = sets[round];
-      if (!set || ![index, other].every(value => Number.isInteger(value) && value >= 0 && value < COMBO_STAGE_COUNT)) return false;
+    swap(index, other) {
+      if (!validSlot(index) || !validSlot(other)) return false;
       const next = [...set.slots];
       if (next[index] === next[other]) return false;
       [next[index], next[other]] = [next[other], next[index]];
-      return change(set, next);
+      return change(next);
     }
   };
 }
@@ -538,6 +567,7 @@ function planComboPartEffects(chart, perfect) {
   }
   return {
     stages: stages.filter((_, stage) => chart.results[stage]), activations, poisonMultiplier, poiseDamage: 0,
+    strikeParts: chart.parts.filter((_, stage) => chart.results[stage]),
     contacted: new Set(), downed: new WeakSet(), echoes: [], formationHits: new Set(), summoning, summoningActivations
   };
 }
@@ -560,6 +590,19 @@ function findNextChartPartWithEffects({ chart, patch8, strike: currentStrike, fi
 }
 
 function createComboPartDropModel(item) {
+  if (item.gold) {
+    const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.07, 32), new THREE.MeshStandardMaterial({
+      color: item.rarityColor, metalness: 0.65, roughness: 0.28, emissive: '#c57508', emissiveIntensity: 0.65
+    }));
+    for (const side of [-1, 1]) {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.265, 0.022, 6, 32), new THREE.MeshBasicMaterial({ color: '#ffe298' }));
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = side * 0.035;
+      coin.add(rim);
+    }
+    coin.rotation.x = Math.PI * 0.4;
+    return coin;
+  }
   const fire = item.element === 'fire';
   const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.38), new THREE.MeshStandardMaterial({
     color: item.rarityColor, metalness: 0.55, roughness: 0.3,
@@ -579,7 +622,7 @@ export function installPatch8(context, options = {}) {
   const isSummoner = () => world.player?.summonerPlayer === true;
   const inventory = createComboPartInventory(progression, options, random, isSummoner,
     () => world.waveMode ? world.options?.waveDropTestGroups ?? [] : []);
-  const demoParts = [];
+  let demoParts;
   const removers = [];
   const drops = new Set();
   const seenDeaths = new Set();
@@ -612,6 +655,9 @@ export function installPatch8(context, options = {}) {
   let fx = null;
   let installed = true;
   let waveSynergy = null;
+  let waveShop = null;
+  let earnedGold = 0;
+  const regularWave = () => world.waveMode && !world.bossMode;
   const layer = (target, name, implementation) => {
     if (typeof target?.[name] === 'function') removers.push(installMethodLayer(target, name, implementation));
   };
@@ -620,23 +666,24 @@ export function installPatch8(context, options = {}) {
     world.knightDrill?.mode !== 'preview' && world.enemyDrill?.mode !== 'preview';
   const training = () => world.testDrill || world.knightDrill || world.enemyDrill ||
     ['inputTest', 'blackKnight', 'knight'].includes(world.options?.mode);
-  function partsForCombo(round, inTraining = false) {
-    if ((!options.grantStarterParts && !inTraining) || inventory.hasEquippedParts) return inventory.parts(round);
-    return demoParts[round] ??= STARTER_SETS[round].map(part =>
+  function partsForCombo(inTraining = false) {
+    const parts = inventory.parts();
+    if ((!options.grantStarterParts && !inTraining) || parts.some(Boolean)) return parts;
+    return demoParts ??= STARTER_PARTS.map(part =>
       inventory.effectOf(part) ? inventory.preparePart(part) : null);
   }
 
-  function battleParts(round) {
+  function battleParts() {
+    if (world.waveMode && waveSynergy) return waveSynergy.parts;
     const summoner = isSummoner();
-    return partsForCombo(round, training()).map(part => !summoner && inventory.effectOf(part)?.summonerOnly ? null : part);
+    const parts = regularWave() ? inventory.parts() : partsForCombo(training());
+    return parts.map(part => !summoner && inventory.effectOf(part)?.summonerOnly ? null : part);
   }
-
-  const waveLoadouts = () => world.waveMode ? waveSynergy?.loadouts : null;
 
   function upcomingPart() {
     const { session } = combo;
     if (session) return session.chart ? findNextChartPartWithEffects(session) : null;
-    const parts = waveLoadouts()?.[0] ?? battleParts(0);
+    const parts = battleParts();
     const stage = parts.findIndex(Boolean);
     return stage < 0 ? null : { stage, effects: inventory.effectsOf(parts[stage]) };
   }
@@ -664,9 +711,8 @@ export function installPatch8(context, options = {}) {
     if (!installed || context.mode !== undefined && context.mode !== 'pause') return false;
     const group = waveSynergyOptions().find(group => group.id === id);
     if (!group?.sets[firstSet] || !Number.isInteger(firstSet)) return false;
-    const ordered = [...group.sets.slice(firstSet), ...group.sets.slice(0, firstSet)];
-    const loadouts = ordered.map(({ parts }) => Array.from({ length: COMBO_STAGE_COUNT }, (_, index) => parts[index] ?? null));
-    waveSynergy = { id, firstSet, loadouts };
+    const { parts } = group.sets[firstSet];
+    waveSynergy = { id, firstSet, parts: Array.from({ length: COMBO_STAGE_COUNT }, (_, index) => parts[index] ?? null) };
     return true;
   }
 
@@ -682,6 +728,10 @@ export function installPatch8(context, options = {}) {
     getTerrainHeight: (x, z) => world.ground(x, z),
     popupPosition: { top: 'auto', bottom: '9vh', maxHeight: '65vh' },
     describeItem: item => {
+      if (item.gold) return {
+        name: item.name, color: item.rarityColor, meta: '接触またはウェーブクリアで取得',
+        effects: ['ウェーブクリア後にコンボパーツを購入・強化できます。']
+      };
       const effects = inventory.effectsOf(item);
       const pickup = world.outcome === 'victory' ? '勝利時に自動取得済み' : '接触で取得';
       return { name: formatEffectNames(effects), color: item.rarityColor, meta: `コンボパーツ · ${pickup}`,
@@ -1227,8 +1277,7 @@ export function installPatch8(context, options = {}) {
   }
 
   function applyWaveStartEffects() {
-    const loadouts = waveLoadouts() ?? STARTER_SETS.map((_, round) => battleParts(round));
-    const effects = new Set(loadouts.flat().flatMap(inventory.effectsOf));
+    const effects = new Set(battleParts().flatMap(inventory.effectsOf));
     for (const effect of effects) {
       if (!effect.onWaveStart) continue;
       effect.onWaveStart(combat, world.live());
@@ -1237,31 +1286,56 @@ export function installPatch8(context, options = {}) {
   }
 
   function addDrop(actor) {
-    const part = inventory.roll(world.waveMode);
-    if (!part) return;
+    const gold = regularWave() ? WAVE_GOLD : 0;
+    const part = gold ? null : inventory.roll();
+    if (!part && !gold) return;
     const enemyX = Math.max(-DROP_BOUND, Math.min(DROP_BOUND, actor.x));
     const x = enemyX + (enemyX > DROP_BOUND - DROP_OFFSET ? -DROP_OFFSET : DROP_OFFSET);
     const z = Math.max(-DROP_BOUND, Math.min(DROP_BOUND, actor.z));
     const y = world.ground(x, z);
     const effect = inventory.effectOf(part);
-    const rarityColor = effect.element === 'fire' ? FIRE_DROP_COLOR : DROP_COLOR;
-    const visual = loot?.spawn({
-      item: { ...part, name: effect.name, element: effect.element, rarityColor }, position: new THREE.Vector3(x, y, z)
-    });
-    drops.add({ part, x, y, z, visual, ready: time + 0.15 });
-    world.emit('patch8Drop', world.player, { part, x, y, z });
+    const item = gold ? { gold, name: `ゴールド · ${gold} G`, rarityColor: '#ffcf54' } : {
+      ...part, name: effect.name, element: effect.element, rarityColor: effect.element === 'fire' ? FIRE_DROP_COLOR : DROP_COLOR
+    };
+    const visual = loot?.spawn({ item, position: new THREE.Vector3(x, y, z) });
+    const reward = gold ? { gold, x, y, z } : { part, x, y, z };
+    drops.add({ ...reward, visual, ready: time + 0.15 });
+    world.emit(gold ? 'patch8GoldDrop' : 'patch8Drop', world.player, reward);
   }
 
   function pickUp(drop, keepPreview = false) {
     if (!drops.delete(drop)) return;
     if (drop.visual && !keepPreview) loot.remove(drop.visual);
+    if (drop.gold) {
+      earnedGold += drop.gold;
+      inventory.addGold(drop.gold);
+      world.emit('patch8GoldPickup', world.player, { gold: drop.gold, total: inventory.gold });
+      if (!waveShop) world.say?.(`ゴールド +${drop.gold} G · 所持 ${inventory.gold.toLocaleString()} G`);
+      return;
+    }
     const evicted = inventory.collect(drop.part);
     world.emit('patch8Pickup', world.player, { part: drop.part, evicted });
     const lost = evicted.map(item => inventory.effectOf(item)?.name ?? '装備不可パーツ').join('・');
     world.say?.(`コンボパーツ取得 · ${formatEffectNames(inventory.effectsOf(drop.part))}${lost ? ` ／ 消失 · ${lost}` : ''}`);
   }
 
+  function closeWaveShop() {
+    if (!waveShop) return false;
+    waveShop = null;
+    world.wavePending = !world.finished && world.player.hp > 0;
+    if (doc?.getElementById?.('patch8-wave-shop')?.open) context.closeDialog();
+    return true;
+  }
+
+  function shopAction(action) {
+    if (!waveShop || !action()) return false;
+    waveSynergy = null;
+    return true;
+  }
+
   function clearRuntime() {
+    closeWaveShop();
+    earnedGold = 0;
     time = 0;
     loot?.clear();
     drops.clear();
@@ -1311,14 +1385,14 @@ export function installPatch8(context, options = {}) {
   layer(combo, 'begin', next => function(target, segments, continuation) {
     if (!inventory.enabled) return next.call(this, target, segments);
     const round = continuation?.round ?? 0;
-    const loadouts = continuation?.loadouts ?? waveLoadouts() ?? STARTER_SETS.map((_, index) => battleParts(index));
-    const chart = createRhythmChart(loadouts[round], inventory.effectsOf, this.config.showDemonstration);
+    const loadouts = continuation?.loadouts ?? [battleParts()];
+    const chart = createRhythmChart(loadouts[0], inventory.effectsOf, this.config.showDemonstration);
     const sequence = chart.notes.filter(note => note.section === 0).map(note => note.button);
     this.session = {
       player: world.player, target, originalDuration: target.duration, phase: chart.started ? 'segments' : 'preview',
       get elapsed() { return chart.elapsed; },
       index: 0, segmentSeconds: RHYTHM_STAGE_SECONDS, chart, sequence, allowPartialFinisher: true,
-      rhythmRound: round + 1, rhythmRounds: loadouts.length, loadouts,
+      rhythmRound: round + 1, rhythmRounds: COMBO_ROUND_COUNT, loadouts,
       results: Array(COMBO_STAGE_COUNT + 1).fill(null), totals: new Map(), strike: 0, hits: 0
     };
     target.duration = Math.max(target.duration, target.time + this.inputDuration() + 0.15);
@@ -1443,9 +1517,13 @@ export function installPatch8(context, options = {}) {
     }
     const criticalBonus = critical && criticalBuffs.size && attacker === this.player && attacker.state === 'critical' &&
       attacker.data.target === target && data.kind === 'critical' && canHit(target);
+    const session = combo.session;
+    const upgraded = critical && !extraHit && session?.patch8 && !session.finalCritical &&
+      attacker === session.player && target === session.target && canHit(target) ?
+      session.patch8.strikeParts[session.strike - 1] : null;
     const fireBonus = fireCharges.length && attacker === this.player && target !== this.player && !extraHit && canHit(target);
-    if (!criticalBonus && !fireBonus) return next.call(this, attacker, target, data, critical);
-    const contact = { target, health: target.hp, criticalBonus, damage: 0, bonusDamage: 0 };
+    if (!criticalBonus && !fireBonus && !partBonus(upgraded)) return next.call(this, attacker, target, data, critical);
+    const contact = { target, health: target.hp, criticalBonus, upgraded, damage: 0, bonusDamage: 0 };
     const previous = damageContact;
     damageContact = contact;
     try {
@@ -1471,6 +1549,12 @@ export function installPatch8(context, options = {}) {
       const { effectId, reduction } = guards.shift();
       partVisuals?.play(effectId, target, { phase: 'guard', from: attacker });
       return Math.max(0, Math.round(damage * (1 - reduction)));
+    }
+    if (attacker === this.player && damageContact?.target === target && !extraHit && damageContact.upgraded) {
+      const part = damageContact.upgraded;
+      const boosted = Math.round(damage * (100 + partBonus(part)) / 100);
+      recordBonusDamage(target, part.effectId, damage, boosted, bonuses);
+      damage = boosted;
     }
     if (attacker === this.player && target !== this.player && !extraHit && fireCharges.length && canHit(target)) {
       const { multiplier } = fireCharges.shift();
@@ -1527,7 +1611,14 @@ export function installPatch8(context, options = {}) {
       const popupDamage = Math.max(0, Math.min(damageContact.health, extra.damage) - damageContact.bonusDamage);
       extra = { ...extra, popupDamage };
     }
-    if (type === 'waveStarted' && inventory.enabled) applyWaveStartEffects();
+    if (type === 'waveStarted' && inventory.enabled) {
+      earnedGold = 0;
+      applyWaveStartEffects();
+    }
+    if (type === 'waveCleared' && regularWave() && active() && !waveShop && this.player.hp > 0) {
+      waveShop = { wave: this.wave, offers: inventory.rollWaveOffers() };
+      for (const drop of drops) pickUp(drop);
+    }
     triggerArmedEffects(type, actor, extra);
     if (type === 'summon' && actor === this.player && extra.combo) {
       const spawn = partVisuals && this.enemies.find(enemy => enemy.id === extra.summonId);
@@ -1546,7 +1637,7 @@ export function installPatch8(context, options = {}) {
         if (this.enemies.includes(actor)) noteFieldDeath(actor);
         if (!training() && !actor.summonOwner && !seenDeaths.has(actor)) {
           seenDeaths.add(actor);
-          if ((seenDeaths.size === 1 && inventory.size === 0) || random() < dropChance) addDrop(actor);
+          if (regularWave() || (seenDeaths.size === 1 && inventory.size === 0) || random() < dropChance) addDrop(actor);
         }
       }
     }
@@ -1566,6 +1657,7 @@ export function installPatch8(context, options = {}) {
     if (element) elementalKill = { target: actor, element };
     let result;
     try { result = next.call(this, actor, ...args); } finally { elementalKill = previous; }
+    if (waveShop) this.wavePending = false;
     if (detonation && actor.state === 'dead' && active() && !this.finished && this.player.hp > 0) {
       poisonCue(detonation, actor, { phase: 'detonate' });
       for (const enemy of livingEnemies()) {
@@ -1578,7 +1670,12 @@ export function installPatch8(context, options = {}) {
     return result;
   });
 
+  layer(world, 'spawnWave', next => function(...args) {
+    if (!waveShop) return next.apply(this, args);
+  });
+
   layer(world, 'step', next => function(dt, ...args) {
+    if (waveShop) return false;
     const running = active() && !this.finished && this.player.hp > 0 && Number.isFinite(dt) && dt > 0;
     if (running) {
       time += dt;
@@ -1594,7 +1691,7 @@ export function installPatch8(context, options = {}) {
       }
     }
     const result = next.call(this, dt, ...args);
-    if (running && this.player.hp > 0) {
+    if (running && !waveShop && this.player.hp > 0) {
       advanceLances(dt);
       advanceFields();
       advancePoison();
@@ -1633,6 +1730,11 @@ export function installPatch8(context, options = {}) {
   });
   layer(hud?.comboGauge, 'update', next => function(session, config, visible) {
     return next.call(this, session, config, visible && (!session?.chart || active()));
+  });
+  layer(hud, 'updateWave', next => function(...args) {
+    const result = next.apply(this, args);
+    if (regularWave() && inventory.enabled) doc?.getElementById('wave-status')?.append(` · ${inventory.gold.toLocaleString()} G`);
+    return result;
   });
   layer(hud, 'update', next => function(dt, currentWorld, currentScene, visible = true, ...args) {
     const result = next.call(this, dt, currentWorld, currentScene, visible, ...args);
@@ -1673,7 +1775,29 @@ export function installPatch8(context, options = {}) {
     get slots() { return inventory.loadouts[0]; },
     get loadouts() { return inventory.loadouts; },
     get waveDropOptions() { return inventory.waveDropOptions; },
-    get drops() { return [...drops].map(({ part, x, y, z }) => ({ part: { ...part }, x, y, z })); },
+    get drops() {
+      return [...drops].map(({ part, gold, x, y, z }) => gold ? { gold, x, y, z } : { part: { ...part }, x, y, z });
+    },
+    get gold() { return inventory.gold; },
+    get waveShop() {
+      return waveShop && {
+        wave: waveShop.wave, final: world.finished, earned: earnedGold, trial: Boolean(waveSynergy),
+        ...inventory.shopStock(waveShop.offers)
+      };
+    },
+    showWaveShop() { if (waveShop) view?.shop.show(); },
+    closeWaveShop,
+    buyWavePart(id, index) {
+      return shopAction(() => {
+        const at = waveShop.offers.findIndex(part => part.id === id);
+        if (at < 0 || !inventory.buy(waveShop.offers[at], index)) return false;
+        waveShop.offers.splice(at, 1);
+        return true;
+      });
+    },
+    swapWavePart(id, index) { return shopAction(() => inventory.swapReserve(id, index)); },
+    unequipWavePart(index) { return shopAction(() => inventory.unequip(index)); },
+    upgradeWavePart(index) { return shopAction(() => inventory.upgrade(index)); },
     get groundFields() { return fields.map(({ id, x, y, z, radius }) => ({ id, x, y, z, radius })); },
     get damageByEffect() { return Object.fromEntries(damageByEffect); },
     marksOn(actor) { return Object.fromEntries([...(marks.get(actor) ?? [])].map(([id, entry]) => [id, entry.count])); },
@@ -1715,6 +1839,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
   const hud = doc?.getElementById?.('hud');
   if (!title || !hud || !context.openDialog) return null;
   const pauseDialog = doc.getElementById('pause-dialog');
+  const shop = createWaveShopMenu(doc, context, api);
   const synergyMenu = pauseDialog && createWaveSynergyMenu(pauseDialog, api);
   const waveDrops = pauseDialog ? doc.createElement('fieldset') : null;
   const dropChoices = waveDrops ? doc.createElement('div') : null;
@@ -1725,7 +1850,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
     waveDrops.id = 'patch8-wave-drops';
     waveDrops.hidden = true;
     const legend = doc.createElement('legend');
-    legend.textContent = 'コンボパーツのドロップテーブル';
+    legend.textContent = 'ショップに並ぶコンボパーツ';
     dropToolbar.className = 'patch8-drop-toolbar patch8-drop-actions';
     dropStatus.setAttribute('role', 'status');
     const exportButton = doc.createElement('button');
@@ -1762,13 +1887,12 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
     </div>
     <button type="button" id="patch8-toggle"></button>
     <section id="patch8-loadout">
-      <label>コンボセット <select id="patch8-round"></select></label>
       <p id="patch8-cost"></p>
-      <p id="patch8-full" hidden>新しいパーツを装備すると、最も早く装備したパーツが外れ、新しいパーツがC段に入ります。</p>
+      <p>連続コンボでは、毎回この3枠を使います。装備中のパーツを別の枠で選ぶと、位置を交換します。</p>
       <div id="patch8-slots"></div>
       <p id="patch8-error" role="status"></p>
-      <p id="patch8-demo" hidden>全セットが空欄のため、試奏と戦闘でテスト用パーツを使います。</p>
-      <p id="patch8-starter" hidden>初期装備で空き枠を補っています。このセットを編集すると、所持パーツで組み直せます。</p>
+      <p id="patch8-demo" hidden>3枠とも空欄のため、試奏と戦闘でテスト用パーツを使います。</p>
+      <p id="patch8-starter" hidden>初期装備で空き枠を補っています。装備を編集すると、所持パーツだけで組み直せます。</p>
       <div id="patch8-practice"></div>
       <button type="button" class="compact" id="patch8-try">この譜面を試奏</button>
     </section>`;
@@ -1800,8 +1924,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
     #patch8-toggle,#patch8-try,.patch8-swap{padding:6px 10px;color:inherit}
     #patch8-slots{display:grid;gap:12px;margin:12px 0}
     .patch8-slot{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:5px;align-items:center}
-    #patch8-round,.patch8-slot select{min-width:0;padding:5px;background:#211d29;color:#eee4fa}
-    .patch8-slot select{width:100%}
+    .patch8-slot select{width:100%;min-width:0;padding:5px;background:#211d29;color:#eee4fa}
     .patch8-slot small{grid-column:2/-1;color:#d8c7e5;line-height:1.35}
     #patch8-error{color:#ffb092}
     #patch8-buffs[hidden],#patch8-loadout[hidden]{display:none}
@@ -1877,12 +2000,8 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
   hud.append(combatDetails);
   const trialGauge = createComboGauge(doc, context.input, dialog.querySelector('#patch8-practice'));
   const panel = dialog.querySelector('#patch8-loadout');
-  const setSelect = dialog.querySelector('#patch8-round');
-  for (let round = 0; round < COMBO_ROUND_COUNT; round++) setSelect.add(new Option(`${round + 1}回目`, String(round)));
-  const selectedRound = () => Number(setSelect.value);
   const toggle = dialog.querySelector('#patch8-toggle');
   const cost = dialog.querySelector('#patch8-cost');
-  const full = dialog.querySelector('#patch8-full');
   const error = dialog.querySelector('#patch8-error');
   const demo = dialog.querySelector('#patch8-demo');
   const starter = dialog.querySelector('#patch8-starter');
@@ -1907,13 +2026,13 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
       swap.textContent = arrow;
       swap.setAttribute('aria-label', `パーツ${letter}を${name}へ移動`);
       swap.disabled = index + delta < 0 || index + delta >= COMBO_STAGE_COUNT;
-      swap.onclick = () => { inventory.swap(index, index + delta, selectedRound()); refresh(); };
+      swap.onclick = () => { inventory.swap(index, index + delta); refresh(); };
       return swap;
     };
     row.append(label, select, createSwap(-1, '上', '↑'), createSwap(1, '下', '↓'), summary);
     slotList.append(row);
     select.onchange = () => {
-      const accepted = inventory.equip(index, select.value ? Number(select.value) : null, selectedRound());
+      const accepted = inventory.equip(index, select.value ? Number(select.value) : null);
       refresh();
       if (!accepted) error.textContent = `装備コストが${LOADOUT_COST_LIMIT}を超えています。`;
     };
@@ -1923,16 +2042,12 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
   function refresh() {
     panel.hidden = !inventory.enabled;
     toggle.textContent = inventory.enabled ? '元のコンボに戻す' : 'コンボビルドを有効にする';
-    const round = selectedRound();
-    const parts = inventory.parts(round);
-    const previewParts = partsForCombo(round);
+    const parts = inventory.parts();
+    const previewParts = partsForCombo();
     const items = inventory.items;
-    const loadouts = inventory.loadouts;
-    const slots = loadouts[round];
-    const otherIds = new Set(loadouts.filter((_, index) => index !== round).flat());
+    const [slots] = inventory.loadouts;
     const possession = inventory.limit ? `${items.length} / ${inventory.limit}` : items.length;
-    cost.textContent = `装備コスト ${inventory.cost(round)} / ${LOADOUT_COST_LIMIT} · 所持 ${possession}`;
-    full.hidden = slots.includes(null);
+    cost.textContent = `装備コスト ${inventory.cost()} / ${LOADOUT_COST_LIMIT} · 所持 ${possession}`;
     error.textContent = context.progression?.saveError ? 'コンボ装備を保存できませんでした。' : '';
     trial = null;
     for (const [index, { select, summary }] of rows.entries()) {
@@ -1943,10 +2058,10 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
         const itemEffects = inventory.effectsOf(item);
         const [found] = itemEffects;
         const classLabel = found?.summonerOnly ? ' · サモナー専用' : '';
-        const name = found ? `${formatEffectNames(itemEffects)}${classLabel} · ${formatPartButtonLabels(item)} · ${formatRhythmShares(item)} · コスト${found.cost}` : '装備不可';
-        const equippedElsewhere = otherIds.has(item.id);
-        const option = new Option(`${name} (#${item.id})${equippedElsewhere ? ' · 他セットに装備中' : ''}`, String(item.id));
-        option.disabled = !found || equippedElsewhere;
+        const level = item.level > 1 ? ` Lv.${item.level}` : '';
+        const name = found ? `${formatEffectNames(itemEffects)}${level}${classLabel} · ${formatPartButtonLabels(item)} · ${formatRhythmShares(item)} · コスト${found.cost}` : '装備不可';
+        const option = new Option(`${name} (#${item.id})`, String(item.id));
+        option.disabled = !found;
         options.push(option);
       }
       select.replaceChildren(...options);
@@ -1967,7 +2082,6 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
     trialGauge.update({ chart: createRhythmChart(previewParts, inventory.effectsOf), phase: 'layout' }, null, true);
   }
 
-  setSelect.onchange = refresh;
   toggle.onclick = () => setEnabled(!inventory.enabled);
   button.onclick = () => {
     refresh();
@@ -1976,7 +2090,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
   dialog.querySelector('.close-dialog').onclick = () => context.closeDialog();
   dialog.addEventListener('cancel', event => { event.preventDefault(); context.closeDialog(); });
   dialog.querySelector('#patch8-try').onclick = () => {
-    trial = createRhythmChart(partsForCombo(selectedRound()), inventory.effectsOf);
+    trial = createRhythmChart(partsForCombo(), inventory.effectsOf);
     trialTime = now();
     context.sound?.unlock?.().catch(() => {});
     trialGauge.update({ chart: trial }, null, true);
@@ -2042,7 +2156,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
 
   function updateDropStatus(options = inventory.waveDropOptions) {
     const count = options.filter(option => option.enabled).length;
-    dropStatus.textContent = count ? `${count}種 · 一巡まで重複なし` : 'ドロップ対象なし';
+    dropStatus.textContent = count ? `${count}種 · 一巡まで重複なし` : '販売対象なし';
   }
 
   function makeWaveDropGroup(group, options, expanded) {
@@ -2105,7 +2219,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
   }
 
   return {
-    button, refresh, clearStatus,
+    button, refresh, clearStatus, shop,
     refreshWaveDropMenu() {
       synergyMenu?.refresh();
       if (!waveDrops) return;
@@ -2115,7 +2229,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
       dropTestStatus.hidden = !tests.length;
       dropToolbar.hidden = dropChoices.hidden = Boolean(tests.length);
       if (tests.length) {
-        dropTestStatus.textContent = `ドロップテスト · ${tests.join('・')}`;
+        dropTestStatus.textContent = `販売テスト · ${tests.join('・')}`;
         return;
       }
       const expanded = new Set([...dropChoices.querySelectorAll('details[open]')].map(details => details.parentElement.dataset.dropGroup));
@@ -2165,6 +2279,7 @@ function createPatch8View(doc, context, inventory, setEnabled, partsForCombo, ap
       if (dialog.open) context.closeDialog();
       clearStatus();
       synergyMenu?.dispose();
+      shop.dispose();
       partDamage.dispose();
       waveDrops?.remove();
       for (const node of [button, dialog, buffs, combatDetails, nextPart, style]) node.remove();
